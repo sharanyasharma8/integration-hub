@@ -148,7 +148,7 @@ def upgrade() -> None:
     op.create_index("ix_webhooks_event_type", "webhooks", ["event_type"])
 
     delivery_status_enum = postgresql.ENUM(
-        "pending", "success", "failed", "exhausted", name="delivery_status"
+        "pending", "success", "failed", "exhausted", name="delivery_status", create_type=False
     )
     delivery_status_enum.create(op.get_bind(), checkfirst=True)
 
