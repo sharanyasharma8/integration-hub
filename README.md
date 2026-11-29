@@ -197,8 +197,13 @@ Full request/response schemas are always current at `/docs` — generated direct
 
 ---
 
+## Tests
+
+A focused offline pytest suite covers API-key ownership, hashing and revocation, webhook signatures, delivery outcomes and retry history. See [docs/TESTING.md](docs/TESTING.md) for setup, coverage and limitations.
+
+---
+
 ## What's deliberately out of scope
 
 - No rate limiting middleware (would be the next addition — Redis is already in place to back it).
 - No multi-tenant "organization" concept above User — every Integration belongs to exactly one User.
-- No test suite is included in this cut (see the interviewer review below for what a follow-up pass would add).
