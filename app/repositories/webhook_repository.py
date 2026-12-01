@@ -54,8 +54,12 @@ class WebhookRepository:
         return webhook
 
     def delete(self, webhook: Webhook) -> None:
-        self.db.delete(webhook)
+        # Preserve delivery history: hard-deleting the webhook cascades and
+        # erases every attempt row. DELETE therefore deactivates the endpoint.
+        webhook.is_active = False
+        self.db.add(webhook)
         self.db.commit()
+        self.db.refresh(webhook)
 
 
 class WebhookDeliveryRepository:
