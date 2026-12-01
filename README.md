@@ -143,7 +143,7 @@ erDiagram
 - **API keys are scoped to Integrations, not Users.** A credential should be scoped to what it's allowed to act as, not merely who created it — disabling an Integration immediately invalidates its ability to authenticate and to receive webhook events.
 - **Refresh tokens are persisted (hashed), not purely stateless.** This makes logout and revocation real: deleting/marking a row kills a session immediately, which a stateless-only JWT design cannot do. Refresh rotates the token on every use.
 - **Webhook delivery never happens inside the request/response cycle.** `POST /events/trigger` enqueues one job per subscribed webhook and returns immediately (`202 Accepted`). A slow or dead customer endpoint cannot slow down or fail the triggering API call.
-- **Every delivery attempt is an append-only row.** Retries create new rows rather than mutating history. Deleting a webhook deactivates it instead of cascading away its delivery history.
+- **Each retry is a separate delivery-attempt row.** An attempt's status is updated as it progresses; retries create new rows, and deleting a webhook deactivates it instead of cascading away its delivery history.
 - **RQ over Celery.** For this project's scope, RQ gives the same core competencies (queueing, retries, delayed jobs, dedicated worker processes) with far less operational overhead than Celery's broker/backend configuration. A real growth-stage decision, stated explicitly rather than hidden.
 - **A global exception handler, not per-route try/except.** Services raise a typed exception hierarchy (`IntegrationNotFoundError`, `InvalidAPIKeyError`, etc.); routes stay clean; every error response has the same `{"error": {"code", "message"}}` shape.
 
