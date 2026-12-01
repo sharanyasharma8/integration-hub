@@ -23,6 +23,7 @@ from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.schemas.webhook import (
     TriggerEventRequest,
     WebhookCreateRequest,
+    WebhookCreatedResponse,
     WebhookDeliveryResponse,
     WebhookResponse,
 )
@@ -33,7 +34,7 @@ router = APIRouter(tags=["Webhooks"])
 
 @router.post(
     "/integrations/{integration_id}/webhooks",
-    response_model=WebhookResponse,
+    response_model=WebhookCreatedResponse,
     status_code=status.HTTP_201_CREATED,
 )
 def create_webhook(
@@ -41,7 +42,7 @@ def create_webhook(
     payload: WebhookCreateRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> WebhookResponse:
+) -> WebhookCreatedResponse:
     service = WebhookService(db)
     webhook = service.create(
         integration_id=integration_id,
@@ -49,7 +50,7 @@ def create_webhook(
         target_url=str(payload.target_url),
         event_type=payload.event_type,
     )
-    return WebhookResponse.model_validate(webhook)
+    return WebhookCreatedResponse.model_validate(webhook)
 
 
 @router.get("/integrations/{integration_id}/webhooks", response_model=list[WebhookResponse])
