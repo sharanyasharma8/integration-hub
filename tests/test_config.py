@@ -4,7 +4,8 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 
-def test_database_url_escapes_reserved_password_characters():
+def test_database_url_escapes_reserved_password_characters(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     configured = Settings(
         _env_file=None,
         POSTGRES_HOST="db.internal",
@@ -16,7 +17,8 @@ def test_database_url_escapes_reserved_password_characters():
     assert "@db.internal:5432/integrations" in configured.DATABASE_URL
 
 
-def test_render_database_url_is_normalized_and_escaped():
+def test_render_database_url_is_normalized_and_escaped(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     configured = Settings(
         _env_file=None,
         DATABASE_URL="postgresql://integration_user:p%40ss%3A%2Fword%3F%23@db.internal:5432/integrations",
@@ -25,10 +27,13 @@ def test_render_database_url_is_normalized_and_escaped():
     assert "p%40ss%3A%2Fword%3F%23@" in configured.DATABASE_URL
 
 
-def test_production_rejects_local_cors_origins():
+def test_production_rejects_local_cors_origins(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(ValidationError, match="non-local allowlist|explicit allowlist"):
         Settings(
-            _env_file=None, ENVIRONMENT="production", DEBUG=False,
+            _env_file=None,
+            ENVIRONMENT="production",
+            DEBUG=False,
             JWT_SECRET_KEY="s" * 64,
             POSTGRES_PASSWORD="database-password-with-length",
             WEBHOOK_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -37,21 +42,28 @@ def test_production_rejects_local_cors_origins():
         )
 
 
-def test_production_rejects_short_database_password():
+def test_production_rejects_short_database_password(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(ValidationError, match="at least 16 bytes"):
         Settings(
-            _env_file=None, ENVIRONMENT="production", DEBUG=False,
-            JWT_SECRET_KEY="s" * 64, POSTGRES_PASSWORD="short",
+            _env_file=None,
+            ENVIRONMENT="production",
+            DEBUG=False,
+            JWT_SECRET_KEY="s" * 64,
+            POSTGRES_PASSWORD="short",
             WEBHOOK_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             METRICS_TOKEN="metrics-token-with-at-least-32-bytes",
             CORS_ALLOWED_ORIGINS=["https://app.example.com"],
         )
 
 
-def test_production_rejects_missing_metrics_token():
+def test_production_rejects_missing_metrics_token(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(ValidationError, match="METRICS_TOKEN"):
         Settings(
-            _env_file=None, ENVIRONMENT="production", DEBUG=False,
+            _env_file=None,
+            ENVIRONMENT="production",
+            DEBUG=False,
             JWT_SECRET_KEY="s" * 64,
             POSTGRES_PASSWORD="database-password-with-length",
             WEBHOOK_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",

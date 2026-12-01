@@ -23,13 +23,17 @@ def _create_pending_delivery() -> uuid.UUID:
         db.add(integration)
         db.flush()
         webhook = Webhook(
-            integration_id=integration.id, target_url="https://hooks.example.test",
-            event_type="outbox.test", signing_secret="test-encrypted-placeholder",
+            integration_id=integration.id,
+            target_url="https://hooks.example.test",
+            event_type="outbox.test",
+            signing_secret="test-encrypted-placeholder",
         )
         db.add(webhook)
         db.flush()
         delivery = WebhookDeliveryRepository(db).create(
-            webhook_id=webhook.id, event_type=webhook.event_type, payload={"a": 1},
+            webhook_id=webhook.id,
+            event_type=webhook.event_type,
+            payload={"a": 1},
         )
         delivery_id = delivery.id
         db.commit()
@@ -37,6 +41,17 @@ def _create_pending_delivery() -> uuid.UUID:
     except Exception:
         db.rollback()
         raise
+    finally:
+        db.close()
+
+
+def _delete_delivery(delivery_id: uuid.UUID) -> None:
+    db = SessionLocal()
+    try:
+        row = db.get(WebhookDelivery, delivery_id)
+        if row is not None:
+            db.delete(row)
+            db.commit()
     finally:
         db.close()
 
@@ -57,17 +72,20 @@ def test_outbox_enqueue_persists_marker_and_avoids_duplicate_publish(monkeypatch
 
     queue = FakeQueue()
     monkeypatch.setattr("app.workers.worker.get_delivery_queue", lambda: queue)
-    assert dispatch_pending_deliveries_once() == 1
-    assert dispatch_pending_deliveries_once() == 0
-    assert len(queue.jobs) == 1
-    assert queue.jobs[0][1]["job_id"].startswith(f"delivery-{delivery_id}-")
-
-    db = SessionLocal()
     try:
-        stored = db.get(WebhookDelivery, delivery_id)
-        assert stored.queue_enqueued_at is not None
+        assert dispatch_pending_deliveries_once() == 1
+        assert dispatch_pending_deliveries_once() == 0
+        assert len(queue.jobs) == 1
+        assert queue.jobs[0][1]["job_id"].startswith(f"delivery-{delivery_id}-")
+
+        db = SessionLocal()
+        try:
+            stored = db.get(WebhookDelivery, delivery_id)
+            assert stored.queue_enqueued_at is not None
+        finally:
+            db.close()
     finally:
-        db.close()
+        _delete_delivery(delivery_id)
 
 
 def test_outbox_enqueue_failure_rolls_back_marker_and_keeps_row_recoverable(monkeypatch):
@@ -82,16 +100,20 @@ def test_outbox_enqueue_failure_rolls_back_marker_and_keeps_row_recoverable(monk
             raise RuntimeError("Redis enqueue intentionally failed")
 
     monkeypatch.setattr("app.workers.worker.get_delivery_queue", lambda: BrokenQueue())
-    with pytest.raises(RuntimeError, match="intentionally failed"):
-        dispatch_pending_deliveries_once()
-
-    db = SessionLocal()
     try:
-        stored = db.get(WebhookDelivery, delivery_id)
-        assert stored.queue_enqueued_at is None
-        assert stored.status.value == "pending"
+        with pytest.raises(RuntimeError, match="intentionally failed"):
+            dispatch_pending_deliveries_once()
+
+        db = SessionLocal()
+        try:
+            stored = db.get(WebhookDelivery, delivery_id)
+            assert stored.queue_enqueued_at is None
+            assert stored.status.value == "pending"
+        finally:
+            db.close()
     finally:
-        db.close()
+        # Do not leak this intentionally pending row into the next test.
+        _delete_delivery(delivery_id)
 
 
 def test_outbox_only_selects_due_pending_rows(monkeypatch):
@@ -106,8 +128,12 @@ def test_outbox_only_selects_due_pending_rows(monkeypatch):
 
     class FakeQueue:
         count = 0
+
         def enqueue(self, *args, **kwargs):
             raise AssertionError("future retry row must not be enqueued")
 
     monkeypatch.setattr("app.workers.worker.get_delivery_queue", lambda: FakeQueue())
-    assert dispatch_pending_deliveries_once() == 0
+    try:
+        assert dispatch_pending_deliveries_once() == 0
+    finally:
+        _delete_delivery(delivery_id)
