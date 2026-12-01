@@ -21,4 +21,4 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
       - name: Run security regression tests
-        run: pytest -q
+        run: PYTHONPATH=. pytest -q
