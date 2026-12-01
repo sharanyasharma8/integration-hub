@@ -1,20 +1,12 @@
 """
 The webhook delivery job.
 
-This function runs inside an RQ worker process (see worker.py), never
-inside the FastAPI request/response cycle — that separation is the
-entire point of having a queue: a slow or dead customer endpoint must
-never block or slow down our own API.
-
-Retry strategy: exponential backoff, capped at
-settings.WEBHOOK_MAX_RETRY_ATTEMPTS. Each retry is a *new* delivery
-row (same webhook_id, incremented attempt_number) rather than
-mutating the original row in place — this preserves a complete,
-append-only audit trail of every attempt, which is what the delivery
-logs endpoint actually displays.
+Delivery attempts run in an RQ worker. Each retry is a new delivery row so
+that the delivery log retains the full attempt history.
 """
 
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -23,28 +15,18 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.webhook_delivery import DeliveryStatus
 from app.repositories.webhook_repository import WebhookDeliveryRepository, WebhookRepository
-from app.utils.hmac_signer import sign_payload
+from app.utils.hmac_signer import serialize_payload, sign_payload
+from app.utils.url_safety import validate_public_http_url
 
 
 def _get_queue():
-    # Imported lazily to avoid a circular import at module load time
-    # between this module and worker.py.
     from app.workers.worker import get_delivery_queue
 
     return get_delivery_queue()
 
 
 def deliver_webhook(delivery_id: str) -> None:
-    """
-    Attempt to deliver the given WebhookDelivery row. On failure,
-    schedules a follow-up retry (a new delivery row + a new enqueued
-    job) with exponential backoff, up to the configured attempt limit.
-
-    `delivery_id` is passed as a string (not uuid.UUID) because RQ
-    serializes job arguments, and str is the safest cross-process type.
-    """
-    import uuid
-
+    """Attempt one delivery and schedule a delayed retry when appropriate."""
     db = SessionLocal()
     try:
         delivery_repo = WebhookDeliveryRepository(db)
@@ -52,7 +34,7 @@ def deliver_webhook(delivery_id: str) -> None:
 
         delivery = delivery_repo.get_by_id(uuid.UUID(delivery_id))
         if delivery is None:
-            return  # Delivery row was deleted (e.g. webhook removed); nothing to do.
+            return
 
         webhook = webhook_repo.get_by_id(delivery.webhook_id)
         if webhook is None or not webhook.is_active:
@@ -68,6 +50,22 @@ def deliver_webhook(delivery_id: str) -> None:
             )
             return
 
+        try:
+            validate_public_http_url(webhook.target_url)
+        except ValueError as exc:
+            delivery_repo.mark_result(
+                delivery,
+                status=DeliveryStatus.EXHAUSTED,
+                response_status_code=None,
+                response_body_snippet=None,
+                error_message=f"Webhook destination rejected: {exc}",
+                duration_ms=None,
+                delivered_at=None,
+                next_retry_at=None,
+            )
+            return
+
+        body = serialize_payload(delivery.payload)
         signature = sign_payload(delivery.payload, webhook.signing_secret)
         headers = {
             "Content-Type": "application/json",
@@ -78,12 +76,12 @@ def deliver_webhook(delivery_id: str) -> None:
 
         start = time.monotonic()
         try:
-            response = httpx.post(
-                webhook.target_url,
-                json=delivery.payload,
-                headers=headers,
+            with httpx.Client(
                 timeout=settings.WEBHOOK_DELIVERY_TIMEOUT_SECONDS,
-            )
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                response = client.post(webhook.target_url, content=body, headers=headers)
             duration_ms = int((time.monotonic() - start) * 1000)
 
             if 200 <= response.status_code < 300:
@@ -131,11 +129,7 @@ def _handle_failure(
     error_message: str,
     duration_ms: int,
 ) -> None:
-    """
-    Marks the current attempt as failed. If attempts remain, schedules
-    a new delivery row + a delayed retry job with exponential backoff:
-    delay = base_delay * 2^(attempt_number - 1).
-    """
+    """Persist the failed attempt and enqueue the next attempt with backoff."""
     if delivery.attempt_number >= settings.WEBHOOK_MAX_RETRY_ATTEMPTS:
         delivery_repo.mark_result(
             delivery,
@@ -171,9 +165,7 @@ def _handle_failure(
         payload=delivery.payload,
         attempt_number=delivery.attempt_number + 1,
     )
-
-    queue = _get_queue()
-    queue.enqueue_in(
+    _get_queue().enqueue_in(
         timedelta(seconds=backoff_seconds),
         deliver_webhook,
         str(new_delivery.id),
