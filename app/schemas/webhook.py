@@ -56,3 +56,9 @@ class WebhookDeliveryResponse(BaseModel):
     created_at: datetime
     delivered_at: datetime | None
     next_retry_at: datetime | None
+
+
+class WebhookCreatedResponse(WebhookResponse):
+    """Creation response exposes the signing secret once for receiver setup."""
+
+    signing_secret: str
