@@ -232,6 +232,19 @@ PYTHONPATH=. pytest --cov=app --cov-report=term-missing
 
 The full CI workflow starts disposable PostgreSQL 16 and Redis 7 services, compiles the code, runs Ruff, validates the Render Blueprint and Docker Compose config, builds the production image, applies migrations, and runs unit plus integration tests. The integration suite exercises database idempotency/outbox behavior and Redis-backed atomic rate limits; it does not send real outbound webhooks.
 
+### Latest verified run
+
+[GitHub Actions run #46679018660](https://github.com/sharanyasharma8/integration-hub/actions/runs/46679018660) passed on commit `4d1fa8b9b610de3eb86f0ac26472433b4b6cd0e9` on 1 December 2026:
+
+- Ruff and Python compilation passed.
+- Render Blueprint structure and Docker Compose validation passed.
+- Production Docker image build passed.
+- Alembic migration from the initial schema to the current head passed.
+- **45 tests passed** against the CI PostgreSQL 16 and Redis 7 services.
+- Reported line coverage: **69%**.
+
+This verifies the automated checks in CI. It is not a penetration test, formal security certification, production load test, or a deployed Render smoke test.
+
 ## Deploy on Render
 
 The repository-root [\`render.yaml\`](render.yaml) defines:
