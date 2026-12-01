@@ -73,11 +73,11 @@ class Settings(BaseSettings):
                 raise ValueError("Production JWT_SECRET_KEY must not use the example value.")
             if self.DEBUG:
                 raise ValueError("DEBUG must be false in production.")
-            if (
-                not self.CORS_ALLOWED_ORIGINS
-                or "*" in self.CORS_ALLOWED_ORIGINS
-                or any(origin.startswith(("http://localhost", "http://127.0.0.1")) for origin in self.CORS_ALLOWED_ORIGINS)
-            ):
+            local_origins = ("http://localhost", "http://127.0.0.1")
+            has_local_origin = any(
+                origin.startswith(local_origins) for origin in self.CORS_ALLOWED_ORIGINS
+            )
+            if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS or has_local_origin:
                 raise ValueError("Production CORS_ALLOWED_ORIGINS must be an explicit non-local allowlist.")
         return self
 
