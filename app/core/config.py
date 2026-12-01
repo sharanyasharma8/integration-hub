@@ -2,7 +2,7 @@
 Application configuration.
 
 Every environment-dependent value lives here. Production startup rejects
-unsafe authentication and CORS defaults rather than silently deploying them.
+unsafe authentication, database, and CORS defaults rather than deploying them.
 """
 
 from functools import lru_cache
@@ -10,6 +10,7 @@ from typing import List
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
@@ -25,12 +26,25 @@ class Settings(BaseSettings):
     DEBUG: bool = Field(default=False)
     API_V1_PREFIX: str = "/api/v1"
 
-    DATABASE_URL: str = Field(
-        default="postgresql+psycopg2://integrationhub:integrationhub@localhost:5432/integrationhub",
-        description="SQLAlchemy connection string for PostgreSQL.",
-    )
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
+    POSTGRES_USER: str = "integrationhub"
+    POSTGRES_PASSWORD: str = "integrationhub"
+    POSTGRES_DB: str = "integrationhub"
     DATABASE_POOL_SIZE: int = Field(default=10, ge=1)
     DATABASE_MAX_OVERFLOW: int = Field(default=20, ge=0)
+
+    @property
+    def DATABASE_URL(self) -> str:
+        """Build a correctly escaped SQLAlchemy URL from discrete credentials."""
+        return URL.create(
+            drivername="postgresql+psycopg2",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
 
     REDIS_URL: str = Field(default="redis://localhost:6379/0")
     REDIS_CACHE_TTL_SECONDS: int = Field(default=300, ge=1)
@@ -73,6 +87,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production JWT_SECRET_KEY must not use the example value.")
             if self.DEBUG:
                 raise ValueError("DEBUG must be false in production.")
+            if len(self.POSTGRES_PASSWORD.encode("utf-8")) < 16:
+                raise ValueError("Production POSTGRES_PASSWORD must contain at least 16 bytes.")
             local_origins = ("http://localhost", "http://127.0.0.1")
             has_local_origin = any(
                 origin.startswith(local_origins) for origin in self.CORS_ALLOWED_ORIGINS
