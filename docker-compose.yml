@@ -13,7 +13,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U integrationhub"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-integrationhub} -d ${POSTGRES_DB:-integrationhub}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -58,7 +58,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+psycopg2://integrationhub:integrationhub@postgres:5432/integrationhub
+      POSTGRES_HOST: postgres
       REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres:
