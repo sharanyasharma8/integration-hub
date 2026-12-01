@@ -46,6 +46,8 @@ def pinned_post(
     hostname = (parsed.hostname or "").rstrip(".").encode("idna").decode("ascii")
     if not hostname or not addresses:
         raise ValueError("A validated hostname and at least one pinned address are required.")
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("Pinned webhook delivery supports only HTTP and HTTPS.")
 
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     default_port = 443 if parsed.scheme == "https" else 80
@@ -56,15 +58,18 @@ def pinned_post(
     path = parsed.path or "/"
     if parsed.query:
         path = f"{path}?{parsed.query}"
+
     request_headers = dict(headers)
     request_headers["Host"] = host_header
+    request_headers["Content-Length"] = str(len(body))
     connection_type = _PinnedHTTPSConnection if parsed.scheme == "https" else _PinnedHTTPConnection
 
     last_error: OSError | None = None
     for address in addresses:
         connection = connection_type(hostname, port, address, timeout)
         try:
-            # Connect separately. Failover is allowed only before request bytes are sent.
+            # Only fail over before request bytes are sent; a request that reached
+            # the receiver must not be replayed to another address in this attempt.
             connection.connect()
         except OSError as exc:
             last_error = exc
@@ -72,7 +77,12 @@ def pinned_post(
             continue
 
         try:
-            connection.request("POST", path, body=body, headers=request_headers)
+            # Disable http.client's automatic Host/Accept-Encoding headers so the
+            # original hostname is sent exactly once, independently of the pinned IP.
+            connection.putrequest("POST", path, skip_host=True, skip_accept_encoding=True)
+            for header_name, header_value in request_headers.items():
+                connection.putheader(header_name, header_value)
+            connection.endheaders(body)
             response = connection.getresponse()
             response_body = response.read(max_response_bytes)
             return response.status, response_body.decode("utf-8", errors="replace")

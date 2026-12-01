@@ -9,10 +9,12 @@ from app.core.config import settings
 from app.models.webhook_delivery import DeliveryStatus
 from app.utils.url_safety import validate_public_http_url
 
+_EVENT_TYPE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+
 
 class WebhookCreateRequest(BaseModel):
     target_url: HttpUrl
-    event_type: str = Field(min_length=1, max_length=255)
+    event_type: str = Field(min_length=1, max_length=255, pattern=_EVENT_TYPE_PATTERN)
 
     @field_validator("target_url")
     @classmethod
@@ -33,7 +35,7 @@ class WebhookResponse(BaseModel):
 
 
 class TriggerEventRequest(BaseModel):
-    event_type: str = Field(min_length=1, max_length=255)
+    event_type: str = Field(min_length=1, max_length=255, pattern=_EVENT_TYPE_PATTERN)
     payload: dict[str, Any]
 
 
