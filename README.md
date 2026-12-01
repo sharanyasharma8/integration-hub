@@ -143,7 +143,7 @@ erDiagram
 - **API keys are scoped to Integrations, not Users.** A credential should be scoped to what it's allowed to act as, not merely who created it — disabling an Integration immediately invalidates its ability to authenticate and to receive webhook events.
 - **Refresh tokens are persisted (hashed), not purely stateless.** This makes logout and revocation real: deleting/marking a row kills a session immediately, which a stateless-only JWT design cannot do. Refresh rotates the token on every use.
 - **Webhook delivery never happens inside the request/response cycle.** `POST /events/trigger` enqueues one job per subscribed webhook and returns immediately (`202 Accepted`). A slow or dead customer endpoint cannot slow down or fail the triggering API call.
-- **Every delivery attempt is an immutable, append-only row.** Retries create new rows rather than mutating history, so the delivery log is a genuine audit trail, not a single mutable "latest status" field.
+- **Every delivery attempt is an append-only row.** Retries create new rows rather than mutating history. Deleting a webhook deactivates it instead of cascading away its delivery history.
 - **RQ over Celery.** For this project's scope, RQ gives the same core competencies (queueing, retries, delayed jobs, dedicated worker processes) with far less operational overhead than Celery's broker/backend configuration. A real growth-stage decision, stated explicitly rather than hidden.
 - **A global exception handler, not per-route try/except.** Services raise a typed exception hierarchy (`IntegrationNotFoundError`, `InvalidAPIKeyError`, etc.); routes stay clean; every error response has the same `{"error": {"code", "message"}}` shape.
 
@@ -197,8 +197,19 @@ Full request/response schemas are always current at `/docs` — generated direct
 
 ---
 
+## Tests and CI
+
+Run the offline regression suite from the repository root:
+
+```bash
+pip install -r requirements-dev.txt
+PYTHONPATH=. pytest -q
+```
+
+GitHub Actions runs this suite on pushes and pull requests to `main`. The tests cover webhook URL restrictions, canonical HMAC serialization, and bcrypt password-length validation. The workflow does not require live Postgres, Redis, or outbound webhook targets.
+
 ## What's deliberately out of scope
 
-- No rate limiting middleware (would be the next addition — Redis is already in place to back it).
+- No rate limiting middleware (Redis is already available to back a future addition).
 - No multi-tenant "organization" concept above User — every Integration belongs to exactly one User.
-- No test suite is included in this cut (see the interviewer review below for what a follow-up pass would add).
+- Webhook URL validation checks DNS results immediately before delivery and disables redirects, but a connection-level DNS pin is not implemented; deployers should still enforce outbound network egress restrictions.
