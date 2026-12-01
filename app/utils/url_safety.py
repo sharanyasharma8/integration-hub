@@ -1,7 +1,11 @@
-"""Outbound webhook URL validation with A/AAAA validation and strict address policy."""
+"""Outbound webhook URL validation with A/AAAA validation and connection pinning."""
 import ipaddress
 import socket
 from urllib.parse import urlsplit
+
+
+class DNSResolutionError(ValueError):
+    """The hostname could not currently be resolved; delivery can be retried."""
 
 
 _BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home.arpa")
@@ -65,14 +69,16 @@ def resolve_public_http_url(url: str, *, require_https: bool = False) -> list[st
                 type=socket.SOCK_STREAM,
             )
         except (OSError, UnicodeError) as exc:
-            raise ValueError("Webhook hostname could not be resolved.") from exc
+            raise DNSResolutionError("Webhook hostname could not be resolved.") from exc
         addresses = sorted({
             normalized.compressed
             for record in records
             if (normalized := _normalized_ip(record[4][0])) is not None
         })
+        if not addresses:
+            raise DNSResolutionError("Webhook hostname returned no A or AAAA addresses.")
 
-    if not addresses or any(not _is_public_address(address) for address in addresses):
+    if any(not _is_public_address(address) for address in addresses):
         raise ValueError("Webhook destination must resolve only to public IPv4/IPv6 addresses.")
     return addresses
 

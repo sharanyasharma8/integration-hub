@@ -15,7 +15,7 @@ from app.models.webhook_delivery import DeliveryStatus
 from app.repositories.webhook_repository import WebhookDeliveryRepository, WebhookRepository
 from app.utils.hmac_signer import serialize_payload, sign_payload
 from app.utils.pinned_http import pinned_post
-from app.utils.url_safety import resolve_public_http_url
+from app.utils.url_safety import DNSResolutionError, resolve_public_http_url
 from app.utils.webhook_secrets import decrypt_signing_secret
 
 logger = logging.getLogger("integrationhub.delivery")
@@ -62,14 +62,32 @@ def deliver_webhook(delivery_id: str) -> None:
 
         try:
             addresses = resolve_public_http_url(webhook.target_url, require_https=settings.is_production)
-            signing_secret = decrypt_signing_secret(webhook.signing_secret)
-        except (ValueError, RuntimeError, InvalidToken, ssl.SSLError):
+        except DNSResolutionError:
+            duration_ms = int((time.monotonic() - started) * 1000)
+            _record_failure(
+                db, delivery_repo, delivery, response_status_code=None,
+                response_body_snippet=None, error_message="Webhook DNS resolution failed.",
+                duration_ms=duration_ms, retryable=True,
+            )
+            return
+        except ValueError:
             delivery_repo.mark_result(
                 delivery, status=DeliveryStatus.EXHAUSTED, response_status_code=None,
-                response_body_snippet=None, error_message="Webhook security validation failed.",
+                response_body_snippet=None, error_message="Webhook destination rejected by security policy.",
                 duration_ms=None, delivered_at=None, next_retry_at=None,
             )
             logger.warning("Webhook delivery rejected by destination security policy")
+            return
+
+        try:
+            signing_secret = decrypt_signing_secret(webhook.signing_secret)
+        except (RuntimeError, InvalidToken, ssl.SSLError):
+            delivery_repo.mark_result(
+                delivery, status=DeliveryStatus.EXHAUSTED, response_status_code=None,
+                response_body_snippet=None, error_message="Webhook signing secret could not be decrypted.",
+                duration_ms=None, delivered_at=None, next_retry_at=None,
+            )
+            logger.error("Webhook signing secret decryption failed")
             return
 
         body = serialize_payload(delivery.payload)

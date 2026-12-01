@@ -35,8 +35,14 @@ class WebhookDelivery(Base):
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[DeliveryStatus] = mapped_column(
-        Enum(DeliveryStatus, name="delivery_status"), default=DeliveryStatus.PENDING,
-        nullable=False, index=True,
+        Enum(
+            DeliveryStatus,
+            name="delivery_status",
+            values_callable=lambda enum_class: [member.value for member in enum_class],
+        ),
+        default=DeliveryStatus.PENDING,
+        nullable=False,
+        index=True,
     )
     attempt_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     response_status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)

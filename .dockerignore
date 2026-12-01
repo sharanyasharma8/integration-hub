@@ -1,0 +1,16 @@
+# Never copy credentials or local tooling into a Docker build context.
+.env
+.env.*
+!.env.example
+.git
+.github
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+coverage.xml
+dist
+build
