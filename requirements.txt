@@ -10,5 +10,6 @@ redis==5.2.1
 rq==2.1.0
 httpx==0.28.1
 passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
 pyjwt==2.10.1
 python-multipart==0.0.20
