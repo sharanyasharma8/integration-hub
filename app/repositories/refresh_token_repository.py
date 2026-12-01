@@ -1,9 +1,4 @@
-"""
-Data access layer for RefreshToken rows. Isolated from auth_service
-so the revocation/rotation logic (business rules) stays separate from
-how those rows are actually fetched, inserted, and updated.
-"""
-
+"""Refresh-token persistence with row locking to prevent concurrent token replay."""
 import uuid
 from datetime import datetime
 
@@ -18,12 +13,14 @@ class RefreshTokenRepository:
         self.db = db
 
     def get_by_hash(self, token_hash: str) -> RefreshToken | None:
-        stmt = select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        stmt = (
+            select(RefreshToken)
+            .where(RefreshToken.token_hash == token_hash)
+            .with_for_update()
+        )
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def create(
-        self, *, user_id: uuid.UUID, token_hash: str, expires_at: datetime
-    ) -> RefreshToken:
+    def create(self, *, user_id: uuid.UUID, token_hash: str, expires_at: datetime) -> RefreshToken:
         token = RefreshToken(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
         self.db.add(token)
         self.db.commit()
@@ -36,10 +33,11 @@ class RefreshTokenRepository:
         self.db.commit()
 
     def revoke_all_for_user(self, user_id: uuid.UUID) -> None:
-        stmt = select(RefreshToken).where(
-            RefreshToken.user_id == user_id, RefreshToken.revoked.is_(False)
-        )
-        tokens = self.db.execute(stmt).scalars().all()
+        tokens = self.db.execute(
+            select(RefreshToken).where(
+                RefreshToken.user_id == user_id, RefreshToken.revoked.is_(False)
+            ).with_for_update()
+        ).scalars().all()
         for token in tokens:
             token.revoked = True
         self.db.commit()

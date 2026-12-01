@@ -10,8 +10,41 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  quality-and-integration:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: integrationhub
+          POSTGRES_PASSWORD: integrationhub_test_password
+          POSTGRES_DB: integrationhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U integrationhub -d integrationhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      ENVIRONMENT: development
+      DEBUG: "false"
+      DATABASE_URL: postgresql://integrationhub:integrationhub_test_password@localhost:5432/integrationhub
+      REDIS_URL: redis://localhost:6379/0
+      JWT_SECRET_KEY: ci-only-secret-key-at-least-32-bytes-long
+      WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      REQUIRE_REDIS_TESTS: "1"
+      RATE_LIMIT_ENABLED: "true"
+      CORS_ALLOWED_ORIGINS: '["http://localhost:3000"]'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,5 +53,37 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
-      - name: Run security regression tests
-        run: PYTHONPATH=. pytest -q
+      - name: Compile Python sources
+        run: python -m compileall -q app tests
+      - name: Ruff lint
+        run: ruff check app tests
+      - name: Validate Render Blueprint and Docker Compose
+        run: |
+          cp .env.example .env
+          python - <<'PY'
+          import yaml
+          with open("render.yaml", encoding="utf-8") as stream:
+              blueprint = yaml.safe_load(stream)
+          services = blueprint["services"]
+          assert {service["type"] for service in services} == {"web", "worker", "keyvalue"}
+          assert len(services) == 3
+          assert {service["region"] for service in services} == {"singapore"}
+          assert blueprint["databases"][0]["name"] == "integrationhub-db"
+          assert blueprint["services"][0]["preDeployCommand"] == "alembic upgrade head"
+          assert blueprint["services"][0]["healthCheckPath"] == "/api/v1/health/ready"
+          print("Render Blueprint structure: PASS")
+          PY
+          docker compose config --quiet
+      - name: Build production Docker image
+        run: docker build --tag integrationhub-ci .
+      - name: Validate and apply database migrations
+        run: alembic upgrade head
+      - name: Unit and live integration tests with coverage
+        run: PYTHONPATH=. pytest -q --cov=app --cov-report=term-missing --cov-report=xml
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integrationhub-coverage
+          path: coverage.xml
+          if-no-files-found: ignore

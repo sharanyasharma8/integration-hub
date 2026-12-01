@@ -1,31 +1,25 @@
-"""
-Application configuration.
-
-Every environment-dependent value lives here. Production startup rejects
-unsafe authentication, database, and CORS defaults rather than deploying them.
-"""
-
+"""Validated application configuration for local, container and Render environments."""
 from functools import lru_cache
 from typing import List
 
+from cryptography.fernet import Fernet
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        case_sensitive=True,
-        extra="ignore",
+        env_file=".env", env_file_encoding="utf-8",
+        case_sensitive=True, extra="ignore",
     )
 
     APP_NAME: str = "IntegrationHub"
-    ENVIRONMENT: str = Field(default="development")
-    DEBUG: bool = Field(default=False)
+    ENVIRONMENT: str = "development"
+    DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
+    DATABASE_URL_OVERRIDE: str | None = Field(default=None, validation_alias="DATABASE_URL")
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
     POSTGRES_USER: str = "integrationhub"
@@ -33,10 +27,15 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = "integrationhub"
     DATABASE_POOL_SIZE: int = Field(default=10, ge=1)
     DATABASE_MAX_OVERFLOW: int = Field(default=20, ge=0)
+    DATABASE_POOL_RECYCLE_SECONDS: int = Field(default=1800, ge=60)
 
     @property
     def DATABASE_URL(self) -> str:
-        """Build a correctly escaped SQLAlchemy URL from discrete credentials."""
+        if self.DATABASE_URL_OVERRIDE:
+            parsed = make_url(self.DATABASE_URL_OVERRIDE)
+            if parsed.drivername in {"postgres", "postgresql"}:
+                parsed = parsed.set(drivername="postgresql+psycopg2")
+            return parsed.render_as_string(hide_password=False)
         return URL.create(
             drivername="postgresql+psycopg2",
             username=self.POSTGRES_USER,
@@ -46,29 +45,35 @@ class Settings(BaseSettings):
             database=self.POSTGRES_DB,
         ).render_as_string(hide_password=False)
 
-    REDIS_URL: str = Field(default="redis://localhost:6379/0")
+    REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_CACHE_TTL_SECONDS: int = Field(default=300, ge=1)
 
-    JWT_SECRET_KEY: str = Field(
-        default="CHANGE_ME_IN_PRODUCTION",
-        description="HMAC signing secret for JWTs.",
-    )
-    JWT_ALGORITHM: str = Field(default="HS256")
+    JWT_SECRET_KEY: str = "CHANGE_ME_IN_PRODUCTION"
+    JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, ge=1)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1)
 
-    API_KEY_PREFIX: str = Field(default="ihub_")
+    API_KEY_PREFIX: str = "ihub_"
     API_KEY_BYTE_LENGTH: int = Field(default=32, ge=16)
 
-    WEBHOOK_MAX_RETRY_ATTEMPTS: int = Field(default=5, ge=1)
+    WEBHOOK_ENCRYPTION_KEY: str = ""
+    WEBHOOK_ENCRYPTION_KEY_PREVIOUS: list[str] = Field(default_factory=list)
+    WEBHOOK_MAX_RETRY_ATTEMPTS: int = Field(default=5, ge=1, le=20)
     WEBHOOK_RETRY_BASE_DELAY_SECONDS: int = Field(default=10, ge=1)
-    WEBHOOK_DELIVERY_TIMEOUT_SECONDS: int = Field(default=10, ge=1)
+    WEBHOOK_RETRY_MAX_DELAY_SECONDS: int = Field(default=3600, ge=1)
+    WEBHOOK_DELIVERY_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
+    WEBHOOK_RESPONSE_BODY_MAX_BYTES: int = Field(default=4096, ge=256, le=65536)
+    WEBHOOK_PROCESSING_LEASE_SECONDS: int = Field(default=300, ge=120)
 
-    CORS_ALLOWED_ORIGINS: List[str] = Field(
-        default_factory=lambda: ["http://localhost:3000"]
-    )
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
+    RATE_LIMIT_AUTH_PER_WINDOW: int = Field(default=10, ge=1)
+    RATE_LIMIT_EVENT_PER_WINDOW: int = Field(default=120, ge=1)
+    RATE_LIMIT_WEBHOOK_PER_WINDOW: int = Field(default=20, ge=1)
 
-    LOG_LEVEL: str = Field(default="INFO")
+    METRICS_TOKEN: str = ""
+    CORS_ALLOWED_ORIGINS: List[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    LOG_LEVEL: str = "INFO"
 
     @field_validator("ENVIRONMENT")
     @classmethod
@@ -78,22 +83,34 @@ class Settings(BaseSettings):
             raise ValueError(f"ENVIRONMENT must be one of {allowed}, got '{value}'")
         return value
 
+    @field_validator("JWT_ALGORITHM")
+    @classmethod
+    def validate_jwt_algorithm(cls, value: str) -> str:
+        if value not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("JWT_ALGORITHM must be a supported HMAC algorithm.")
+        return value
+
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
         if self.ENVIRONMENT == "production":
-            if len(self.JWT_SECRET_KEY.encode("utf-8")) < 32:
-                raise ValueError("Production JWT_SECRET_KEY must contain at least 32 bytes.")
-            if self.JWT_SECRET_KEY == "CHANGE_ME_IN_PRODUCTION":
-                raise ValueError("Production JWT_SECRET_KEY must not use the example value.")
+            if len(self.JWT_SECRET_KEY.encode("utf-8")) < 32 or self.JWT_SECRET_KEY == "CHANGE_ME_IN_PRODUCTION":
+                raise ValueError("Production JWT_SECRET_KEY must be a unique value of at least 32 bytes.")
             if self.DEBUG:
                 raise ValueError("DEBUG must be false in production.")
-            if len(self.POSTGRES_PASSWORD.encode("utf-8")) < 16:
-                raise ValueError("Production POSTGRES_PASSWORD must contain at least 16 bytes.")
-            local_origins = ("http://localhost", "http://127.0.0.1")
-            has_local_origin = any(
-                origin.startswith(local_origins) for origin in self.CORS_ALLOWED_ORIGINS
-            )
-            if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS or has_local_origin:
+            database_url = make_url(self.DATABASE_URL)
+            if not database_url.password or len(database_url.password.encode("utf-8")) < 16:
+                raise ValueError("Production database credentials must include a password of at least 16 bytes.")
+            try:
+                Fernet(self.WEBHOOK_ENCRYPTION_KEY.encode("ascii"))
+                for key in self.WEBHOOK_ENCRYPTION_KEY_PREVIOUS:
+                    Fernet(key.encode("ascii"))
+            except (ValueError, TypeError, UnicodeEncodeError) as exc:
+                raise ValueError("Production webhook encryption keys must be valid Fernet keys.") from exc
+            if len(self.METRICS_TOKEN.encode("utf-8")) < 32:
+                raise ValueError("Production METRICS_TOKEN must contain at least 32 bytes.")
+            if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS:
+                raise ValueError("Production CORS_ALLOWED_ORIGINS must be an explicit non-local allowlist.")
+            if any(origin.startswith(("http://localhost", "http://127.0.0.1")) for origin in self.CORS_ALLOWED_ORIGINS):
                 raise ValueError("Production CORS_ALLOWED_ORIGINS must be an explicit non-local allowlist.")
         return self
 

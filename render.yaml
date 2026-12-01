@@ -1,0 +1,149 @@
+services:
+  - type: web
+    name: integrationhub-api
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    preDeployCommand: alembic upgrade head
+    healthCheckPath: /api/v1/health/ready
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: integrationhub-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: integrationhub-redis
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: WEBHOOK_ENCRYPTION_KEY
+        sync: false
+      - key: WEBHOOK_ENCRYPTION_KEY_PREVIOUS
+        value: "[]"
+      - key: METRICS_TOKEN
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "5"
+      - key: DATABASE_POOL_RECYCLE_SECONDS
+        value: "1800"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: RATE_LIMIT_AUTH_PER_WINDOW
+        value: "10"
+      - key: RATE_LIMIT_EVENT_PER_WINDOW
+        value: "120"
+      - key: RATE_LIMIT_WEBHOOK_PER_WINDOW
+        value: "20"
+      - key: WEBHOOK_MAX_RETRY_ATTEMPTS
+        value: "5"
+      - key: WEBHOOK_RETRY_BASE_DELAY_SECONDS
+        value: "10"
+      - key: WEBHOOK_RETRY_MAX_DELAY_SECONDS
+        value: "3600"
+      - key: WEBHOOK_DELIVERY_TIMEOUT_SECONDS
+        value: "10"
+      - key: WEBHOOK_RESPONSE_BODY_MAX_BYTES
+        value: "4096"
+      - key: WEBHOOK_PROCESSING_LEASE_SECONDS
+        value: "300"
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: worker
+    name: integrationhub-worker
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    dockerCommand: python -m app.workers.worker
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: integrationhub-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: integrationhub-redis
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        fromService:
+          type: web
+          name: integrationhub-api
+          envVarKey: JWT_SECRET_KEY
+      - key: WEBHOOK_ENCRYPTION_KEY
+        fromService:
+          type: web
+          name: integrationhub-api
+          envVarKey: WEBHOOK_ENCRYPTION_KEY
+      - key: WEBHOOK_ENCRYPTION_KEY_PREVIOUS
+        fromService:
+          type: web
+          name: integrationhub-api
+          envVarKey: WEBHOOK_ENCRYPTION_KEY_PREVIOUS
+      - key: METRICS_TOKEN
+        fromService:
+          type: web
+          name: integrationhub-api
+          envVarKey: METRICS_TOKEN
+      - key: CORS_ALLOWED_ORIGINS
+        fromService:
+          type: web
+          name: integrationhub-api
+          envVarKey: CORS_ALLOWED_ORIGINS
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "5"
+      - key: DATABASE_POOL_RECYCLE_SECONDS
+        value: "1800"
+      - key: WEBHOOK_MAX_RETRY_ATTEMPTS
+        value: "5"
+      - key: WEBHOOK_RETRY_BASE_DELAY_SECONDS
+        value: "10"
+      - key: WEBHOOK_RETRY_MAX_DELAY_SECONDS
+        value: "3600"
+      - key: WEBHOOK_DELIVERY_TIMEOUT_SECONDS
+        value: "10"
+      - key: WEBHOOK_RESPONSE_BODY_MAX_BYTES
+        value: "4096"
+      - key: WEBHOOK_PROCESSING_LEASE_SECONDS
+        value: "300"
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: keyvalue
+    name: integrationhub-redis
+    region: singapore
+    plan: 256mb
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+    persistenceMode: journal-snapshot
+
+databases:
+  - name: integrationhub-db
+    region: singapore
+    plan: 0.1c-256mb
+    databaseName: integrationhub
+    user: integrationhub
+    postgresMajorVersion: "16"
+    ipAllowList: []

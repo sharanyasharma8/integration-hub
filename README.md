@@ -1,215 +1,269 @@
 # IntegrationHub
 
-**A backend API platform for managing third-party integrations, API keys, and webhook delivery — built as a portfolio project demonstrating production backend engineering practices.**
+**IntegrationHub is a backend integration platform for managing third-party integrations, scoped API keys, and signed webhook delivery.** It is a portfolio project focused on backend reliability, security boundaries, persistence, observability, and deployable operations.
 
-Not a CRUD tutorial. IntegrationHub models a realistic internal platform: users register integrations, issue scoped machine credentials (API keys) for those integrations, and subscribe webhooks to events — with asynchronous, retrying, HMAC-signed delivery and a full audit trail.
+A user creates an integration, issues an API key scoped to it, and registers webhook subscriptions. A machine client triggers an event with an idempotency key. IntegrationHub records each delivery intent in PostgreSQL, dispatches work asynchronously through Redis/RQ, signs the canonical payload with HMAC-SHA256, and preserves an audit trail for every attempt.
 
----
+## Current status
 
-## Tech Stack
+- FastAPI application and RQ worker are containerized.
+- PostgreSQL migrations are managed by Alembic.
+- GitHub Actions runs unit and live PostgreSQL/Redis integration tests.
+- \`render.yaml\` defines a Render web service, background worker, Key Value instance, and Postgres database.
+- Render deployment has **not** been run from this repository change. The Blueprint must be reviewed and applied in the Render dashboard, with the required secrets supplied.
 
-- **Python 3.12**, **FastAPI**
-- **PostgreSQL** via **SQLAlchemy 2.0** (ORM) + **Alembic** (migrations)
-- **Redis** — response caching + **RQ** background job queue
-- **JWT** access/refresh auth (with server-side revocation) + **API key** auth (SHA-256 hashed, shown once)
-- **Docker** / **docker-compose** (4 services: api, worker, postgres, redis)
-- **OpenAPI/Swagger** auto-generated docs at `/docs`
+**Cost warning:** the checked-in Render Blueprint uses paid compute plans for the web service, worker, Redis Key Value, and Postgres. This is deliberate: the full durable webhook pipeline needs a continuously available worker and persistent services. Render Free has no free background-worker plan; Free Key Value is in-memory and loses state on restart, while Free Postgres expires after 30 days. Do not apply this Blueprint without reviewing the current [Render compute plans](https://render.com/docs/compute-plans) and [Free service limits](https://render.com/docs/free).
 
----
+## Capabilities
+
+### Identity and access
+- Email/password registration and login with bcrypt password hashing.
+- Short-lived JWT access tokens and revocable, rotating refresh tokens stored as SHA-256 hashes.
+- API keys scoped to an Integration, stored as SHA-256 hashes, displayed only once, and individually revocable/rotatable.
+- Ownership-scoped queries prevent one user from reading or mutating another user's integrations, keys, or webhooks.
+
+### Integrations and webhooks
+- Create, list, read, update, enable, disable, and delete integrations.
+- Register, list, and deactivate webhook subscriptions.
+- HMAC-SHA256 signature over canonical JSON bytes, sent in \`X-IntegrationHub-Signature\`.
+- Stable \`X-IntegrationHub-Event-ID\` across subscribers and retries; unique \`X-IntegrationHub-Delivery-Id\` for each attempt.
+- Required \`Idempotency-Key\` on event triggers; reuse with a different payload returns a conflict.
+- Attempt-level audit history with status, response code, bounded response snippet, latency, retry scheduling, and manual retry.
+
+### Operations
+- Redis-backed atomic fixed-window rate limits; production fails closed if Redis is unavailable.
+- PostgreSQL transactional outbox so an event intent is durable before it is published to RQ.
+- Recovery leases let the dispatcher re-enqueue pending work after a worker or Redis interruption.
+- DNS A/AAAA validation plus connection-level IP pinning prevents a second DNS lookup between validation and the outbound socket connection.
+- Redirects and ambient proxy settings are not followed for webhook deliveries.
+- HTTPS is required for webhook destinations in production.
+- Fernet encryption for webhook signing secrets at rest, including a previous-key rotation path.
+- Request IDs, JSON logs with credential redaction, health/readiness routes, and token-protected Prometheus metrics.
 
 ## Architecture
 
-### Layered request flow
+### Event and delivery flow
 
-```
-routes/  →  services/  →  repositories/  →  models/
-   ↓             ↓
-schemas/    core/ · utils/ · middleware/
-```
+\`\`\`mermaid
+flowchart LR
+    Client[Integration client] -->|API key + Idempotency-Key| API[FastAPI]
+    API -->|insert delivery intent| DB[(PostgreSQL)]
+    DB -->|pending outbox rows| Dispatcher[Outbox dispatcher]
+    Dispatcher -->|enqueue job| Redis[(Redis / RQ)]
+    Redis --> Worker[RQ worker]
+    Worker -->|claim + persist attempt| DB
+    Worker -->|resolve, validate, pin IP, sign| Receiver[Webhook receiver]
+    Worker -->|record result / next attempt| DB
+    DB -->|delivery history| API
+\`\`\`
 
-- **`routes/`** — HTTP only: parse request, call one service method, return a response schema. Zero business logic.
-- **`services/`** — business rules (rotate a key, retry a delivery, enable an integration). Framework-agnostic; raises domain exceptions, never `HTTPException`.
-- **`repositories/`** — all SQLAlchemy queries. Ownership scoping (`WHERE owner_id = ...`) lives here, at the query level, not as an afterthought check in Python.
-- **`models/`** — ORM table definitions, one file per entity.
-- **`schemas/`** — Pydantic request/response contracts, deliberately decoupled from ORM shape (e.g. `APIKeyResponse` never carries a raw secret; only `APIKeyCreatedResponse` does, and only once).
-- **`core/`** — config, DB engine/session, Redis client, JWT/hashing, shared auth dependencies.
-- **`middleware/`** — request logging (structured JSON, request-id correlation) and a single global exception handler mapping the domain exception hierarchy to consistent HTTP responses.
-- **`workers/`** — a separate process (own container) consuming an RQ queue to deliver webhooks asynchronously, with exponential-backoff retries.
+### Code organization
 
-### System diagram
+\`\`\`
+app/
+  core/          settings, database, Redis, auth dependencies, rate limits, metrics
+  exceptions/    typed domain exceptions
+  middleware/    request correlation, structured logs, safe error responses
+  models/        SQLAlchemy entities
+  repositories/  persistence queries and transactional operations
+  routes/v1/     HTTP endpoints
+  schemas/       Pydantic API contracts
+  services/      auth, integration, API-key and webhook business logic
+  utils/         HMAC, SSRF validation/pinned HTTP, secret encryption
+  workers/       RQ worker, outbox dispatcher, webhook delivery job
+alembic/         versioned database migrations
+tests/           unit and PostgreSQL/Redis integration tests
+render.yaml      Render deployment Blueprint
+\`\`\`
 
-```mermaid
-flowchart TB
-    subgraph Clients
-        User[Human User<br/>Dashboard/API]
-        ExtSystem[External System<br/>Integration acting via API Key]
-        Receiver[Third-Party Webhook<br/>Receiver Endpoint]
-    end
+## Delivery semantics: at-least-once, not exactly-once
 
-    subgraph API["FastAPI App (api container)"]
-        MW[Request Logging +<br/>Exception Handling Middleware]
-        Routes[routes/v1 *]
-        Services[services/*]
-        Repos[repositories/*]
-    end
+A network timeout does not prove that a receiver failed to process a request. The receiver might have committed its work and lost the response. Retrying can therefore produce a duplicate. IntegrationHub does not claim exactly-once HTTP delivery.
 
-    subgraph Data
-        PG[(PostgreSQL)]
-        Redis[(Redis<br/>cache + queue)]
-    end
+Instead:
+1. A caller sends an \`Idempotency-Key\`. The key is unique per webhook subscription and prevents duplicate event creation on repeated trigger requests.
+2. All subscribers in one accepted event fan-out share one \`event_id\`.
+3. Each delivery attempt has its own row and \`delivery_id\`, while retries retain the original \`event_id\`.
+4. The receiver should persist processed \`X-IntegrationHub-Event-ID\` values and treat repeats as already handled.
 
-    subgraph Worker["Worker Process (worker container)"]
-        RQWorker[RQ Worker]
-        Job[deliver_webhook job<br/>HMAC sign + HTTP POST +<br/>backoff retry scheduling]
-    end
+Automatic retry policy:
+- Network/connect/read errors: retry.
+- HTTP 408, 425, 429 and 5xx: retry with exponential delay and bounded jitter.
+- Other 4xx and redirects: do not retry automatically.
+- Retry count, base delay, maximum delay, request timeout and response-body cap are configurable.
 
-    User -->|JWT Bearer| MW
-    ExtSystem -->|X-API-Key| MW
-    MW --> Routes --> Services --> Repos --> PG
-    Services -->|cache get/set/invalidate| Redis
-    Services -->|enqueue delivery job| Redis
-    Redis -->|pop job| RQWorker --> Job
-    Job -->|read/write delivery rows| PG
-    Job -->|signed POST| Receiver
-    Job -->|enqueue retry, delayed| Redis
-```
+The database is the source of truth for pending delivery work. Redis/RQ is the execution transport; a Redis outage does not undo a committed delivery intent.
 
-### Entity-relationship diagram
+## Security model
 
-```mermaid
-erDiagram
-    USER ||--o{ INTEGRATION : owns
-    USER ||--o{ REFRESH_TOKEN : has
-    INTEGRATION ||--o{ API_KEY : has
-    INTEGRATION ||--o{ WEBHOOK : has
-    WEBHOOK ||--o{ WEBHOOK_DELIVERY : logs
+| Surface | Control |
+|---|---|
+| Passwords | bcrypt; request schemas reject unsupported over-72-byte passwords |
+| JWTs | HMAC algorithms only; type, subject, expiry and refresh JTI validation |
+| Refresh sessions | SHA-256 token hashes, row-locked rotation, revocation |
+| API keys | High-entropy values, SHA-256 lookup hash, prefix-only listing |
+| Webhook signing secrets | Fernet-encrypted at rest; active + previous keys for rotation |
+| Webhook SSRF | HTTP(S) only, reject credentials/local/reserved IPs, inspect all DNS answers, pin connect IP, disable redirects and proxies |
+| Production webhook transport | HTTPS-only |
+| Request abuse | Redis Lua fixed-window rate limiting; fail closed in production |
+| Observability | Request IDs and redacted logs; metrics endpoint requires a separate token |
+| Browser origin policy | Explicit non-local CORS allowlist in production |
 
-    USER {
-        uuid id PK
-        string email
-        string hashed_password
-        string full_name
-        bool is_active
-    }
-    REFRESH_TOKEN {
-        uuid id PK
-        uuid user_id FK
-        string token_hash
-        bool revoked
-        datetime expires_at
-    }
-    INTEGRATION {
-        uuid id PK
-        uuid owner_id FK
-        string name
-        string description
-        bool is_enabled
-    }
-    API_KEY {
-        uuid id PK
-        uuid integration_id FK
-        string key_hash
-        string key_prefix
-        string name
-        bool is_active
-        datetime last_used_at
-        datetime revoked_at
-    }
-    WEBHOOK {
-        uuid id PK
-        uuid integration_id FK
-        string target_url
-        string event_type
-        string signing_secret
-        bool is_active
-    }
-    WEBHOOK_DELIVERY {
-        uuid id PK
-        uuid webhook_id FK
-        string event_type
-        json payload
-        enum status
-        int attempt_number
-        int response_status_code
-        int duration_ms
-        datetime next_retry_at
-    }
-```
+See [Security and threat model](docs/SECURITY.md) for threat boundaries and remaining risks.
 
----
+## Technology stack
 
-## Key design decisions
+| Area | Technology |
+|---|---|
+| API | Python 3.12, FastAPI, Pydantic v2 |
+| Persistence | PostgreSQL 16, SQLAlchemy 2.0, Alembic |
+| Queue / rate limiting | Redis 7, RQ, Redis Lua |
+| Authentication | PyJWT, bcrypt, Passlib |
+| Secret encryption | Cryptography Fernet |
+| Outbound delivery | Pinned stdlib HTTP/TLS socket, canonical HMAC-SHA256 |
+| Observability | Prometheus client, structured JSON logs |
+| Runtime | Docker multi-stage image, Docker Compose |
+| Tests | pytest, pytest-cov, Ruff, PostgreSQL and Redis service containers |
+| Deployment | Render Blueprint |
 
-- **API keys are scoped to Integrations, not Users.** A credential should be scoped to what it's allowed to act as, not merely who created it — disabling an Integration immediately invalidates its ability to authenticate and to receive webhook events.
-- **Refresh tokens are persisted (hashed), not purely stateless.** This makes logout and revocation real: deleting/marking a row kills a session immediately, which a stateless-only JWT design cannot do. Refresh rotates the token on every use.
-- **Webhook delivery never happens inside the request/response cycle.** `POST /events/trigger` enqueues one job per subscribed webhook and returns immediately (`202 Accepted`). A slow or dead customer endpoint cannot slow down or fail the triggering API call.
-- **Each retry is a separate delivery-attempt row.** An attempt's status is updated as it progresses; retries create new rows, and deleting a webhook deactivates it instead of cascading away its delivery history.
-- **RQ over Celery.** For this project's scope, RQ gives the same core competencies (queueing, retries, delayed jobs, dedicated worker processes) with far less operational overhead than Celery's broker/backend configuration. A real growth-stage decision, stated explicitly rather than hidden.
-- **A global exception handler, not per-route try/except.** Services raise a typed exception hierarchy (`IntegrationNotFoundError`, `InvalidAPIKeyError`, etc.); routes stay clean; every error response has the same `{"error": {"code", "message"}}` shape.
+## Run locally
 
----
+### Requirements
+- Python 3.12
+- Docker Engine and Docker Compose plugin (recommended)
+- Or local PostgreSQL 16 and Redis 7 if running without Docker
 
-## Running locally
+### Docker Compose
 
-```bash
+\`\`\`bash
 cp .env.example .env
-# edit .env — at minimum, set a real JWT_SECRET_KEY:
-python3 -c "import secrets; print(secrets.token_urlsafe(64))"
+\`\`\`
 
-docker-compose up --build
-```
+Generate a JWT secret and Fernet key:
 
-This starts Postgres, Redis, the API (running Alembic migrations on boot), and the RQ worker.
+\`\`\`bash
+python -c "import secrets; print(secrets.token_urlsafe(64))"
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+\`\`\`
 
-- API: http://localhost:8000
-- Swagger UI: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
-- Health check: http://localhost:8000/api/v1/health
+Paste the outputs into \`.env\` as \`JWT_SECRET_KEY\` and \`WEBHOOK_ENCRYPTION_KEY\`. The example file deliberately leaves the encryption key blank. Then start the stack:
 
-### Running without Docker
+\`\`\`bash
+docker compose up --build
+\`\`\`
 
-```bash
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+The API container runs \`alembic upgrade head\` before starting Uvicorn. The worker starts separately.
 
-# Postgres and Redis must be running locally and match your .env
+- API: [http://localhost:8000](http://localhost:8000)
+- Swagger UI: [http://localhost:8000/docs](http://localhost:8000/docs)
+- ReDoc: [http://localhost:8000/redoc](http://localhost:8000/redoc)
+- Liveness: [http://localhost:8000/api/v1/health/live](http://localhost:8000/api/v1/health/live)
+- Readiness: [http://localhost:8000/api/v1/health/ready](http://localhost:8000/api/v1/health/ready)
+
+Stop services with \`docker compose down\`. Add \`--volumes\` only when you intentionally want to delete the local Postgres data volume.
+
+### Without Docker
+
+Create and activate a virtual environment, install dependencies, and set the same environment variables in \`.env\`:
+
+\`\`\`bash
+python -m venv .venv
+# Linux/macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+# .venv\\Scripts\\Activate.ps1
+
+pip install -r requirements-dev.txt
 alembic upgrade head
 uvicorn app.main:app --reload
+\`\`\`
 
-# in a second terminal, start the worker:
+In a second terminal, start the worker:
+
+\`\`\`bash
 python -m app.workers.worker
-```
-
----
+\`\`\`
 
 ## API summary
 
+The complete OpenAPI document is generated at \`/openapi.json\` and the interactive docs are at \`/docs\`.
+
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /auth/register`, `/login`, `/refresh`, `/logout`, `GET /auth/me` |
-| Integrations | `POST/GET /integrations`, `GET/PATCH/DELETE /integrations/{id}`, `POST /integrations/{id}/enable`, `/disable` |
-| API Keys | `POST/GET /integrations/{id}/api-keys`, `POST /integrations/{id}/api-keys/{key_id}/rotate`, `DELETE .../{key_id}` |
-| Webhooks | `POST/GET /integrations/{id}/webhooks`, `DELETE .../{webhook_id}`, `GET .../{webhook_id}/deliveries`, `POST .../{delivery_id}/retry` |
-| Events (machine, API-key auth) | `POST /events/trigger` |
-| Ops | `GET /health` |
+| Auth | \`POST /api/v1/auth/register\`, \`/login\`, \`/refresh\`, \`/logout\`; \`GET /auth/me\` |
+| Integrations | \`POST/GET /api/v1/integrations\`, \`GET/PATCH/DELETE /integrations/{id}\`, \`POST /integrations/{id}/enable\`, \`/disable\` |
+| API keys | \`POST/GET /api/v1/integrations/{id}/api-keys\`, \`POST .../{key_id}/rotate\`, \`DELETE .../{key_id}\` |
+| Webhooks | \`POST/GET /api/v1/integrations/{id}/webhooks\`, \`DELETE .../{webhook_id}\`, \`GET .../{webhook_id}/deliveries\`, \`POST .../{delivery_id}/retry\` |
+| Event trigger | \`POST /api/v1/events/trigger\` (API key + required \`Idempotency-Key\`) |
+| Health | \`GET /api/v1/health/live\`, \`GET /api/v1/health/ready\` |
+| Metrics | \`GET /api/v1/metrics\` (production requires \`X-Metrics-Token\`) |
 
-Full request/response schemas are always current at `/docs` — generated directly from the Pydantic models, never hand-maintained separately.
+### Example: trigger an event
 
----
+\`\`\`bash
+curl -X POST http://localhost:8000/api/v1/events/trigger \\
+  -H "Content-Type: application/json" \\
+  -H "X-API-Key: ihub_your_raw_key" \\
+  -H "Idempotency-Key: order-2026-000123-created" \\
+  -d '{"event_type":"order.created","payload":{"order_id":"2026-000123"}}'
+\`\`\`
+
+The raw API key is returned only when it is created or rotated. Do not paste real keys into logs, issue descriptions, or source control.
 
 ## Tests and CI
 
-Run the offline regression suite from the repository root:
+Install development dependencies:
 
-```bash
+\`\`\`bash
 pip install -r requirements-dev.txt
+\`\`\`
+
+Run the local suite:
+
+\`\`\`bash
 PYTHONPATH=. pytest -q
-```
+\`\`\`
 
-GitHub Actions runs this suite on pushes and pull requests to `main`. The tests cover webhook URL restrictions, canonical HMAC serialization, and bcrypt password-length validation. The workflow does not require live Postgres, Redis, or outbound webhook targets.
+Run coverage:
 
-## What's deliberately out of scope
+\`\`\`bash
+PYTHONPATH=. pytest --cov=app --cov-report=term-missing
+\`\`\`
 
-- No rate limiting middleware (Redis is already available to back a future addition).
-- No multi-tenant "organization" concept above User — every Integration belongs to exactly one User.
-- Webhook URL validation checks DNS results immediately before delivery and disables redirects, but a connection-level DNS pin is not implemented; deployers should still enforce outbound network egress restrictions.
+The full CI workflow starts disposable PostgreSQL 16 and Redis 7 services, compiles the code, runs Ruff, validates the Render Blueprint and Docker Compose config, builds the production image, applies migrations, and runs unit plus integration tests. The integration suite exercises database idempotency/outbox behavior and Redis-backed atomic rate limits; it does not send real outbound webhooks.
+
+## Deploy on Render
+
+The repository-root [\`render.yaml\`](render.yaml) defines:
+- A Docker-based FastAPI web service.
+- A separate Docker-based RQ background worker.
+- A private Render Key Value instance for Redis.
+- A private Render Postgres database.
+- Pre-deploy Alembic migrations and a readiness health check.
+
+Before applying the Blueprint:
+1. Review the paid plans in \`render.yaml\`; this topology is **not a free-tier deployment**.
+2. Set \`WEBHOOK_ENCRYPTION_KEY\` to a valid key from \`Fernet.generate_key()\`.
+3. Set \`METRICS_TOKEN\` to a unique random value of at least 32 bytes.
+4. Set \`CORS_ALLOWED_ORIGINS\` to a JSON array of exact origins allowed to call the API, e.g. \`["https://your-dashboard.example"]\`. Do not use \`*\`.
+5. Confirm that the web and worker services receive the same encryption key and database/Redis URLs.
+6. Apply the Blueprint and wait for both services and the managed data services to become healthy.
+
+Detailed steps, secret rotation and rollback notes are in [the Render deployment runbook](docs/RENDER_DEPLOYMENT.md). Do not deploy production secrets through a committed \`.env\` file.
+
+## Research and design references
+
+The implementation uses established distributed-systems principles; the papers below are design references, not claims that the project reproduces their results.
+
+1. **J. H. Saltzer, D. P. Reed, D. D. Clark (1984), “End-to-End Arguments in System Design,” ACM Transactions on Computer Systems 2(4), 277–288.** DOI: [10.1145/357401.357402](https://doi.org/10.1145/357401.357402). The paper discusses why duplicate suppression, crash recovery and delivery acknowledgements need end-to-end support. IntegrationHub therefore persists event identity and deduplication state in PostgreSQL rather than relying on the queue alone.
+2. **Butler W. Lampson (1993), “Reliable Messages and Connection Establishment,” in *Distributed Systems*, pp. 251–281.** [Chapter PDF](https://6826.csail.mit.edu/2017/papers/reliablemsg.pdf). It explains why true exactly-once processing requires durable receiver state. IntegrationHub documents at-least-once delivery and supplies a stable event ID so receivers can deduplicate.
+3. **Jeffrey Dean and Luiz André Barroso (2013), “The Tail at Scale,” Communications of the ACM 56(2), 74–80.** DOI: [10.1145/2408776.2408794](https://doi.org/10.1145/2408776.2408794). The work studies latency variation in large distributed services. IntegrationHub uses explicit outbound timeouts, bounded response reads and asynchronous delivery so a slow receiver does not block the event-triggering request.
+4. **Nah-Oak Song, Byung-Jae Kwak and Leonard E. Miller (2003), “On the Stability of Exponential Backoff,” Journal of Research of the National Institute of Standards and Technology 108(4), 289–297.** DOI: [10.6028/jres.108.027](https://doi.org/10.6028/jres.108.027). This analyzes randomized exponential backoff in shared-channel contention. It is relevant background for randomized retry timing, though its model is not HTTP webhook delivery.
+5. **Chris Richardson, “Transactional outbox,” Microservices.io pattern catalog.** [Pattern description](https://microservices.io/patterns/data/transactional-outbox.html). This practical pattern motivates writing the delivery intent in the same PostgreSQL transaction before relaying it to Redis/RQ.
+
+## Further documentation
+
+- [Security and threat model](docs/SECURITY.md)
+- [Operations and troubleshooting](docs/OPERATIONS.md)
+- [Render deployment runbook](docs/RENDER_DEPLOYMENT.md)
+- [Migration history](alembic/versions/)

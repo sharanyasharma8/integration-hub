@@ -1,172 +1,161 @@
-"""
-The webhook delivery job.
-
-Delivery attempts run in an RQ worker. Each retry is a new delivery row so
-that the delivery log retains the full attempt history.
-"""
-
+"""Pinned, encrypted-secret webhook delivery with durable retry intents."""
+import http.client
+import logging
+import random
+import ssl
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import httpx
+from cryptography.fernet import InvalidToken
 
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.webhook_delivery import DeliveryStatus
 from app.repositories.webhook_repository import WebhookDeliveryRepository, WebhookRepository
 from app.utils.hmac_signer import serialize_payload, sign_payload
-from app.utils.url_safety import validate_public_http_url
+from app.utils.pinned_http import pinned_post
+from app.utils.url_safety import resolve_public_http_url
+from app.utils.webhook_secrets import decrypt_signing_secret
+
+logger = logging.getLogger("integrationhub.delivery")
 
 
-def _get_queue():
-    from app.workers.worker import get_delivery_queue
+def is_retryable_status(status_code: int) -> bool:
+    return status_code in {408, 425, 429} or 500 <= status_code <= 599
 
-    return get_delivery_queue()
+
+def retry_delay_seconds(attempt_number: int) -> int:
+    """Exponential delay with bounded jitter."""
+    ceiling = min(
+        settings.WEBHOOK_RETRY_MAX_DELAY_SECONDS,
+        settings.WEBHOOK_RETRY_BASE_DELAY_SECONDS * (2 ** max(0, attempt_number - 1)),
+    )
+    return min(
+        settings.WEBHOOK_RETRY_MAX_DELAY_SECONDS,
+        max(1, int(random.uniform(0.5, 1.5) * ceiling)),
+    )
 
 
 def deliver_webhook(delivery_id: str) -> None:
-    """Attempt one delivery and schedule a delayed retry when appropriate."""
+    """Claim one attempt, send once, and persist a retry intent for the outbox."""
     db = SessionLocal()
+    started = time.monotonic()
+    delivery_repo = WebhookDeliveryRepository(db)
     try:
-        delivery_repo = WebhookDeliveryRepository(db)
-        webhook_repo = WebhookRepository(db)
-
-        delivery = delivery_repo.get_by_id(uuid.UUID(delivery_id))
+        parsed_id = uuid.UUID(delivery_id)
+        if not delivery_repo.claim_for_processing(parsed_id):
+            return
+        delivery = delivery_repo.get_by_id(parsed_id)
         if delivery is None:
             return
 
-        webhook = webhook_repo.get_by_id(delivery.webhook_id)
+        webhook = WebhookRepository(db).get_by_id(delivery.webhook_id)
         if webhook is None or not webhook.is_active:
             delivery_repo.mark_result(
-                delivery,
-                status=DeliveryStatus.FAILED,
-                response_status_code=None,
-                response_body_snippet=None,
-                error_message="Webhook was deleted or deactivated before delivery.",
-                duration_ms=None,
-                delivered_at=None,
-                next_retry_at=None,
+                delivery, status=DeliveryStatus.FAILED, response_status_code=None,
+                response_body_snippet=None, error_message="Webhook is inactive.",
+                duration_ms=None, delivered_at=None, next_retry_at=None,
             )
+            logger.warning("Webhook delivery skipped because destination is inactive")
             return
 
         try:
-            validate_public_http_url(webhook.target_url)
-        except ValueError as exc:
+            addresses = resolve_public_http_url(webhook.target_url, require_https=settings.is_production)
+            signing_secret = decrypt_signing_secret(webhook.signing_secret)
+        except (ValueError, RuntimeError, InvalidToken, ssl.SSLError):
             delivery_repo.mark_result(
-                delivery,
-                status=DeliveryStatus.EXHAUSTED,
-                response_status_code=None,
-                response_body_snippet=None,
-                error_message=f"Webhook destination rejected: {exc}",
-                duration_ms=None,
-                delivered_at=None,
-                next_retry_at=None,
+                delivery, status=DeliveryStatus.EXHAUSTED, response_status_code=None,
+                response_body_snippet=None, error_message="Webhook security validation failed.",
+                duration_ms=None, delivered_at=None, next_retry_at=None,
             )
+            logger.warning("Webhook delivery rejected by destination security policy")
             return
 
         body = serialize_payload(delivery.payload)
-        signature = sign_payload(delivery.payload, webhook.signing_secret)
         headers = {
             "Content-Type": "application/json",
-            "X-IntegrationHub-Signature": signature,
+            "X-IntegrationHub-Signature": sign_payload(delivery.payload, signing_secret),
             "X-IntegrationHub-Event": delivery.event_type,
             "X-IntegrationHub-Delivery-Id": str(delivery.id),
+            "X-IntegrationHub-Event-ID": str(delivery.event_id),
         }
-
-        start = time.monotonic()
         try:
-            with httpx.Client(
+            response_status, response_body = pinned_post(
+                webhook.target_url, addresses=addresses, body=body, headers=headers,
                 timeout=settings.WEBHOOK_DELIVERY_TIMEOUT_SECONDS,
-                follow_redirects=False,
-                trust_env=False,
-            ) as client:
-                response = client.post(webhook.target_url, content=body, headers=headers)
-            duration_ms = int((time.monotonic() - start) * 1000)
-
-            if 200 <= response.status_code < 300:
-                delivery_repo.mark_result(
-                    delivery,
-                    status=DeliveryStatus.SUCCESS,
-                    response_status_code=response.status_code,
-                    response_body_snippet=response.text[:500],
-                    error_message=None,
-                    duration_ms=duration_ms,
-                    delivered_at=datetime.now(timezone.utc),
-                    next_retry_at=None,
-                )
-                return
-
-            _handle_failure(
-                delivery_repo,
-                delivery,
-                response_status_code=response.status_code,
-                response_body_snippet=response.text[:500],
-                error_message=f"Non-2xx response: {response.status_code}",
-                duration_ms=duration_ms,
+                max_response_bytes=settings.WEBHOOK_RESPONSE_BODY_MAX_BYTES,
             )
-
-        except httpx.RequestError as exc:
-            duration_ms = int((time.monotonic() - start) * 1000)
-            _handle_failure(
-                delivery_repo,
-                delivery,
-                response_status_code=None,
+        except (OSError, TimeoutError, ssl.SSLError, http.client.HTTPException) as exc:
+            duration_ms = int((time.monotonic() - started) * 1000)
+            _record_failure(
+                db, delivery_repo, delivery, response_status_code=None,
                 response_body_snippet=None,
-                error_message=f"Request failed: {exc.__class__.__name__}: {exc}",
-                duration_ms=duration_ms,
+                error_message=f"Network delivery failed ({type(exc).__name__}).",
+                duration_ms=duration_ms, retryable=True,
             )
+            return
+
+        duration_ms = int((time.monotonic() - started) * 1000)
+        if 200 <= response_status < 300:
+            delivery_repo.mark_result(
+                delivery, status=DeliveryStatus.SUCCESS, response_status_code=response_status,
+                response_body_snippet=response_body[:settings.WEBHOOK_RESPONSE_BODY_MAX_BYTES],
+                error_message=None, duration_ms=duration_ms,
+                delivered_at=datetime.now(timezone.utc), next_retry_at=None,
+            )
+            logger.info("Webhook delivered", extra={"extra_fields": {
+                "delivery_id": str(delivery.id), "event_id": str(delivery.event_id),
+                "status_code": response_status, "duration_ms": duration_ms,
+            }})
+            return
+
+        _record_failure(
+            db, delivery_repo, delivery, response_status_code=response_status,
+            response_body_snippet=response_body[:settings.WEBHOOK_RESPONSE_BODY_MAX_BYTES],
+            error_message=f"Webhook receiver returned HTTP {response_status}.",
+            duration_ms=duration_ms, retryable=is_retryable_status(response_status),
+        )
+    except Exception:
+        logger.exception("Webhook delivery job failed", extra={"extra_fields": {"delivery_id": delivery_id}})
+        raise
     finally:
         db.close()
 
 
-def _handle_failure(
-    delivery_repo: WebhookDeliveryRepository,
-    delivery,
-    *,
-    response_status_code: int | None,
-    response_body_snippet: str | None,
-    error_message: str,
-    duration_ms: int,
+def _record_failure(
+    db, delivery_repo: WebhookDeliveryRepository, delivery, *,
+    response_status_code: int | None, response_body_snippet: str | None,
+    error_message: str, duration_ms: int, retryable: bool,
 ) -> None:
-    """Persist the failed attempt and enqueue the next attempt with backoff."""
-    if delivery.attempt_number >= settings.WEBHOOK_MAX_RETRY_ATTEMPTS:
+    """Commit failed attempt and next due row atomically; outbox publishes it later."""
+    exhausted = not retryable or delivery.attempt_number >= settings.WEBHOOK_MAX_RETRY_ATTEMPTS
+    if exhausted:
         delivery_repo.mark_result(
             delivery,
-            status=DeliveryStatus.EXHAUSTED,
+            status=DeliveryStatus.EXHAUSTED if retryable else DeliveryStatus.FAILED,
             response_status_code=response_status_code,
             response_body_snippet=response_body_snippet,
-            error_message=error_message,
-            duration_ms=duration_ms,
-            delivered_at=None,
-            next_retry_at=None,
+            error_message=error_message, duration_ms=duration_ms,
+            delivered_at=None, next_retry_at=None,
         )
         return
 
-    backoff_seconds = settings.WEBHOOK_RETRY_BASE_DELAY_SECONDS * (
-        2 ** (delivery.attempt_number - 1)
-    )
-    next_retry_at = datetime.now(timezone.utc) + timedelta(seconds=backoff_seconds)
-
+    delay = retry_delay_seconds(delivery.attempt_number)
+    next_retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay)
     delivery_repo.mark_result(
-        delivery,
-        status=DeliveryStatus.FAILED,
-        response_status_code=response_status_code,
-        response_body_snippet=response_body_snippet,
-        error_message=error_message,
-        duration_ms=duration_ms,
-        delivered_at=None,
-        next_retry_at=next_retry_at,
+        delivery, status=DeliveryStatus.FAILED, response_status_code=response_status_code,
+        response_body_snippet=response_body_snippet, error_message=error_message,
+        duration_ms=duration_ms, delivered_at=None, next_retry_at=next_retry_at,
+        commit=False,
     )
-
-    new_delivery = delivery_repo.create(
-        webhook_id=delivery.webhook_id,
-        event_type=delivery.event_type,
-        payload=delivery.payload,
-        attempt_number=delivery.attempt_number + 1,
+    delivery_repo.create(
+        webhook_id=delivery.webhook_id, event_type=delivery.event_type,
+        payload=delivery.payload, attempt_number=delivery.attempt_number + 1,
+        event_id=delivery.event_id, next_retry_at=next_retry_at, commit=False,
     )
-    _get_queue().enqueue_in(
-        timedelta(seconds=backoff_seconds),
-        deliver_webhook,
-        str(new_delivery.id),
-    )
+    db.commit()
+    logger.info("Webhook retry scheduled", extra={"extra_fields": {
+        "event_id": str(delivery.event_id), "attempt_number": delivery.attempt_number + 1,
+        "retry_delay_seconds": delay, "status_code": response_status_code,
+    }})

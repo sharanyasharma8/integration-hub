@@ -1,14 +1,4 @@
-"""
-Request logging middleware.
-
-Every single request gets: a generated request id (propagated via a
-contextvar so any log line emitted deeper in the call stack — in a
-service, in a repository — automatically carries it), a latency
-measurement, and one structured log line at the end summarizing
-method, path, status code, and duration. This is the difference
-between "grep-able production logs" and "print statements."
-"""
-
+"""Request IDs, latency logs, and low-cardinality HTTP metrics."""
 import logging
 import time
 import uuid
@@ -18,6 +8,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.core.logging_config import request_id_ctx_var
+from app.core.metrics import HTTP_REQUEST_DURATION, HTTP_REQUESTS
 
 logger = logging.getLogger("integrationhub.requests")
 
@@ -26,37 +17,33 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         request_id = str(uuid.uuid4())
         token = request_id_ctx_var.set(request_id)
-
-        start_time = time.monotonic()
+        started = time.monotonic()
+        response: Response | None = None
         try:
             response = await call_next(request)
+            return response
         except Exception:
-            duration_ms = int((time.monotonic() - start_time) * 1000)
             logger.exception(
                 "Unhandled exception during request",
-                extra={
-                    "extra_fields": {
-                        "method": request.method,
-                        "path": request.url.path,
-                        "duration_ms": duration_ms,
-                    }
-                },
+                extra={"extra_fields": {"method": request.method, "path": request.url.path}},
             )
             raise
-        else:
-            duration_ms = int((time.monotonic() - start_time) * 1000)
-            logger.info(
-                "request completed",
-                extra={
-                    "extra_fields": {
-                        "method": request.method,
-                        "path": request.url.path,
-                        "status_code": response.status_code,
-                        "duration_ms": duration_ms,
-                    }
-                },
-            )
-            response.headers["X-Request-ID"] = request_id
-            return response
         finally:
+            elapsed = time.monotonic() - started
+            route = request.scope.get("route")
+            route_label = getattr(route, "path", "unmatched")
+            status_code = str(response.status_code if response is not None else 500)
+            HTTP_REQUESTS.labels(request.method, route_label, status_code).inc()
+            HTTP_REQUEST_DURATION.labels(request.method, route_label).observe(elapsed)
+            if response is not None:
+                response.headers["X-Request-ID"] = request_id
+                logger.info(
+                    "request completed",
+                    extra={"extra_fields": {
+                        "method": request.method,
+                        "path": route_label,
+                        "status_code": int(status_code),
+                        "duration_ms": round(elapsed * 1000),
+                    }},
+                )
             request_id_ctx_var.reset(token)

@@ -1,13 +1,11 @@
-"""
-Pydantic schemas for Webhook registration and WebhookDelivery logs.
-"""
-
+"""Pydantic schemas for webhook registration and delivery logs."""
 import uuid
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
+from app.core.config import settings
 from app.models.webhook_delivery import DeliveryStatus
 from app.utils.url_safety import validate_public_http_url
 
@@ -19,13 +17,12 @@ class WebhookCreateRequest(BaseModel):
     @field_validator("target_url")
     @classmethod
     def target_must_be_public(cls, value: HttpUrl) -> HttpUrl:
-        validate_public_http_url(str(value))
+        validate_public_http_url(str(value), require_https=settings.is_production)
         return value
 
 
 class WebhookResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     integration_id: uuid.UUID
     target_url: str
@@ -36,16 +33,14 @@ class WebhookResponse(BaseModel):
 
 
 class TriggerEventRequest(BaseModel):
-    """Body for the machine-facing event-trigger endpoint."""
-
     event_type: str = Field(min_length=1, max_length=255)
     payload: dict[str, Any]
 
 
 class WebhookDeliveryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
+    event_id: uuid.UUID
     webhook_id: uuid.UUID
     event_type: str
     status: DeliveryStatus
@@ -59,6 +54,5 @@ class WebhookDeliveryResponse(BaseModel):
 
 
 class WebhookCreatedResponse(WebhookResponse):
-    """Creation response exposes the signing secret once for receiver setup."""
-
+    """Creation response exposes the signing secret exactly once."""
     signing_secret: str
