@@ -6,14 +6,21 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from app.models.webhook_delivery import DeliveryStatus
+from app.utils.url_safety import validate_public_http_url
 
 
 class WebhookCreateRequest(BaseModel):
     target_url: HttpUrl
     event_type: str = Field(min_length=1, max_length=255)
+
+    @field_validator("target_url")
+    @classmethod
+    def target_must_be_public(cls, value: HttpUrl) -> HttpUrl:
+        validate_public_http_url(str(value))
+        return value
 
 
 class WebhookResponse(BaseModel):
@@ -29,11 +36,7 @@ class WebhookResponse(BaseModel):
 
 
 class TriggerEventRequest(BaseModel):
-    """
-    Body for the machine-facing endpoint an Integration calls (via
-    API key auth) to fire an event, which enqueues delivery to every
-    active webhook subscribed to that event_type.
-    """
+    """Body for the machine-facing event-trigger endpoint."""
 
     event_type: str = Field(min_length=1, max_length=255)
     payload: dict[str, Any]
