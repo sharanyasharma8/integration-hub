@@ -5,9 +5,9 @@ services:
     image: postgres:16-alpine
     container_name: integrationhub-postgres
     environment:
-      POSTGRES_USER: integrationhub
-      POSTGRES_PASSWORD: integrationhub
-      POSTGRES_DB: integrationhub
+      POSTGRES_USER: ${POSTGRES_USER:-integrationhub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-integrationhub}
+      POSTGRES_DB: ${POSTGRES_DB:-integrationhub}
     ports:
       - "5432:5432"
     volumes:
@@ -37,7 +37,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+psycopg2://integrationhub:integrationhub@postgres:5432/integrationhub
+      POSTGRES_HOST: postgres
       REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
