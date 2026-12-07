@@ -97,3 +97,39 @@ jobs:
           name: integrationhub-coverage
           path: coverage.xml
           if-no-files-found: ignore
+
+  java-worker-quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: integrationhub
+          POSTGRES_PASSWORD: integrationhub_test_password
+          POSTGRES_DB: integrationhub_java
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U integrationhub -d integrationhub_java"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://integrationhub:integrationhub_test_password@localhost:5432/integrationhub_java
+      DATABASE_POOL_SIZE: "8"
+      ENVIRONMENT: development
+      WORKER_ENABLED: "false"
+      WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      WEBHOOK_ENCRYPTION_KEY_PREVIOUS: "[]"
+      WEBHOOK_AES_GCM_KEYS: "{}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Verify Spring Boot worker and PostgreSQL integration tests
+        run: mvn -B -ntp -f java-worker/pom.xml verify
+      - name: Build opt-in Java worker container
+        run: docker build --file java-worker/Dockerfile --tag integrationhub-java-worker-ci .
