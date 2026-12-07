@@ -279,3 +279,64 @@ def test_persisted_payload_and_wire_bytes_are_immutable():
             db.close()
     finally:
         _delete_seed(user_id, integration_id, webhook_id)
+
+
+@pytest.mark.parametrize(
+    ("receiver_status", "expected_retry_count"),
+    [(503, 2), (400, 1)],
+)
+def test_worker_records_retryable_and_permanent_receiver_outcomes(
+    monkeypatch, receiver_status: int, expected_retry_count: int
+):
+    payload = {"event": "delivery.outcome", "status": receiver_status}
+    user_id, integration_id, webhook_id, delivery_id = _seed_delivery(payload)
+    sent = {}
+
+    try:
+        monkeypatch.setattr(
+            "app.workers.webhook_delivery_job.resolve_public_http_url",
+            lambda _url, require_https: ["93.184.216.34"],
+        )
+
+        def fake_post(url, *, addresses, body, headers, timeout, max_response_bytes):
+            sent.update(url=url, body=body, headers=headers)
+            return receiver_status, "controlled receiver response"
+
+        monkeypatch.setattr("app.workers.webhook_delivery_job.pinned_post", fake_post)
+        deliver_webhook(str(delivery_id))
+
+        db = SessionLocal()
+        try:
+            rows = list(
+                db.execute(
+                    select(WebhookDelivery)
+                    .where(WebhookDelivery.webhook_id == webhook_id)
+                    .order_by(WebhookDelivery.attempt_number)
+                ).scalars()
+            )
+            original = next(row for row in rows if row.id == delivery_id)
+
+            assert original.status is DeliveryStatus.FAILED
+            assert original.response_status_code == receiver_status
+            assert original.response_body_snippet == "controlled receiver response"
+            assert sent["body"] == original.payload_body
+            assert sent["headers"]["X-IntegrationHub-Signature"] == sign_body(
+                original.payload_body, "payload-body-test-secret"
+            )
+            assert len(rows) == expected_retry_count
+
+            if receiver_status == 503:
+                retry = next(row for row in rows if row.id != delivery_id)
+                assert retry.status is DeliveryStatus.PENDING
+                assert retry.attempt_number == original.attempt_number + 1
+                assert retry.event_id == original.event_id
+                assert retry.payload_body == original.payload_body
+                assert retry.payload_format_version == original.payload_format_version
+                assert original.next_retry_at is not None
+                assert retry.next_retry_at == original.next_retry_at
+            else:
+                assert original.next_retry_at is None
+        finally:
+            db.close()
+    finally:
+        _delete_seed(user_id, integration_id, webhook_id)

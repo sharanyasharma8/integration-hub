@@ -37,7 +37,7 @@ A user creates an integration, issues an API key scoped to it, and registers web
 - DNS A/AAAA validation plus connection-level IP pinning prevents a second DNS lookup between validation and the outbound socket connection.
 - Redirects and ambient proxy settings are not followed for webhook deliveries.
 - HTTPS is required for webhook destinations in production.
-- Fernet encryption for webhook signing secrets at rest, including a previous-key rotation path.
+- Versioned Fernet/AES-256-GCM encryption for webhook signing secrets; Fernet remains the default writer, while Python/Java support dual reads and verified key rotation.
 - Request IDs, JSON logs with credential redaction, health/readiness routes, and token-protected Prometheus metrics.
 
 ## Architecture
@@ -102,7 +102,7 @@ The database is the source of truth for pending delivery work. Redis/RQ is the e
 | JWTs | HMAC algorithms only; type, subject, expiry and refresh JTI validation |
 | Refresh sessions | SHA-256 token hashes, row-locked rotation, revocation |
 | API keys | High-entropy values, SHA-256 lookup hash, prefix-only listing |
-| Webhook signing secrets | Fernet-encrypted at rest; active + previous keys for rotation |
+| Webhook signing secrets | Versioned Fernet/AES-GCM envelopes; authenticated dual reads and active/previous key rings |
 | Webhook SSRF | HTTP(S) only, reject credentials/local/reserved IPs, inspect all DNS answers, pin connect IP, disable redirects and proxies |
 | Production webhook transport | HTTPS-only |
 | Request abuse | Redis Lua fixed-window rate limiting; fail closed in production |
@@ -116,7 +116,7 @@ See [Security and threat model](docs/SECURITY.md) for threat boundaries and rema
 
 Each delivery stores its queryable JSONB payload alongside immutable `payload_body` bytes and a `payload_format_version`. New FastAPI writes use format version 1; a database compatibility trigger assigns version 2 to legacy application inserts during a rolling deployment. Both versions are treated as opaque bytes by the worker. Retries and fan-out subscribers reuse the same bytes, and HMAC-SHA256 signs the exact bytes sent by HTTP. Deploy migrations sequentially: commit `0004_payload_body_v1` first, then run `alembic upgrade head` for the historical backfill. Old and new delivery workers must not run concurrently; drain the old RQ workers before enabling the byte-aware worker.
 
-The shared HMAC and AES-256-GCM golden vectors live in `contracts/fixtures/`. AES-GCM is currently an interoperability contract only: live webhook secrets continue to use the existing Fernet envelope until a tested dual-read/key-rotation rollout is ready.
+The shared HMAC and AES-256-GCM golden vectors live in `contracts/fixtures/`. Python and Java now share Fernet/AES-GCM dual-read support. Python continues to write Fernet by default; AES-GCM writes are opt-in through WEBHOOK_SECRET_ENCRYPTION_FORMAT=aes256gcm and require a configured active key ID/keyring. Existing rows are converted only with the verified rotation utility after staging checks.
 
 See [Webhook cross-language contracts](docs/WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md) for the byte-level formats, key/AAD rules and Java acceptance gates.
 
@@ -133,7 +133,7 @@ A standalone Spring Boot worker is available as an opt-in alternative to the exi
 | Persistence | PostgreSQL 16, SQLAlchemy 2.0, Alembic |
 | Queue / rate limiting | Redis 7, RQ, Redis Lua |
 | Authentication | PyJWT, bcrypt, Passlib |
-| Secret encryption | Cryptography Fernet |
+| Secret encryption | Cryptography Fernet and AES-256-GCM |
 | Outbound delivery | Pinned stdlib HTTP/TLS socket, canonical HMAC-SHA256 |
 | Observability | Prometheus client, structured JSON logs |
 | Runtime | Docker multi-stage image, Docker Compose |

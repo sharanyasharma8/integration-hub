@@ -86,7 +86,9 @@ def deliver_webhook(delivery_id: str) -> None:
             return
 
         try:
-            addresses = resolve_public_http_url(webhook.target_url, require_https=settings.is_production)
+            addresses = resolve_public_http_url(
+                webhook.target_url, require_https=settings.is_production
+            )
         except DNSResolutionError:
             duration_ms = int((time.monotonic() - started) * 1000)
             _record_failure(
@@ -108,7 +110,9 @@ def deliver_webhook(delivery_id: str) -> None:
             return
 
         try:
-            signing_secret = decrypt_signing_secret(webhook.signing_secret)
+            signing_secret = decrypt_signing_secret(
+                webhook.signing_secret, webhook_id=str(webhook.id)
+            )
         except (RuntimeError, InvalidToken, ssl.SSLError):
             delivery_repo.mark_result(
                 delivery, lease_token=lease_token,
@@ -154,7 +158,10 @@ def deliver_webhook(delivery_id: str) -> None:
                 delivered_at=datetime.now(timezone.utc), next_retry_at=None,
             )
             if not updated:
-                logger.info("Ignoring stale webhook success result", extra={"extra_fields": {"delivery_id": delivery_id}})
+                logger.info(
+                    "Ignoring stale webhook success result",
+                    extra={"extra_fields": {"delivery_id": delivery_id}},
+                )
                 return
             logger.info("Webhook delivered", extra={"extra_fields": {
                 "delivery_id": str(delivery.id), "event_id": str(delivery.event_id),
@@ -170,7 +177,10 @@ def deliver_webhook(delivery_id: str) -> None:
             duration_ms=duration_ms, retryable=is_retryable_status(response_status),
         )
     except Exception:
-        logger.exception("Webhook delivery job failed", extra={"extra_fields": {"delivery_id": delivery_id}})
+        logger.exception(
+            "Webhook delivery job failed",
+            extra={"extra_fields": {"delivery_id": delivery_id}},
+        )
         raise
     finally:
         db.close()
@@ -194,7 +204,10 @@ def _record_failure(
             delivered_at=None, next_retry_at=None,
         )
         if not updated:
-            logger.info("Ignoring stale webhook failure result", extra={"extra_fields": {"delivery_id": str(delivery.id)}})
+            logger.info(
+                "Ignoring stale webhook failure result",
+                extra={"extra_fields": {"delivery_id": str(delivery.id)}},
+            )
         return
 
     delay = retry_delay_seconds(delivery.attempt_number)
@@ -207,7 +220,10 @@ def _record_failure(
         commit=False,
     )
     if not updated:
-        logger.info("Ignoring stale webhook retry result", extra={"extra_fields": {"delivery_id": str(delivery.id)}})
+        logger.info(
+            "Ignoring stale webhook retry result",
+            extra={"extra_fields": {"delivery_id": str(delivery.id)}},
+        )
         return
     delivery_repo.create(
         webhook_id=delivery.webhook_id, event_type=delivery.event_type,

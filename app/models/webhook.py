@@ -1,4 +1,4 @@
-"""Webhook registration model; signing_secret stores a versioned encrypted Fernet token."""
+"""Webhook registration model; signing_secret stores a versioned encrypted envelope."""
 import uuid
 from datetime import datetime
 

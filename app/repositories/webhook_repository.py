@@ -38,10 +38,21 @@ class WebhookRepository:
         )
         return list(self.db.execute(stmt).scalars())
 
-    def create(self, *, integration_id: uuid.UUID, target_url: str, event_type: str, signing_secret: str) -> Webhook:
+    def create(
+        self,
+        *,
+        integration_id: uuid.UUID,
+        target_url: str,
+        event_type: str,
+        signing_secret: str,
+        webhook_id: uuid.UUID | None = None,
+    ) -> Webhook:
         webhook = Webhook(
-            integration_id=integration_id, target_url=target_url,
-            event_type=event_type, signing_secret=signing_secret,
+            id=webhook_id,
+            integration_id=integration_id,
+            target_url=target_url,
+            event_type=event_type,
+            signing_secret=signing_secret,
         )
         self.db.add(webhook)
         self.db.commit()
@@ -124,24 +135,14 @@ class WebhookDeliveryRepository:
             return delivery, False
         return self.db.get(WebhookDelivery, delivery_id), True
 
-    def claim_for_processing(
-        self, delivery_id: uuid.UUID, *, lease_seconds: int
-    ) -> uuid.UUID | None:
-        """Atomically claim a due attempt and return its fencing token.
-
-        A tokenless row may still be owned by a worker from the pre-lease
-        implementation. Its processing_started_at timestamp is honoured until
-        that legacy lease window has elapsed.
-        """
+    def claim_for_processing(self, delivery_id: uuid.UUID, *, lease_seconds: int) -> uuid.UUID | None:
+        """Atomically claim a due attempt and return its fencing token."""
         now = datetime.now(timezone.utc)
         legacy_stale_before = now - timedelta(seconds=lease_seconds)
         lease_token = uuid.uuid4()
         legacy_claimable = and_(
             WebhookDelivery.lease_token.is_(None),
-            or_(
-                WebhookDelivery.lease_expires_at.is_(None),
-                WebhookDelivery.lease_expires_at <= now,
-            ),
+            or_(WebhookDelivery.lease_expires_at.is_(None), WebhookDelivery.lease_expires_at <= now),
             or_(
                 WebhookDelivery.processing_started_at.is_(None),
                 WebhookDelivery.processing_started_at <= legacy_stale_before,
@@ -149,10 +150,7 @@ class WebhookDeliveryRepository:
         )
         expired_token_claimable = and_(
             WebhookDelivery.lease_token.is_not(None),
-            or_(
-                WebhookDelivery.lease_expires_at.is_(None),
-                WebhookDelivery.lease_expires_at <= now,
-            ),
+            or_(WebhookDelivery.lease_expires_at.is_(None), WebhookDelivery.lease_expires_at <= now),
         )
         try:
             claimed_id = self.db.execute(

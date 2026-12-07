@@ -1,9 +1,4 @@
-"""Cross-language AES-256-GCM envelope contract for webhook signing secrets.
-
-This module is intentionally isolated from the current Fernet persistence path.
-It defines and tests the versioned format that the Java worker must implement
-before the application starts writing AES-GCM envelopes in a later migration.
-"""
+"""Cross-language AES-256-GCM envelope contract for webhook signing secrets."""
 import base64
 import os
 import re
@@ -21,7 +16,7 @@ _KEY_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 def decode_aes256_key(encoded_key: str) -> bytes:
-    """Decode a standard or URL-safe Base64 AES-256 key and validate its size."""
+    """Decode a Base64 AES-256 key and validate its size."""
     try:
         key = base64.b64decode(encoded_key, altchars=b"-_", validate=True)
     except (ValueError, TypeError) as exc:
@@ -31,11 +26,29 @@ def decode_aes256_key(encoded_key: str) -> bytes:
     return key
 
 
+def parse_aes256_keyring(serialized: str | None) -> dict[str, bytes]:
+    """Parse the Java-compatible semicolon-separated key-id/Base64 keyring."""
+    if serialized is None or not serialized.strip():
+        return {}
+    result: dict[str, bytes] = {}
+    for entry in serialized.split(";"):
+        key_id, separator, encoded_key = entry.strip().partition("=")
+        if not separator or not key_id or not encoded_key:
+            raise ValueError(
+                "WEBHOOK_AES256_GCM_KEYS must use key-id=base64 pairs separated by semicolons."
+            )
+        if not _KEY_ID_PATTERN.fullmatch(key_id):
+            raise ValueError("AES-GCM key identifier must be 1-64 URL-safe characters.")
+        if key_id in result:
+            raise ValueError(f"Duplicate AES-GCM key identifier: {key_id}.")
+        result[key_id] = decode_aes256_key(encoded_key)
+    return result
+
+
 def build_associated_data(webhook_id: uuid.UUID | str) -> bytes:
     """Return the exact UTF-8 AAD shared with the Java implementation."""
     canonical_id = str(uuid.UUID(str(webhook_id)))
-    value = f"integrationhub:webhook-signing-secret:v1:{canonical_id}"
-    return value.encode("utf-8")
+    return f"integrationhub:webhook-signing-secret:v1:{canonical_id}".encode("utf-8")
 
 
 def _encode_urlsafe(value: bytes) -> str:
@@ -64,11 +77,7 @@ def encrypt_secret(
     key_id: str,
     key: bytes,
 ) -> str:
-    """Encrypt with a fresh 96-bit nonce and return the versioned envelope.
-
-    The ciphertext field contains AES-GCM ciphertext followed by its 128-bit
-    authentication tag, as returned by the Python cryptography API.
-    """
+    """Encrypt with a fresh 96-bit nonce and return the versioned envelope."""
     if not isinstance(plaintext, str):
         raise TypeError("Webhook signing secret must be a string.")
     _validate_key_id(key_id)
@@ -77,19 +86,12 @@ def encrypt_secret(
 
     nonce = os.urandom(_NONCE_BYTES)
     ciphertext_and_tag = AESGCM(key).encrypt(
-        nonce,
-        plaintext.encode("utf-8"),
-        build_associated_data(webhook_id),
+        nonce, plaintext.encode("utf-8"), build_associated_data(webhook_id)
     )
-    return ":".join(
-        (
-            _PREFIX,
-            _VERSION,
-            key_id,
-            _encode_urlsafe(nonce),
-            _encode_urlsafe(ciphertext_and_tag),
-        )
-    )
+    return ":".join((
+        _PREFIX, _VERSION, key_id, _encode_urlsafe(nonce),
+        _encode_urlsafe(ciphertext_and_tag),
+    ))
 
 
 def decrypt_secret(
@@ -98,12 +100,7 @@ def decrypt_secret(
     webhook_id: uuid.UUID | str,
     keys: Mapping[str, bytes],
 ) -> str:
-    """Decrypt an AES-GCM envelope using its key ID and webhook-bound AAD.
-
-    Invalid tags are deliberately allowed to propagate as cryptographic
-    authentication failures. Unknown versions, malformed fields and missing
-    key IDs fail closed; there is no plaintext fallback in this contract.
-    """
+    """Decrypt an AES-GCM envelope; malformed values and unknown keys fail closed."""
     if not isinstance(envelope, str):
         raise TypeError("Encrypted webhook secret must be a string.")
     parts = envelope.split(":")
@@ -126,8 +123,6 @@ def decrypt_secret(
         raise ValueError("AES-GCM ciphertext is missing its authentication tag.")
 
     plaintext = AESGCM(key).decrypt(
-        nonce,
-        ciphertext_and_tag,
-        build_associated_data(webhook_id),
+        nonce, ciphertext_and_tag, build_associated_data(webhook_id)
     )
     return plaintext.decode("utf-8")
