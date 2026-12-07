@@ -21,3 +21,4 @@ The full GitHub Actions workflow supplies PostgreSQL 16 and Redis 7, applies the
 - Java Maven tests exercise cross-language HMAC, AES-GCM and Fernet fixtures, PostgreSQL worker claims, retry transactions, URL safety and outbound HTTP handling.
 
 The CI suite does not by itself prove a live Render deployment, an external receiver's behaviour, a production rollback drill, operational recovery time, or penetration-test certification. Those require a controlled staging environment and recorded execution evidence.
+PR verification runs are recorded in GitHub Actions; a green run is required before merging this change.
