@@ -71,16 +71,16 @@ def upgrade() -> None:
         CREATE OR REPLACE FUNCTION integrationhub_reject_payload_mutation()
         RETURNS trigger
         LANGUAGE plpgsql
-        AS $
+        AS '
         BEGIN
             IF NEW.payload IS DISTINCT FROM OLD.payload
                OR NEW.payload_body IS DISTINCT FROM OLD.payload_body
                OR NEW.payload_format_version IS DISTINCT FROM OLD.payload_format_version THEN
-                RAISE EXCEPTION 'webhook delivery payload is immutable';
+                RAISE EXCEPTION ''webhook delivery payload is immutable'';
             END IF;
             RETURN NEW;
         END;
-        $;
+        ';
         """
     )
     op.execute(
