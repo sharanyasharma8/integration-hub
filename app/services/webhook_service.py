@@ -12,6 +12,11 @@ from app.models.webhook import Webhook
 from app.models.webhook_delivery import DeliveryStatus, WebhookDelivery
 from app.repositories.integration_repository import IntegrationRepository
 from app.repositories.webhook_repository import WebhookDeliveryRepository, WebhookRepository
+from app.utils.hmac_signer import (
+    PAYLOAD_FORMAT_VERSION,
+    SUPPORTED_PAYLOAD_FORMAT_VERSIONS,
+    serialize_payload,
+)
 from app.utils.webhook_secrets import encrypt_signing_secret
 
 
@@ -54,10 +59,11 @@ class WebhookService:
         self, *, integration: Integration, event_type: str, payload: dict,
         idempotency_key: str,
     ) -> list[WebhookDelivery]:
-        """Persist the full fan-out idempotently; the worker outbox publishes it to Redis."""
+        """Persist JSON and its immutable canonical request bytes as one event intent."""
         if not idempotency_key or len(idempotency_key) > 255:
             raise ConflictError("A non-empty Idempotency-Key of at most 255 characters is required.")
         event_id = uuid.uuid4()
+        payload_body = serialize_payload(payload)
         webhooks = self.repo.list_active_for_event(integration.id, event_type)
         deliveries: list[WebhookDelivery] = []
         try:
@@ -65,9 +71,19 @@ class WebhookService:
                 delivery, created = self.delivery_repo.create_or_get_idempotent(
                     webhook_id=webhook.id, event_type=event_type, payload=payload,
                     idempotency_key=idempotency_key, event_id=event_id,
+                    payload_body=payload_body,
+                    payload_format_version=PAYLOAD_FORMAT_VERSION,
                 )
-                if not created and (delivery.event_type != event_type or delivery.payload != payload):
-                    raise ConflictError("Idempotency-Key was already used with a different event payload.")
+                if not created:
+                    if delivery.event_type != event_type or delivery.payload != payload:
+                        raise ConflictError("Idempotency-Key was already used with a different event payload.")
+                    if delivery.payload_format_version not in SUPPORTED_PAYLOAD_FORMAT_VERSIONS:
+                        raise ConflictError("Existing delivery has an unsupported payload format version.")
+                    if (
+                        delivery.payload_format_version == PAYLOAD_FORMAT_VERSION
+                        and delivery.payload_body != payload_body
+                    ):
+                        raise ConflictError("Existing delivery has inconsistent canonical payload bytes.")
                 deliveries.append(delivery)
             self.db.commit()
             for delivery in deliveries:
@@ -102,5 +118,7 @@ class WebhookService:
             raise WebhookDeliveryNotFoundError("Only failed or exhausted deliveries can be retried.")
         return self.delivery_repo.create(
             webhook_id=webhook_id, event_type=original.event_type,
-            payload=original.payload, event_id=original.event_id,
+            payload=original.payload, payload_body=original.payload_body,
+            payload_format_version=original.payload_format_version,
+            event_id=original.event_id,
         )

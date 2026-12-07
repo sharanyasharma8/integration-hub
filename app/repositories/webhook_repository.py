@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.webhook import Webhook
 from app.models.webhook_delivery import DeliveryStatus, WebhookDelivery
+from app.utils.hmac_signer import PAYLOAD_FORMAT_VERSION, serialize_payload
 
 
 class WebhookRepository:
@@ -77,10 +78,13 @@ class WebhookDeliveryRepository:
     def create(
         self, *, webhook_id: uuid.UUID, event_type: str, payload: dict,
         attempt_number: int = 1, event_id: uuid.UUID | None = None,
-        next_retry_at: datetime | None = None, commit: bool = True,
+        next_retry_at: datetime | None = None, payload_body: bytes | None = None,
+        payload_format_version: int = PAYLOAD_FORMAT_VERSION, commit: bool = True,
     ) -> WebhookDelivery:
+        body = payload_body if payload_body is not None else serialize_payload(payload)
         delivery = WebhookDelivery(
             webhook_id=webhook_id, event_type=event_type, payload=payload,
+            payload_body=body, payload_format_version=payload_format_version,
             attempt_number=attempt_number, event_id=event_id or uuid.uuid4(),
             next_retry_at=next_retry_at,
         )
@@ -94,12 +98,17 @@ class WebhookDeliveryRepository:
     def create_or_get_idempotent(
         self, *, webhook_id: uuid.UUID, event_type: str, payload: dict,
         idempotency_key: str, event_id: uuid.UUID,
+        payload_body: bytes | None = None,
+        payload_format_version: int = PAYLOAD_FORMAT_VERSION,
     ) -> tuple[WebhookDelivery, bool]:
+        body = payload_body if payload_body is not None else serialize_payload(payload)
         delivery_id = self.db.execute(
             pg_insert(WebhookDelivery)
             .values(
                 id=uuid.uuid4(), event_id=event_id, webhook_id=webhook_id,
-                event_type=event_type, payload=payload, idempotency_key=idempotency_key,
+                event_type=event_type, payload=payload, payload_body=body,
+                payload_format_version=payload_format_version,
+                idempotency_key=idempotency_key,
                 status=DeliveryStatus.PENDING, attempt_number=1,
             )
             .on_conflict_do_nothing(index_elements=["webhook_id", "idempotency_key"])
@@ -175,12 +184,7 @@ class WebhookDeliveryRepository:
         duration_ms: int | None, delivered_at: datetime | None,
         next_retry_at: datetime | None, commit: bool = True,
     ) -> bool:
-        """Persist a result only while this worker still owns the lease.
-
-        The token comparison fences off workers whose lease expired and was
-        subsequently acquired by another worker. A stale worker therefore
-        cannot overwrite the newer result or create a retry attempt.
-        """
+        """Persist a result only while this worker still owns the lease."""
         try:
             updated_id = self.db.execute(
                 update(WebhookDelivery)

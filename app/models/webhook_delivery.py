@@ -1,9 +1,12 @@
-"""Persisted webhook delivery attempts and their recoverable queue-outbox state."""
+"""Persisted webhook delivery attempts, immutable payload bytes and worker leases."""
 import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    DateTime, Enum, ForeignKey, Index, Integer, LargeBinary, SmallInteger, String,
+    Text, UniqueConstraint, text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -34,6 +37,10 @@ class WebhookDelivery(Base):
     )
     event_type: Mapped[str] = mapped_column(String(255), nullable=False)
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    payload_body: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    payload_format_version: Mapped[int] = mapped_column(
+        SmallInteger, default=1, server_default=text("1"), nullable=False
+    )
     idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[DeliveryStatus] = mapped_column(
         Enum(

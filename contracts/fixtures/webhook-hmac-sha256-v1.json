@@ -1,0 +1,22 @@
+{
+  "contract": "integrationhub-webhook-hmac-sha256-v1",
+  "secret": "whsec_fixture_signing_secret",
+  "payload": {
+    "event": "invoice.paid",
+    "data": {
+      "amount": 1099,
+      "currency": "USD",
+      "metadata": {
+        "customer": "cus_123",
+        "region": "東京"
+      },
+      "tax_rate": 0.125
+    },
+    "active": true,
+    "note": null
+  },
+  "canonical_body_utf8": "{\"active\":true,\"data\":{\"amount\":1099,\"currency\":\"USD\",\"metadata\":{\"customer\":\"cus_123\",\"region\":\"\\u6771\\u4eac\"},\"tax_rate\":0.125},\"event\":\"invoice.paid\",\"note\":null}",
+  "canonical_body_base64": "eyJhY3RpdmUiOnRydWUsImRhdGEiOnsiYW1vdW50IjoxMDk5LCJjdXJyZW5jeSI6IlVTRCIsIm1ldGFkYXRhIjp7ImN1c3RvbWVyIjoiY3VzXzEyMyIsInJlZ2lvbiI6Ilx1Njc3MVx1NGVhYyJ9LCJ0YXhfcmF0ZSI6MC4xMjV9LCJldmVudCI6Imludm9pY2UucGFpZCIsIm5vdGUiOm51bGx9",
+  "canonical_body_sha256": "647f8201ef77eb04f43f65558abd91b2b5f425c786cf5ab3ba694f4b1df2b3a2",
+  "hmac_sha256_hex": "beb4ab6f9645db4041401b8718f7774d542532647c96ae4c4ea590213bcccf77"
+}
