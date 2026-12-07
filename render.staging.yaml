@@ -7,7 +7,6 @@ services:
     dockerfilePath: ./Dockerfile
     dockerCommand: python -m app.free_tier
     healthCheckPath: /api/v1/health/ready
-    maxShutdownDelaySeconds: 120
     autoDeployTrigger: checksPass
     envVars:
       - key: ENVIRONMENT
