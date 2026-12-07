@@ -27,8 +27,12 @@ alembic upgrade 0004_payload_body_v1
 # Backfill historical rows and enforce the immutable body constraint
 alembic upgrade head
 
-# Re-encrypt webhook secrets after configuring the new active key and old key list
+# Verify all stored webhook secrets without writing
 python -m app.utils.rotate_webhook_secrets
+
+# After configuring the AES-GCM keyring and validating staging, explicitly
+# enable AES-GCM writes and convert historical rows in verified batches
+WEBHOOK_SECRET_ENCRYPTION_FORMAT=aes256gcm python -m app.utils.rotate_webhook_secrets --apply
 
 # Run tests
 PYTHONPATH=. pytest -q

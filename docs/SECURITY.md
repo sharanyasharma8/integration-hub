@@ -7,17 +7,27 @@ This document distinguishes controls implemented in the repository from residual
 - Passwords are hashed with bcrypt. Request schemas reject password inputs over bcrypt's 72-byte input limit rather than silently truncating them.
 - Access JWTs are short-lived. Refresh JWTs contain a random JTI whose SHA-256 hash is persisted; refresh requests lock the token row before revoking and replacing it.
 - API keys are random high-entropy credentials. Only SHA-256 hashes and short identifying prefixes are stored; raw keys are returned only on creation/rotation.
-- Webhook signing secrets are encrypted with Fernet before insertion. Keep the active key stable; changing it without retaining the old key makes existing secrets unreadable.
+- Webhook signing secrets are encrypted before insertion. Fernet remains the default write format; explicit configuration enables versioned AES-256-GCM writes. Python and Java read both envelope versions. AES-GCM ciphertext is authenticated with the owning webhook UUID as AAD. Retain every Fernet key and AES key ID needed by stored rows until inventory and verified re-encryption prove it can be retired.
 
 ## Webhook secret rotation
+
+### Fernet key rotation
 
 1. Generate a new key: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 2. Set the new key as `WEBHOOK_ENCRYPTION_KEY` and add the former active key to `WEBHOOK_ENCRYPTION_KEY_PREVIOUS` (JSON list).
 3. Restart API and worker with both keys configured.
-4. Run `python -m app.utils.rotate_webhook_secrets` once against the production database.
-5. Verify webhook deliveries decrypt and sign correctly. Then remove the former key from the previous-key list and restart both services.
+4. Run `python -m app.utils.rotate_webhook_secrets` without `--apply` to verify rows; then use `--apply` to re-encrypt and verify rows in batches.
+5. Verify webhook deliveries before removing an old key. Keep every key needed by rows not yet converted.
 
-Never rotate the key before recording the previous key in the list. Restrict access to Render environment settings and database backups.
+### AES-GCM migration and key rotation
+
+1. Generate a 32-byte key and encode it as Base64: `python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"`.
+2. Configure `WEBHOOK_AES256_GCM_ACTIVE_KEY_ID` and `WEBHOOK_AES256_GCM_KEYS` using semicolon-separated `key-id=base64-key` entries. Keep Fernet active/previous keys configured throughout the overlap.
+3. Run the rotation command without `--apply` to verify existing envelopes are readable. In staging, set `WEBHOOK_SECRET_ENCRYPTION_FORMAT=aes256gcm` and verify new registrations and deliveries through Python and Java.
+4. After staging passes, explicitly approve the production write-format change. Run the rotation command with `--apply` to convert existing rows. The tool verifies each converted secret before committing each batch.
+5. Verify stored-format counts and successful receiver deliveries before retiring any AES key ID or Fernet read key. Keep backups and rollback keys until the rollback window closes.
+
+The default remains Fernet. Do not enable AES-GCM production writes or remove Fernet keys just because the new code is deployed. Restrict access to environment settings and database backups.
 
 ## SSRF and outbound webhooks
 
