@@ -4,7 +4,7 @@ import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -15,7 +15,7 @@ logger = logging.getLogger("integrationhub.outbox")
 
 
 def dispatch_pending_deliveries_once(batch_size: int = 100) -> int:
-    """Enqueue due pending rows; lease recovery makes publish failures recoverable."""
+    """Enqueue due pending rows and safely redispatch jobs whose lease expired."""
     from app.workers.webhook_delivery_job import deliver_webhook
     from app.workers.worker import get_delivery_queue
 
@@ -23,18 +23,34 @@ def dispatch_pending_deliveries_once(batch_size: int = 100) -> int:
     stale_before = now - timedelta(seconds=settings.WEBHOOK_PROCESSING_LEASE_SECONDS)
     db = SessionLocal()
     try:
+        legacy_lease_expired = and_(
+            WebhookDelivery.lease_token.is_(None),
+            or_(
+                WebhookDelivery.processing_started_at.is_(None),
+                WebhookDelivery.processing_started_at < stale_before,
+            ),
+        )
+        fenced_lease_expired = and_(
+            WebhookDelivery.lease_token.is_not(None),
+            or_(
+                WebhookDelivery.lease_expires_at.is_(None),
+                WebhookDelivery.lease_expires_at <= now,
+            ),
+        )
         db.execute(
             update(WebhookDelivery)
             .where(
                 WebhookDelivery.status == DeliveryStatus.PENDING,
                 WebhookDelivery.queue_enqueued_at.is_not(None),
                 WebhookDelivery.queue_enqueued_at < stale_before,
-                or_(
-                    WebhookDelivery.processing_started_at.is_(None),
-                    WebhookDelivery.processing_started_at < stale_before,
-                ),
+                or_(legacy_lease_expired, fenced_lease_expired),
             )
-            .values(processing_started_at=None, queue_enqueued_at=None)
+            .values(
+                processing_started_at=None,
+                queue_enqueued_at=None,
+                lease_token=None,
+                lease_expires_at=None,
+            )
         )
         rows = db.execute(
             select(WebhookDelivery)

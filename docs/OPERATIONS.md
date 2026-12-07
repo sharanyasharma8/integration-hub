@@ -11,13 +11,13 @@ The API process does not publish webhook jobs directly to Redis. It commits deli
 
 ## Health endpoints
 
-- \`GET /api/v1/health/live\`: process liveness only. It does not require Postgres or Redis.
-- \`GET /api/v1/health/ready\`: readiness. Returns 200 only when Postgres and Redis are reachable.
-- \`GET /api/v1/metrics\`: Prometheus text format; in production, send \`X-Metrics-Token\`.
+- `GET /api/v1/health/live`: process liveness only. It does not require Postgres or Redis.
+- `GET /api/v1/health/ready`: readiness. Returns 200 only when Postgres and Redis are reachable.
+- `GET /api/v1/metrics`: Prometheus text format; in production, send `X-Metrics-Token`.
 
 ## Useful commands
 
-\`\`\`bash
+```bash
 # Current migration revision
 alembic current
 
@@ -33,23 +33,23 @@ PYTHONPATH=. pytest -q
 # Local services
 docker compose up --build
 docker compose logs -f api worker
-\`\`\`
+```
 
 ## Delivery troubleshooting
 
 1. Confirm the API returned 202 and a delivery ID.
-2. Check \`webhook_deliveries\` for the attempt status, \`event_id\`, response code, error category, latency and next retry time.
+2. Check `webhook_deliveries` for the attempt status, `event_id`, response code, error category, latency and next retry time.
 3. Check worker logs for a delivery ID and outbox-dispatch log entries.
 4. Check Redis availability and queue depth.
 5. For destination rejections, verify the target uses HTTPS in production and resolves only to globally routable A/AAAA addresses.
-6. If a receiver may have processed an event despite a timeout, search its records using \`X-IntegrationHub-Event-ID\` before manually replaying.
+6. If a receiver may have processed an event despite a timeout, search its records using `X-IntegrationHub-Event-ID` before manually replaying.
 
-A delivery row that remains pending beyond the processing lease should be redispatched by the outbox polling loop. If the worker is stopped for a prolonged period, pending rows remain durable in Postgres until a worker returns.
+A delivery row that remains pending beyond the processing lease should be redispatched by the outbox polling loop. Explicit worker leases use a fresh `lease_token` as a fencing value. An expired worker cannot overwrite a later worker's state or create a retry after a takeover. See [Delivery lease contract](DELIVERY_LEASES.md) for the claim and recovery rules. Do not manually clear lease tokens while a worker may still be running.
 
 ## Safe release procedure
 
 1. Apply the new image to a staging environment with a copy of representative schema (never production secrets).
-2. Run migrations and verify \`alembic current\`.
+2. Run migrations and verify `alembic current`.
 3. Verify readiness, auth, integration ownership, API-key rotation, webhook create/list, event trigger and signature validation.
 4. Stop Redis briefly in staging and verify the API still commits pending delivery rows; restore Redis and verify the outbox dispatches them.
 5. Force a receiver 500/429/timeout and verify retry rows retain the original event ID.

@@ -1,8 +1,8 @@
 """Data access for webhook registrations and their transactional delivery outbox."""
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -115,39 +115,101 @@ class WebhookDeliveryRepository:
             return delivery, False
         return self.db.get(WebhookDelivery, delivery_id), True
 
-    def claim_for_processing(self, delivery_id: uuid.UUID) -> bool:
-        claimed = self.db.execute(
-            update(WebhookDelivery)
-            .where(
-                WebhookDelivery.id == delivery_id,
-                WebhookDelivery.status == DeliveryStatus.PENDING,
+    def claim_for_processing(
+        self, delivery_id: uuid.UUID, *, lease_seconds: int
+    ) -> uuid.UUID | None:
+        """Atomically claim a due attempt and return its fencing token.
+
+        A tokenless row may still be owned by a worker from the pre-lease
+        implementation. Its processing_started_at timestamp is honoured until
+        that legacy lease window has elapsed.
+        """
+        now = datetime.now(timezone.utc)
+        legacy_stale_before = now - timedelta(seconds=lease_seconds)
+        lease_token = uuid.uuid4()
+        legacy_claimable = and_(
+            WebhookDelivery.lease_token.is_(None),
+            or_(
+                WebhookDelivery.lease_expires_at.is_(None),
+                WebhookDelivery.lease_expires_at <= now,
+            ),
+            or_(
                 WebhookDelivery.processing_started_at.is_(None),
-            )
-            .values(processing_started_at=datetime.now(timezone.utc))
-            .returning(WebhookDelivery.id)
-        ).scalar_one_or_none()
-        self.db.commit()
-        return claimed is not None
+                WebhookDelivery.processing_started_at <= legacy_stale_before,
+            ),
+        )
+        expired_token_claimable = and_(
+            WebhookDelivery.lease_token.is_not(None),
+            or_(
+                WebhookDelivery.lease_expires_at.is_(None),
+                WebhookDelivery.lease_expires_at <= now,
+            ),
+        )
+        try:
+            claimed_id = self.db.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status == DeliveryStatus.PENDING,
+                    or_(WebhookDelivery.next_retry_at.is_(None), WebhookDelivery.next_retry_at <= now),
+                    or_(legacy_claimable, expired_token_claimable),
+                )
+                .values(
+                    processing_started_at=now,
+                    lease_token=lease_token,
+                    lease_expires_at=now + timedelta(seconds=lease_seconds),
+                )
+                .returning(WebhookDelivery.id)
+                .execution_options(synchronize_session=False)
+            ).scalar_one_or_none()
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return lease_token if claimed_id is not None else None
 
     def mark_result(
-        self, delivery: WebhookDelivery, *, status: DeliveryStatus,
-        response_status_code: int | None, response_body_snippet: str | None,
-        error_message: str | None, duration_ms: int | None,
-        delivered_at: datetime | None, next_retry_at: datetime | None,
-        commit: bool = True,
-    ) -> WebhookDelivery:
-        delivery.status = status
-        delivery.response_status_code = response_status_code
-        delivery.response_body_snippet = response_body_snippet
-        delivery.error_message = error_message
-        delivery.duration_ms = duration_ms
-        delivery.delivered_at = delivered_at
-        delivery.next_retry_at = next_retry_at
-        delivery.processing_started_at = None
-        self.db.add(delivery)
-        if commit:
-            self.db.commit()
-            self.db.refresh(delivery)
-        else:
-            self.db.flush()
-        return delivery
+        self, delivery: WebhookDelivery, *, lease_token: uuid.UUID,
+        status: DeliveryStatus, response_status_code: int | None,
+        response_body_snippet: str | None, error_message: str | None,
+        duration_ms: int | None, delivered_at: datetime | None,
+        next_retry_at: datetime | None, commit: bool = True,
+    ) -> bool:
+        """Persist a result only while this worker still owns the lease.
+
+        The token comparison fences off workers whose lease expired and was
+        subsequently acquired by another worker. A stale worker therefore
+        cannot overwrite the newer result or create a retry attempt.
+        """
+        try:
+            updated_id = self.db.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery.id,
+                    WebhookDelivery.status == DeliveryStatus.PENDING,
+                    WebhookDelivery.lease_token == lease_token,
+                )
+                .values(
+                    status=status,
+                    response_status_code=response_status_code,
+                    response_body_snippet=response_body_snippet,
+                    error_message=error_message,
+                    duration_ms=duration_ms,
+                    delivered_at=delivered_at,
+                    next_retry_at=next_retry_at,
+                    processing_started_at=None,
+                    lease_token=None,
+                    lease_expires_at=None,
+                )
+                .returning(WebhookDelivery.id)
+                .execution_options(synchronize_session=False)
+            ).scalar_one_or_none()
+            if updated_id is None:
+                self.db.rollback()
+                return False
+            if commit:
+                self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            raise

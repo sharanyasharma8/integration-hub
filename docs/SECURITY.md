@@ -4,17 +4,17 @@ This document distinguishes controls implemented in the repository from residual
 
 ## Credentials and identity
 
-- Passwords are hashed with bcrypt. Request schemas reject password inputs over bcrypt's 72-byte input limit rather than silently truncating.
+- Passwords are hashed with bcrypt. Request schemas reject password inputs over bcrypt's 72-byte input limit rather than silently truncating them.
 - Access JWTs are short-lived. Refresh JWTs contain a random JTI whose SHA-256 hash is persisted; refresh requests lock the token row before revoking and replacing it.
 - API keys are random high-entropy credentials. Only SHA-256 hashes and short identifying prefixes are stored; raw keys are returned only on creation/rotation.
 - Webhook signing secrets are encrypted with Fernet before insertion. Keep the active key stable; changing it without retaining the old key makes existing secrets unreadable.
 
 ## Webhook secret rotation
 
-1. Generate a new key: \`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"\`.
-2. Set the new key as \`WEBHOOK_ENCRYPTION_KEY\` and add the former active key to \`WEBHOOK_ENCRYPTION_KEY_PREVIOUS\` (JSON list).
+1. Generate a new key: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+2. Set the new key as `WEBHOOK_ENCRYPTION_KEY` and add the former active key to `WEBHOOK_ENCRYPTION_KEY_PREVIOUS` (JSON list).
 3. Restart API and worker with both keys configured.
-4. Run \`python -m app.utils.rotate_webhook_secrets\` once against the production database.
+4. Run `python -m app.utils.rotate_webhook_secrets` once against the production database.
 5. Verify webhook deliveries decrypt and sign correctly. Then remove the former key from the previous-key list and restart both services.
 
 Never rotate the key before recording the previous key in the list. Restrict access to Render environment settings and database backups.
@@ -28,23 +28,33 @@ Residual risks:
 - A publicly routable destination can itself proxy traffic internally. Application-level validation cannot replace outbound network egress policy.
 - HTTP receivers are permitted only outside production. Local/dev use should still target controlled test endpoints.
 
+## Worker lease fencing
+
+- Every new processing claim receives a random per-claim UUID token and bounded expiry.
+- Result persistence requires the exact current token. A worker that has lost ownership cannot overwrite the replacement worker's result.
+- Failed-attempt state and the next retry intent are committed in one transaction, and retry creation is conditional on the current token check.
+- The database transaction is committed before external HTTP is attempted.
+- Lease fencing reduces duplicate concurrent execution but does not provide exactly-once delivery. Receivers must still deduplicate by stable event ID.
+
+See [Delivery lease contract](DELIVERY_LEASES.md) for the detailed state transitions, legacy-row compatibility and future Java worker requirements.
+
 ## Delivery guarantees
 
-Delivery is **at least once**. A receiver may process a request and lose its response; the sender can only infer failure and retry. Receivers should persist and deduplicate \`X-IntegrationHub-Event-ID\`. \`X-IntegrationHub-Delivery-Id\` identifies an individual attempt and changes on retry.
+Delivery is **at least once**. A receiver may process a request and lose its response; the sender can only infer failure and retry. Receivers should persist and deduplicate `X-IntegrationHub-Event-ID`. `X-IntegrationHub-Delivery-Id` identifies an individual attempt and changes on retry.
 
-An \`Idempotency-Key\` is required on the event-trigger API. It is scoped to each webhook subscription. Reusing a key with a different payload returns a conflict.
+An `Idempotency-Key` is required on the event-trigger API. It is scoped to each webhook subscription. Reusing a key with a different payload returns a conflict.
 
 ## Rate limiting and metrics
 
 - Redis counters use one Lua script so increment and expiry are atomic.
 - Production rate limiting fails closed if Redis is unavailable.
-- Metrics are protected by a separate \`X-Metrics-Token\` header in production. Do not expose the token in dashboards or logs.
+- Metrics are protected by a separate `X-Metrics-Token` header in production. Do not expose the token in dashboards or logs.
 - Avoid logging authorization headers, API keys, passwords, refresh tokens, signing secrets, or request bodies. The JSON formatter redacts sensitive fields and known bearer/API-key string forms.
 
 ## Production checklist
 
 - Use unique JWT, Fernet and metrics secrets.
-- Keep \`DEBUG=false\` and configure a strict CORS allowlist.
+- Keep `DEBUG=false` and configure a strict CORS allowlist.
 - Require TLS for public ingress and webhook targets.
 - Keep Postgres and Redis reachable only from trusted Render services.
 - Enable managed database backups appropriate to the data's criticality and test restoration.
