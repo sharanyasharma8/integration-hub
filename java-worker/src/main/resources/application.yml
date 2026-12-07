@@ -1,0 +1,26 @@
+spring:
+  main:
+    web-application-type: none
+    banner-mode: off
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+worker:
+  enabled: ${JAVA_WORKER_ENABLED:false}
+  poll-interval-ms: ${JAVA_WORKER_POLL_INTERVAL_MS:1000}
+  batch-size: ${JAVA_WORKER_BATCH_SIZE:5}
+  processing-concurrency: ${JAVA_WORKER_PROCESSING_CONCURRENCY:5}
+  lease-seconds: ${WEBHOOK_PROCESSING_LEASE_SECONDS:300}
+  delivery-timeout-seconds: ${WEBHOOK_DELIVERY_TIMEOUT_SECONDS:10}
+  response-body-max-bytes: ${WEBHOOK_RESPONSE_BODY_MAX_BYTES:4096}
+  max-retry-attempts: ${WEBHOOK_MAX_RETRY_ATTEMPTS:5}
+  retry-base-delay-seconds: ${WEBHOOK_RETRY_BASE_DELAY_SECONDS:10}
+  retry-max-delay-seconds: ${WEBHOOK_RETRY_MAX_DELAY_SECONDS:3600}
+  database-url: ${DATABASE_URL:postgresql://integrationhub:integrationhub@localhost:5432/integrationhub}
+  environment: ${ENVIRONMENT:development}
+  webhook-encryption-key: ${WEBHOOK_ENCRYPTION_KEY:}
+  webhook-encryption-key-previous: ${WEBHOOK_ENCRYPTION_KEY_PREVIOUS:[]}
+  webhook-aes256-gcm-keys: ${WEBHOOK_AES256_GCM_KEYS:}
+  log-level: ${LOG_LEVEL:INFO}
