@@ -144,4 +144,4 @@ def test_python_worker_signs_and_sends_identical_persisted_bytes(monkeypatch):
         finally:
             db.close()
     finally:
-        _delete_seed(user_id, integration_id, webhook_id, delivery_id)
+        _delete_seed(user_id, integration_id, webhook_id)
