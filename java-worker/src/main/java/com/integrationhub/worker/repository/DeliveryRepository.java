@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 
@@ -105,6 +106,12 @@ public class DeliveryRepository {
             String errorMessage,
             int durationMs,
             Instant nextRetryAt) {
+        if (!Set.of("failed", "exhausted").contains(status)) {
+            throw new IllegalArgumentException("Unsupported webhook delivery failure status.");
+        }
+        if (nextRetryAt != null && !"failed".equals(status)) {
+            throw new IllegalArgumentException("Only failed deliveries may create a retry intent.");
+        }
         return Boolean.TRUE.equals(transactions.execute(transactionStatus -> {
             int updated = jdbc.update("""
                     UPDATE webhook_deliveries

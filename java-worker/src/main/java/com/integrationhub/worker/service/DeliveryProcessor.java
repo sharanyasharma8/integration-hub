@@ -6,6 +6,8 @@ import com.integrationhub.worker.crypto.WebhookSecretDecryptor;
 import com.integrationhub.worker.http.PinnedWebhookHttpClient;
 import com.integrationhub.worker.model.ClaimedDelivery;
 import com.integrationhub.worker.repository.DeliveryRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -15,6 +17,7 @@ import java.util.Set;
 
 @Component
 public class DeliveryProcessor {
+    private static final Logger logger = LoggerFactory.getLogger(DeliveryProcessor.class);
     private static final Set<Integer> SUPPORTED_PAYLOAD_FORMATS = Set.of(1, 2);
 
     private final DeliveryRepository repository;
@@ -47,8 +50,7 @@ public class DeliveryProcessor {
             return;
         }
         if (!delivery.webhookActive()) {
-            repository.markFailure(delivery, "failed", null, null, "Webhook is inactive.",
-                    elapsedMs(started), null);
+            persistFailure(delivery, "failed", null, null, "Webhook is inactive.", elapsedMs(started), null);
             return;
         }
 
@@ -84,7 +86,7 @@ public class DeliveryProcessor {
                     destination, body, signature, delivery.eventType(),
                     delivery.id().toString(), delivery.eventId().toString(),
                     settings.deliveryTimeoutSeconds(), settings.responseBodyMaxBytes());
-        } catch (IOException | RuntimeException ex) {
+        } catch (IOException ex) {
             retry(delivery, null, null, "Network delivery failed.", elapsedMs(started));
             return;
         }
@@ -92,7 +94,11 @@ public class DeliveryProcessor {
         int status = response.statusCode();
         int durationMs = elapsedMs(started);
         if (status >= 200 && status < 300) {
-            repository.markSuccess(delivery, status, bounded(response.responseBody()), durationMs);
+            boolean recorded = repository.markSuccess(
+                    delivery, status, bounded(response.responseBody()), durationMs);
+            if (!recorded) {
+                logger.info("Ignoring stale Java webhook success result for delivery {}", delivery.id());
+            }
             return;
         }
         boolean retryable = retryPolicy.isRetryableStatus(status);
@@ -101,7 +107,7 @@ public class DeliveryProcessor {
                     "Webhook receiver returned a retryable HTTP response.", durationMs);
         } else {
             String resultStatus = retryable ? "exhausted" : "failed";
-            repository.markFailure(delivery, resultStatus, status, bounded(response.responseBody()),
+            persistFailure(delivery, resultStatus, status, bounded(response.responseBody()),
                     "Webhook receiver returned a non-success HTTP response.", durationMs, null);
         }
     }
@@ -113,16 +119,31 @@ public class DeliveryProcessor {
             String message,
             int durationMs) {
         if (!retryPolicy.hasAttemptsRemaining(delivery.attemptNumber())) {
-            repository.markFailure(delivery, "exhausted", status, body, message, durationMs, null);
+            persistFailure(delivery, "exhausted", status, body, message, durationMs, null);
             return;
         }
         int delay = retryPolicy.nextDelaySeconds(delivery.attemptNumber());
-        repository.markFailure(delivery, "failed", status, body, message, durationMs,
+        persistFailure(delivery, "failed", status, body, message, durationMs,
                 Instant.now().plusSeconds(delay));
     }
 
     private void terminal(ClaimedDelivery delivery, String message, Instant started) {
-        repository.markFailure(delivery, "exhausted", null, null, message, elapsedMs(started), null);
+        persistFailure(delivery, "exhausted", null, null, message, elapsedMs(started), null);
+    }
+
+    private void persistFailure(
+            ClaimedDelivery delivery,
+            String status,
+            Integer responseCode,
+            String responseSnippet,
+            String errorMessage,
+            int durationMs,
+            Instant nextRetryAt) {
+        boolean recorded = repository.markFailure(
+                delivery, status, responseCode, responseSnippet, errorMessage, durationMs, nextRetryAt);
+        if (!recorded) {
+            logger.info("Ignoring stale Java webhook failure result for delivery {}", delivery.id());
+        }
     }
 
     private static int elapsedMs(Instant started) {

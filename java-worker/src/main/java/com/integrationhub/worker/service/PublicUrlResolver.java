@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,7 +20,7 @@ public class PublicUrlResolver {
             "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24",
             "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15",
             "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4",
-            "::/128", "::1/128", "64:ff9b::/96",
+            "::/128", "::1/128", "64:ff9b::/96", "64:ff9b:1::/48",
             "100::/64", "2001:db8::/32", "2001::/23", "2002::/16",
             "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8"
     };
@@ -74,7 +73,24 @@ public class PublicUrlResolver {
             }
             publicAddresses.add(address);
         }
-        return new ResolvedDestination(uri, normalizedHost, port, publicAddresses);
+
+        // Use the same canonical host for DNS pinning, HTTP authority and TLS
+        // hostname verification. In particular, an allowed trailing dot must
+        // not reintroduce a second resolver name in the HTTP client.
+        String authorityHost = normalizedHost.contains(":")
+                ? "[" + normalizedHost + "]"
+                : normalizedHost;
+        StringBuilder normalizedUrl = new StringBuilder(scheme).append("://").append(authorityHost);
+        if (uri.getPort() != -1) {
+            normalizedUrl.append(':').append(uri.getPort());
+        }
+        String rawPath = uri.getRawPath();
+        normalizedUrl.append(rawPath == null || rawPath.isEmpty() ? "/" : rawPath);
+        if (uri.getRawQuery() != null) {
+            normalizedUrl.append('?').append(uri.getRawQuery());
+        }
+        URI requestUri = URI.create(normalizedUrl.toString());
+        return new ResolvedDestination(requestUri, normalizedHost, port, publicAddresses);
     }
 
     static boolean isGloballyRoutable(InetAddress address) {
