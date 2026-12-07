@@ -63,11 +63,6 @@ def upgrade() -> None:
         existing_type=sa.LargeBinary(),
         nullable=False,
     )
-    # Alembic's migration version remains the source of truth; this NOTICE
-    # records measured work in the deployment log without exposing row data.
-    op.execute(
-        sa.text("SELECT 1")
-    )
     print(f"Backfilled {total_backfilled} webhook payload bodies in batches of {_BATCH_SIZE}.")
 
 
