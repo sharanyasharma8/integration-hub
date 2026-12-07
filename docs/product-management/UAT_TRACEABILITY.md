@@ -59,19 +59,15 @@ Observed outcome is limited to automated coverage identifiable in main. UAT stat
 | Liveness/readiness/metrics auth (FR-13) | US-13 | Liveness works without dependencies; readiness reports unhealthy safely; production metrics require token | [test_health.py](../../tests/test_health.py), [test_metrics_auth.py](../../tests/test_metrics_auth.py), [test_rate_limit.py](../../tests/test_rate_limit.py) | Automated coverage exists for selected health/auth/fail-closed conditions | No record | NOT EXECUTED |
 | Worker/Redis recovery (FR-14) | US-14 | Worker/Redis interruption leaves work durable and restarted dispatcher republishes eligible work | Outbox enqueue-failure tests and [test_redis_integration.py](../../tests/test_redis_integration.py) atomic counter test | Component-level evidence only; real process interruption and recovery not covered | No record | NOT EXECUTED |
 
-## 5. Open PR test additions — not main-branch evidence
+## 5. Supplemental automated tests now in main — not UAT evidence
 
-[PR #6 — Integrate API-key and webhook-worker tests](https://github.com/sharanyasharma8/integration-hub/pull/1) was open and unmerged when this document was prepared.
+These additions were integrated through [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6):
 
-The integrated main-branch additions include:
-- API-key hashing, ownership, authentication and revoked-key rejection in tests/test_api_key_security.py.
-- Offline delivery-worker success, failure/backoff, append-only retry history, retry exhaustion and event-trigger queueing in tests/test_webhook_delivery.py.
-- A testing guide describing mocks and limitations.
+- `tests/test_api_key_security.py` exercises API-key hashing, owner checks, authentication binding, revoked-key rejection and disabled-integration rejection using in-memory repository fakes.
+- `tests/test_webhook_payload_body.py` exercises the Python delivery worker against PostgreSQL and a controlled HTTP stub. It checks successful delivery, byte-identical request/HMAC behaviour, a retryable HTTP 503 that creates a next attempt transactionally, and a permanent HTTP 400 that does not schedule an automatic retry.
+- `tests/test_webhook_encryption.py` covers Fernet and AES-GCM write/read behaviour, webhook-bound AAD, key-ID rotation and fail-closed malformed/tampered envelope handling.
 
-API-key service tests use in-memory fakes. Delivery-worker outcome tests run against PostgreSQL and use a controlled outbound HTTP stub. Neither form of test establishes live receiver compatibility, Render deployment, full RQ process recovery, production rollback execution or UAT acceptance.
-
-The service-level API-key tests and PostgreSQL-backed delivery outcome tests are now part of main. Keep external receiver, deployment and UAT status as NOT EXECUTED until those activities are actually performed.
-
+The API-key tests use fakes; the worker-outcome tests use PostgreSQL and stubbed outbound HTTP. These results establish automated code-path evidence, not a real external HTTPS receiver test, Render deployment, process-kill recovery drill, production rollback, or UAT sign-off. UAT remains NOT EXECUTED until a tester records an actual run in a controlled environment.
 ## 6. UAT execution record template
 
 No actual UAT execution record was present in the reviewed repository. Complete the following only when a real tester executes a scenario in a controlled environment.

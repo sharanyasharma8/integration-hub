@@ -41,8 +41,7 @@ Current main workflow run [#47823907880](https://github.com/sharanyasharma8/inte
 
 | ID | Item | Value / urgency / risk | Dependency | Priority | Current state |
 |---|---|---|---|---|---|
-| PB-11 | Review and integrate additional API-key and worker tests | High / High / Medium | Integrated through PR #6 | Must before counting tests as main evidence | API-key service tests and database-backed delivery outcome tests are now in main through [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6); [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) was superseded and closed |
-| PB-12 | Add main-branch tests for integration ownership and API-key lifecycle | High / High / High | Additional tests now in main; remaining direct rotation-route acceptance | Must | Main has hashing primitives, but dedicated ownership/rotation/revocation coverage is limited |
+| PB-12 | Complete route-level API-key lifecycle acceptance | High / High / High | API-key service tests in main; authenticated API test fixture and UAT execution | Should | Service tests now cover hashing, creation ownership, authentication binding, revoked keys and disabled integrations; full rotation/delete endpoint flow remains unexecuted |
 | PB-13 | Add direct tests for webhook registration/deactivation and delivery-history/manual-retry endpoints | High / Medium / Medium | API test fixtures | Should | Routes/services exist; direct endpoint coverage not identified |
 | PB-14 | Add full delivery-worker tests to main | High / High / High | Controlled HTTP mocks and fake/real persistence | Must | Main has PostgreSQL-backed delivery-worker tests for 2xx, retryable 503 and permanent 400 outcomes; live receiver acceptance remains pending |
 | PB-15 | Add a controlled end-to-end receiver acceptance scenario | High / Medium / High | Test environment, HTTPS receiver and credentials | Should | No actual live receiver acceptance evidence identified |
