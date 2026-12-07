@@ -188,7 +188,7 @@ def test_python_worker_signs_and_sends_identical_persisted_bytes(
                     ),
                     {"delivery_id": delivery_id},
                 ).scalar_one()
-                assert before.payload_body == legacy_expected
+                assert before.payload_body == bytes(legacy_expected)
         finally:
             db.close()
 
