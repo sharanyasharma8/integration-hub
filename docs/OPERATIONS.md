@@ -21,7 +21,10 @@ The API process does not publish webhook jobs directly to Redis. It commits deli
 # Current migration revision
 alembic current
 
-# Apply all migrations
+# Apply the additive expansion and commit it so the old-writer trigger is visible
+alembic upgrade 0004_payload_body_v1
+
+# Backfill historical rows and enforce the immutable body constraint
 alembic upgrade head
 
 # Re-encrypt webhook secrets after configuring the new active key and old key list
@@ -48,7 +51,7 @@ A delivery row that remains pending beyond the processing lease should be redisp
 
 ## Payload and cross-language contract
 
-The API persists immutable request bytes in payload_body; new writes use format version 1 and legacy application inserts are bridged as format version 2 by a database trigger. The Python worker signs and sends the exact stored bytes. The Java worker must do the same and must not independently serialize the JSONB payload field. See WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md.
+The API persists immutable request bytes in payload_body; new writes use format version 1 and legacy application inserts are bridged as format version 2 by a database trigger. Run the additive revision 0004 separately and let it commit before running the backfill revision at head; the Render Blueprint does this in one pre-deploy command containing two sequential Alembic invocations. The Python worker signs and sends the exact stored bytes. The Java worker must do the same and must not independently serialize the JSONB payload field. See WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md.
 
 ## Safe release procedure
 

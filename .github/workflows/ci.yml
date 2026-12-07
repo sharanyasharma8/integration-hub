@@ -69,7 +69,7 @@ jobs:
           assert len(services) == 3
           assert {service["region"] for service in services} == {"singapore"}
           assert blueprint["databases"][0]["name"] == "integrationhub-db"
-          assert blueprint["services"][0]["preDeployCommand"] == "alembic upgrade head"
+          assert blueprint["services"][0]["preDeployCommand"] == "alembic upgrade 0004_payload_body_v1 && alembic upgrade head"
           assert blueprint["services"][0]["healthCheckPath"] == "/api/v1/health/ready"
           print("Render Blueprint structure: PASS")
           PY
@@ -80,7 +80,11 @@ jobs:
         run: alembic upgrade 0003_delivery_worker_leases
       - name: Seed rows created by the previous schema
         run: python scripts/verify_payload_backfill.py seed
-      - name: Apply migration and verify batched payload backfill
+      - name: Commit additive schema expansion and legacy-writer trigger
+        run: alembic upgrade 0004_payload_body_v1
+      - name: Verify legacy API writes during the migration window
+        run: python scripts/verify_payload_backfill.py seed-legacy
+      - name: Backfill historical payload bytes and verify
         run: |
           alembic upgrade head
           python scripts/verify_payload_backfill.py verify

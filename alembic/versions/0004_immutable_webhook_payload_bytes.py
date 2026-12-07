@@ -1,9 +1,11 @@
-"""Persist immutable request bytes and bridge legacy writers during rollout.
+"""Expand delivery rows for immutable request bytes and bridge legacy writers.
 
 Revision ID: 0004_payload_body_v1
 Revises: 0003_delivery_worker_leases
+
+This is the additive/expand step. It intentionally leaves payload_body nullable
+so this revision can be committed before existing rows are backfilled.
 """
-import json
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -13,17 +15,6 @@ revision: str = "0004_payload_body_v1"
 down_revision: Union[str, None] = "0003_delivery_worker_leases"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
-
-
-def _serialize_legacy_payload(payload: object) -> bytes:
-    """Freeze the original Python canonical-JSON representation for old rows."""
-    return json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=True,
-        allow_nan=False,
-    ).encode("utf-8")
 
 
 def upgrade() -> None:
@@ -41,9 +32,8 @@ def upgrade() -> None:
         ),
     )
 
-    # Old application instances do not know about payload_body. This trigger
-    # keeps their inserts valid during a rolling deployment by storing the
-    # JSONB textual representation as format 2. New writers provide format 1.
+    # Old API instances do not know payload_body. Their INSERT statements omit
+    # that field; the trigger records PostgreSQL's JSONB text as format 2.
     op.execute(
         """
         CREATE OR REPLACE FUNCTION integrationhub_fill_legacy_payload_body()
@@ -67,38 +57,6 @@ def upgrade() -> None:
         FOR EACH ROW
         EXECUTE FUNCTION integrationhub_fill_legacy_payload_body();
         """
-    )
-
-    connection = op.get_bind()
-    while True:
-        rows = connection.execute(
-            sa.text(
-                "SELECT id, payload FROM webhook_deliveries "
-                "WHERE payload_body IS NULL ORDER BY id LIMIT :batch_size"
-            ),
-            {"batch_size": 500},
-        ).mappings().all()
-        if not rows:
-            break
-
-        updates = [
-            {"delivery_id": row["id"], "body": _serialize_legacy_payload(row["payload"])}
-            for row in rows
-        ]
-        connection.execute(
-            sa.text(
-                "UPDATE webhook_deliveries "
-                "SET payload_body = :body, payload_format_version = 1 "
-                "WHERE id = :delivery_id"
-            ),
-            updates,
-        )
-
-    op.alter_column(
-        "webhook_deliveries",
-        "payload_body",
-        existing_type=sa.LargeBinary(),
-        nullable=False,
     )
 
 

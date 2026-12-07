@@ -114,7 +114,7 @@ See [Security and threat model](docs/SECURITY.md) for threat boundaries and rema
 
 ## Cross-language delivery contract
 
-Each delivery stores its queryable JSONB payload alongside immutable `payload_body` bytes and a `payload_format_version`. New FastAPI writes use format version 1; a database compatibility trigger assigns version 2 to legacy application inserts during a rolling deployment. Both versions are treated as opaque bytes by the worker. Retries and fan-out subscribers reuse the same bytes, and HMAC-SHA256 signs the exact bytes sent by HTTP. Old and new delivery workers must not run concurrently; drain the old RQ workers before enabling the byte-aware worker.
+Each delivery stores its queryable JSONB payload alongside immutable `payload_body` bytes and a `payload_format_version`. New FastAPI writes use format version 1; a database compatibility trigger assigns version 2 to legacy application inserts during a rolling deployment. Both versions are treated as opaque bytes by the worker. Retries and fan-out subscribers reuse the same bytes, and HMAC-SHA256 signs the exact bytes sent by HTTP. Deploy migrations sequentially: commit `0004_payload_body_v1` first, then run `alembic upgrade head` for the historical backfill. Old and new delivery workers must not run concurrently; drain the old RQ workers before enabling the byte-aware worker.
 
 The shared HMAC and AES-256-GCM golden vectors live in `contracts/fixtures/`. AES-GCM is currently an interoperability contract only: live webhook secrets continue to use the existing Fernet envelope until a tested dual-read/key-rotation rollout is ready.
 
