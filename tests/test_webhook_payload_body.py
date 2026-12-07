@@ -50,7 +50,7 @@ def _seed_delivery(payload: dict) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid
         db.close()
 
 
-def _delete_seed(user_id: uuid.UUID, integration_id: uuid.UUID, webhook_id: uuid.UUID, delivery_id: uuid.UUID) -> None:
+def _delete_seed(user_id: uuid.UUID, integration_id: uuid.UUID, webhook_id: uuid.UUID) -> None:
     db = SessionLocal()
     try:
         db.execute(delete(WebhookDelivery).where(WebhookDelivery.webhook_id == webhook_id))
@@ -103,7 +103,7 @@ def test_repository_persists_canonical_body_and_retry_preserves_it():
         finally:
             db.close()
     finally:
-        _delete_seed(user_id, integration_id, webhook_id, delivery_id)
+        _delete_seed(user_id, integration_id, webhook_id)
 
 
 def test_python_worker_signs_and_sends_identical_persisted_bytes(monkeypatch):
