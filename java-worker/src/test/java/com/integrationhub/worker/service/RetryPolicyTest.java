@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class RetryPolicyTest {
     private static WorkerSettings settings() {
         return new WorkerSettings(
-                true, 1000, 25, 300, 10, 4096, 5, 10, 3600,
+                true, 1000, 5, 5, 300, 10, 4096, 5, 10, 3600,
                 "development", "postgresql://u:p@localhost:5432/db",
                 "", "[]", "");
     }

@@ -10,7 +10,8 @@ spring:
 worker:
   enabled: ${JAVA_WORKER_ENABLED:false}
   poll-interval-ms: ${JAVA_WORKER_POLL_INTERVAL_MS:1000}
-  batch-size: ${JAVA_WORKER_BATCH_SIZE:25}
+  batch-size: ${JAVA_WORKER_BATCH_SIZE:5}
+  processing-concurrency: ${JAVA_WORKER_PROCESSING_CONCURRENCY:5}
   lease-seconds: ${WEBHOOK_PROCESSING_LEASE_SECONDS:300}
   delivery-timeout-seconds: ${WEBHOOK_DELIVERY_TIMEOUT_SECONDS:10}
   response-body-max-bytes: ${WEBHOOK_RESPONSE_BODY_MAX_BYTES:4096}

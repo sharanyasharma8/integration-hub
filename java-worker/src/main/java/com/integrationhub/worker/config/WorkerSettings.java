@@ -14,6 +14,7 @@ public final class WorkerSettings {
     private final boolean enabled;
     private final int pollIntervalMs;
     private final int batchSize;
+    private final int processingConcurrency;
     private final int leaseSeconds;
     private final int deliveryTimeoutSeconds;
     private final int responseBodyMaxBytes;
@@ -28,7 +29,8 @@ public final class WorkerSettings {
     public WorkerSettings(
             @Value("${worker.enabled:false}") boolean enabled,
             @Value("${worker.poll-interval-ms:1000}") int pollIntervalMs,
-            @Value("${worker.batch-size:25}") int batchSize,
+            @Value("${worker.batch-size:5}") int batchSize,
+            @Value("${worker.processing-concurrency:5}") int processingConcurrency,
             @Value("${worker.lease-seconds:300}") int leaseSeconds,
             @Value("${worker.delivery-timeout-seconds:10}") int deliveryTimeoutSeconds,
             @Value("${worker.response-body-max-bytes:4096}") int responseBodyMaxBytes,
@@ -40,7 +42,8 @@ public final class WorkerSettings {
             @Value("${worker.webhook-encryption-key:}") String activeFernetKey,
             @Value("${worker.webhook-encryption-key-previous:[]}") String previousFernetKeys,
             @Value("${worker.webhook-aes256-gcm-keys:}") String aesKeys) {
-        if (pollIntervalMs < 100 || batchSize < 1 || batchSize > 500
+        if (pollIntervalMs < 100 || batchSize < 1 || batchSize > 100
+                || processingConcurrency < 1 || processingConcurrency > 32 || batchSize > processingConcurrency
                 || leaseSeconds < 120 || deliveryTimeoutSeconds < 1 || deliveryTimeoutSeconds > 60
                 || responseBodyMaxBytes < 256 || responseBodyMaxBytes > 65536
                 || maxRetryAttempts < 1 || maxRetryAttempts > 20
@@ -50,6 +53,7 @@ public final class WorkerSettings {
         this.enabled = enabled;
         this.pollIntervalMs = pollIntervalMs;
         this.batchSize = batchSize;
+        this.processingConcurrency = processingConcurrency;
         this.leaseSeconds = leaseSeconds;
         this.deliveryTimeoutSeconds = deliveryTimeoutSeconds;
         this.responseBodyMaxBytes = responseBodyMaxBytes;
@@ -76,6 +80,7 @@ public final class WorkerSettings {
     public boolean enabled() { return enabled; }
     public int pollIntervalMs() { return pollIntervalMs; }
     public int batchSize() { return batchSize; }
+    public int processingConcurrency() { return processingConcurrency; }
     public int leaseSeconds() { return leaseSeconds; }
     public int deliveryTimeoutSeconds() { return deliveryTimeoutSeconds; }
     public int responseBodyMaxBytes() { return responseBodyMaxBytes; }

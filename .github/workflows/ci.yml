@@ -100,18 +100,45 @@ jobs:
 
   java-worker-quality:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: java-worker
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: integrationhub
+          POSTGRES_PASSWORD: integrationhub_test_password
+          POSTGRES_DB: integrationhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U integrationhub -d integrationhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql://integrationhub:integrationhub_test_password@localhost:5432/integrationhub
+      JWT_SECRET_KEY: ci-only-secret-key-at-least-32-bytes-long
+      WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      JDBC_DATABASE_URL: jdbc:postgresql://localhost:5432/integrationhub
+      JDBC_DATABASE_USER: integrationhub
+      JDBC_DATABASE_PASSWORD: integrationhub_test_password
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python migration dependencies
+        run: pip install -r requirements.txt
+      - name: Apply the repository-owned PostgreSQL schema
+        run: alembic upgrade head
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Verify Java worker and cross-language crypto contracts
+      - name: Verify Java worker and PostgreSQL lease/transaction contracts
+        working-directory: java-worker
         run: mvn --batch-mode --no-transfer-progress verify
-
       - name: Build Java worker runtime image
+        working-directory: java-worker
         run: docker build --tag integrationhub-java-worker-ci --file Dockerfile .
