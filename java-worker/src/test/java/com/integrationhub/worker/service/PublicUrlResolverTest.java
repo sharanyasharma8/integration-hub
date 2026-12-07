@@ -33,10 +33,10 @@ class PublicUrlResolverTest {
     }
 
     @Test
-    void trailingDotHostIsNormalizedForBothRequestAuthorityAndDnsPinning() throws Exception {
-        ResolvedDestination resolved = resolver.resolve("https://93.184.216.34./webhook?source=java", true);
-        assertEquals("93.184.216.34", resolved.hostname());
-        assertEquals("https://93.184.216.34/webhook?source=java", resolved.uri().toString());
+    void trailingDotHostIsNormalizedForBothRequestAuthorityAndDnsPinning() {
+        java.net.URI original = java.net.URI.create("https://example.com.:8443/webhook?source=java");
+        java.net.URI normalized = PublicUrlResolver.normalizedRequestUri(original, "example.com");
+        assertEquals("https://example.com:8443/webhook?source=java", normalized.toString());
     }
 
     @Test

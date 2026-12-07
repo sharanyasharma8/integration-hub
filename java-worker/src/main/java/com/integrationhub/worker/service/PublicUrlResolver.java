@@ -74,9 +74,12 @@ public class PublicUrlResolver {
             publicAddresses.add(address);
         }
 
-        // Use the same canonical host for DNS pinning, HTTP authority and TLS
-        // hostname verification. In particular, an allowed trailing dot must
-        // not reintroduce a second resolver name in the HTTP client.
+        URI requestUri = normalizedRequestUri(uri, normalizedHost);
+        return new ResolvedDestination(requestUri, normalizedHost, port, publicAddresses);
+    }
+
+    static URI normalizedRequestUri(URI uri, String normalizedHost) {
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
         String authorityHost = normalizedHost.contains(":")
                 ? "[" + normalizedHost + "]"
                 : normalizedHost;
@@ -89,8 +92,7 @@ public class PublicUrlResolver {
         if (uri.getRawQuery() != null) {
             normalizedUrl.append('?').append(uri.getRawQuery());
         }
-        URI requestUri = URI.create(normalizedUrl.toString());
-        return new ResolvedDestination(requestUri, normalizedHost, port, publicAddresses);
+        return URI.create(normalizedUrl.toString());
     }
 
     static boolean isGloballyRoutable(InetAddress address) {
