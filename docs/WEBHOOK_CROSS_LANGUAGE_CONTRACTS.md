@@ -2,9 +2,9 @@
 
 ## Scope and rollout status
 
-This document defines the database and cryptographic interfaces the future Spring Boot worker must implement. The Python FastAPI control plane remains responsible for event ingestion and initial payload serialization.
+This document defines the database and cryptographic interfaces shared by the Python FastAPI control plane and optional Spring Boot delivery worker. Python owns event intake and payload serialization. The Java worker remains opt-in; Python/RQ is still the default deployment.
 
-The current execution service remains Python + Redis/RQ. The AES-256-GCM module and fixtures in this change establish an interoperability contract, but the live webhook-secret persistence path still uses the existing versioned Fernet envelope. Do not remove Fernet support or change production encryption keys as part of this step.
+Webhook secrets now have a Python/Java dual-read contract. Fernet remains the default write format. AES-256-GCM writes are opt-in through explicit Python configuration and must not be enabled in production until the staging and key-rotation acceptance checks in this document and SECURITY.md have passed.
 
 ## Immutable request-body contract
 
@@ -73,7 +73,9 @@ This binds ciphertext to both its purpose and its owning webhook. Moving a valid
 - Decryption must accept the active and previous key IDs during a controlled overlap.
 - Removing an old key is permitted only after all stored secrets using that key have been re-encrypted and verified.
 - The existing Fernet envelope (ihub-fernet:v1:) remains readable during migration. AES-GCM and Fernet formats must be selected by explicit version prefix; no plaintext fallback is allowed for the AES-GCM format.
-- The live application continues to use Fernet until the Java implementation, Python key-ring configuration, dual-read migration and operational rollback path are tested together.
+- Python and Java both read Fernet and AES-GCM envelope versions. Python writes Fernet by default; setting WEBHOOK_SECRET_ENCRYPTION_FORMAT=aes256gcm opts new webhook registrations into AES-GCM. Existing rows do not change when this setting changes; use the batch rotation utility to convert them only after staging validation.
+- Keep every Fernet key and AES key ID referenced by stored rows until an inventory and verified rotation prove that a key can be retired.
+- The Python rotation utility is read-only unless --apply is passed. It authenticates each source secret, writes the configured target envelope, decrypts the new value again, and commits in bounded batches.
 
 The shared AES fixture is contracts/fixtures/webhook-secret-aes256gcm-v1.json. It contains a test-only key, webhook UUID, nonce, AAD, ciphertext, tag and plaintext. It is not a production credential.
 
@@ -115,4 +117,4 @@ The Java worker is not ready to replace Python until:
 6. It preserves event IDs, payload bytes and format version across retries.
 7. Its PostgreSQL claims and result transactions pass the lease-fencing integration tests.
 
-No Java worker, new production key configuration, or switch away from Fernet is included in this contract-establishment phase.
+Java remains optional and the Render Blueprint still targets Python/RQ. The Python AES-GCM write switch is explicit and defaults off. A production write-format decision, key retirement, Java staging cutover and live receiver rollout remain separate operational approvals.
