@@ -33,6 +33,18 @@ class PublicUrlResolverTest {
     }
 
     @Test
+    void trailingDotHostIsNormalizedForBothRequestAuthorityAndDnsPinning() throws Exception {
+        ResolvedDestination resolved = resolver.resolve("https://93.184.216.34./webhook?source=java", true);
+        assertEquals("93.184.216.34", resolved.hostname());
+        assertEquals("https://93.184.216.34/webhook?source=java", resolved.uri().toString());
+    }
+
+    @Test
+    void blocksLocalUseIpv6TranslationPrefix() throws Exception {
+        assertFalse(PublicUrlResolver.isGloballyRoutable(InetAddress.getByName("64:ff9b:1::1")));
+    }
+
+    @Test
     void publicLiteralAddressCanBePinnedWithoutDnsLookup() throws Exception {
         ResolvedDestination resolved = resolver.resolve("https://93.184.216.34/webhook", true);
         assertEquals("93.184.216.34", resolved.hostname());
