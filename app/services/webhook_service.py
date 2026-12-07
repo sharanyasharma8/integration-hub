@@ -37,10 +37,17 @@ class WebhookService:
         self, *, integration_id: uuid.UUID, owner_id: uuid.UUID, target_url: str, event_type: str
     ) -> tuple[Webhook, str]:
         self._get_owned_integration(integration_id, owner_id)
+        webhook_id = uuid.uuid4()
         signing_secret = secrets.token_urlsafe(32)
+        encrypted_secret = encrypt_signing_secret(
+            signing_secret, webhook_id=str(webhook_id)
+        )
         webhook = self.repo.create(
-            integration_id=integration_id, target_url=target_url, event_type=event_type,
-            signing_secret=encrypt_signing_secret(signing_secret),
+            webhook_id=webhook_id,
+            integration_id=integration_id,
+            target_url=target_url,
+            event_type=event_type,
+            signing_secret=encrypted_secret,
         )
         return webhook, signing_secret
 

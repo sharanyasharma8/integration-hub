@@ -7,6 +7,8 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
+from app.utils.webhook_crypto_contract import parse_aes256_keyring
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -58,6 +60,9 @@ class Settings(BaseSettings):
 
     WEBHOOK_ENCRYPTION_KEY: str = ""
     WEBHOOK_ENCRYPTION_KEY_PREVIOUS: list[str] = Field(default_factory=list)
+    WEBHOOK_SECRET_ENCRYPTION_FORMAT: str = "fernet"
+    WEBHOOK_AES256_GCM_ACTIVE_KEY_ID: str = ""
+    WEBHOOK_AES256_GCM_KEYS: str = ""
     WEBHOOK_MAX_RETRY_ATTEMPTS: int = Field(default=5, ge=1, le=20)
     WEBHOOK_RETRY_BASE_DELAY_SECONDS: int = Field(default=10, ge=1)
     WEBHOOK_RETRY_MAX_DELAY_SECONDS: int = Field(default=3600, ge=1)
@@ -90,6 +95,28 @@ class Settings(BaseSettings):
             raise ValueError("JWT_ALGORITHM must be a supported HMAC algorithm.")
         return value
 
+    @field_validator("WEBHOOK_SECRET_ENCRYPTION_FORMAT")
+    @classmethod
+    def validate_webhook_encryption_format(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"fernet", "aes256gcm"}:
+            raise ValueError("WEBHOOK_SECRET_ENCRYPTION_FORMAT must be fernet or aes256gcm.")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_webhook_encryption_settings(self) -> "Settings":
+        try:
+            keyring = parse_aes256_keyring(self.WEBHOOK_AES256_GCM_KEYS)
+        except ValueError as exc:
+            raise ValueError("WEBHOOK_AES256_GCM_KEYS is invalid.") from exc
+
+        active_key_id = self.WEBHOOK_AES256_GCM_ACTIVE_KEY_ID.strip()
+        if active_key_id and active_key_id not in keyring:
+            raise ValueError("WEBHOOK_AES256_GCM_ACTIVE_KEY_ID must exist in WEBHOOK_AES256_GCM_KEYS.")
+        if self.WEBHOOK_SECRET_ENCRYPTION_FORMAT == "aes256gcm" and not active_key_id:
+            raise ValueError("An active AES-GCM key ID is required when AES-GCM writes are enabled.")
+        return self
+
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
         if self.ENVIRONMENT == "production":
@@ -105,7 +132,12 @@ class Settings(BaseSettings):
                 for key in self.WEBHOOK_ENCRYPTION_KEY_PREVIOUS:
                     Fernet(key.encode("ascii"))
             except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("Production webhook encryption keys must be valid Fernet keys.") from exc
+                raise ValueError("Production Fernet keys must remain configured while Fernet envelopes may exist.") from exc
+            if (
+                self.WEBHOOK_SECRET_ENCRYPTION_FORMAT == "aes256gcm"
+                and self.WEBHOOK_AES256_GCM_ACTIVE_KEY_ID not in parse_aes256_keyring(self.WEBHOOK_AES256_GCM_KEYS)
+            ):
+                raise ValueError("Production AES-GCM writes require the configured active key.")
             if len(self.METRICS_TOKEN.encode("utf-8")) < 32:
                 raise ValueError("Production METRICS_TOKEN must contain at least 32 bytes.")
             if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS:

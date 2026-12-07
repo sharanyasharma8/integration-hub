@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 from pydantic import ValidationError
 
@@ -68,4 +70,40 @@ def test_production_rejects_missing_metrics_token(monkeypatch):
             POSTGRES_PASSWORD="database-password-with-length",
             WEBHOOK_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             CORS_ALLOWED_ORIGINS=["https://app.example.com"],
+        )
+
+
+def test_aes_gcm_writer_requires_active_key_and_accepts_java_keyring_format():
+    key = base64.b64encode(b"K" * 32).decode("ascii")
+    configured = Settings(
+        _env_file=None,
+        WEBHOOK_SECRET_ENCRYPTION_FORMAT="aes256gcm",
+        WEBHOOK_AES256_GCM_ACTIVE_KEY_ID="active",
+        WEBHOOK_AES256_GCM_KEYS=f"active={key};previous={key}",
+    )
+    assert configured.WEBHOOK_SECRET_ENCRYPTION_FORMAT == "aes256gcm"
+
+
+def test_aes_gcm_writer_rejects_missing_active_key():
+    key = base64.b64encode(b"K" * 32).decode("ascii")
+    with pytest.raises(ValidationError, match="active AES-GCM key ID"):
+        Settings(
+            _env_file=None,
+            WEBHOOK_SECRET_ENCRYPTION_FORMAT="aes256gcm",
+            WEBHOOK_AES256_GCM_KEYS=f"old={key}",
+        )
+
+
+def test_aes_gcm_keyring_rejects_duplicate_key_ids_and_invalid_key_sizes():
+    key = base64.b64encode(b"K" * 32).decode("ascii")
+    short_key = base64.b64encode(b"short").decode("ascii")
+    with pytest.raises(ValidationError, match="WEBHOOK_AES256_GCM_KEYS"):
+        Settings(
+            _env_file=None,
+            WEBHOOK_AES256_GCM_KEYS=f"active={key};active={key}",
+        )
+    with pytest.raises(ValidationError, match="WEBHOOK_AES256_GCM_KEYS"):
+        Settings(
+            _env_file=None,
+            WEBHOOK_AES256_GCM_KEYS=f"active={short_key}",
         )
