@@ -12,7 +12,11 @@ from app.models.webhook import Webhook
 from app.models.webhook_delivery import DeliveryStatus, WebhookDelivery
 from app.repositories.integration_repository import IntegrationRepository
 from app.repositories.webhook_repository import WebhookDeliveryRepository, WebhookRepository
-from app.utils.hmac_signer import PAYLOAD_FORMAT_VERSION, serialize_payload
+from app.utils.hmac_signer import (
+    PAYLOAD_FORMAT_VERSION,
+    SUPPORTED_PAYLOAD_FORMAT_VERSIONS,
+    serialize_payload,
+)
 from app.utils.webhook_secrets import encrypt_signing_secret
 
 
@@ -70,13 +74,16 @@ class WebhookService:
                     payload_body=payload_body,
                     payload_format_version=PAYLOAD_FORMAT_VERSION,
                 )
-                if not created and (
-                    delivery.event_type != event_type
-                    or delivery.payload != payload
-                    or delivery.payload_body != payload_body
-                    or delivery.payload_format_version != PAYLOAD_FORMAT_VERSION
-                ):
-                    raise ConflictError("Idempotency-Key was already used with a different event payload.")
+                if not created:
+                    if delivery.event_type != event_type or delivery.payload != payload:
+                        raise ConflictError("Idempotency-Key was already used with a different event payload.")
+                    if delivery.payload_format_version not in SUPPORTED_PAYLOAD_FORMAT_VERSIONS:
+                        raise ConflictError("Existing delivery has an unsupported payload format version.")
+                    if (
+                        delivery.payload_format_version == PAYLOAD_FORMAT_VERSION
+                        and delivery.payload_body != payload_body
+                    ):
+                        raise ConflictError("Existing delivery has inconsistent canonical payload bytes.")
                 deliveries.append(delivery)
             self.db.commit()
             for delivery in deliveries:

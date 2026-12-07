@@ -22,7 +22,7 @@ from app.workers.webhook_delivery_job import deliver_webhook
 
 
 def _seed_delivery(
-    payload: dict, *, legacy_insert: bool = False
+    payload: dict, *, legacy_insert: bool = False, idempotency_key: str | None = None
 ) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]:
     db = SessionLocal()
     try:
@@ -51,9 +51,9 @@ def _seed_delivery(
                 text(
                     """
                     INSERT INTO webhook_deliveries
-                        (id, event_id, webhook_id, event_type, payload)
+                        (id, event_id, webhook_id, event_type, payload, idempotency_key)
                     VALUES
-                        (:id, :event_id, :webhook_id, :event_type, CAST(:payload AS JSONB))
+                        (:id, :event_id, :webhook_id, :event_type, CAST(:payload AS JSONB), :idempotency_key)
                     """
                 ),
                 {
@@ -62,6 +62,7 @@ def _seed_delivery(
                     "webhook_id": webhook.id,
                     "event_type": webhook.event_type,
                     "payload": json.dumps(payload),
+                    "idempotency_key": idempotency_key,
                 },
             )
         else:
@@ -99,6 +100,34 @@ def _delete_seed(user_id: uuid.UUID, integration_id: uuid.UUID, webhook_id: uuid
     finally:
         db.close()
 
+
+
+def test_idempotent_replay_accepts_legacy_payload_format():
+    payload = {"event": "subscription.updated", "region": "東京"}
+    idempotency_key = "legacy-format-replay"
+    user_id, integration_id, webhook_id, delivery_id = _seed_delivery(
+        payload,
+        legacy_insert=True,
+        idempotency_key=idempotency_key,
+    )
+    try:
+        db = SessionLocal()
+        try:
+            integration = db.get(Integration, integration_id)
+            assert integration is not None
+            replayed = WebhookService(db).trigger_event(
+                integration=integration,
+                event_type="payload.test",
+                payload=payload,
+                idempotency_key=idempotency_key,
+            )
+            assert len(replayed) == 1
+            assert replayed[0].id == delivery_id
+            assert replayed[0].payload_format_version == LEGACY_DB_PAYLOAD_FORMAT_VERSION
+        finally:
+            db.close()
+    finally:
+        _delete_seed(user_id, integration_id, webhook_id)
 
 def test_repository_persists_canonical_body_and_retry_preserves_it():
     payload = {
