@@ -19,6 +19,13 @@ class PublicUrlResolverTest {
     }
 
     @Test
+    void rejectsIpv4MappedPrivateAddressesAndAcceptsMappedPublicAddresses() throws Exception {
+        assertFalse(PublicUrlResolver.isGloballyRoutable(InetAddress.getByName("::ffff:127.0.0.1")));
+        assertFalse(PublicUrlResolver.isGloballyRoutable(InetAddress.getByName("::ffff:10.1.2.3")));
+        assertTrue(PublicUrlResolver.isGloballyRoutable(InetAddress.getByName("::ffff:93.184.216.34")));
+    }
+
+    @Test
     void validatesHttpsRequirementCredentialsAndFragments() {
         assertThrows(IllegalArgumentException.class, () -> resolver.resolve("http://93.184.216.34/hook", true));
         assertThrows(IllegalArgumentException.class, () -> resolver.resolve("https://user:pass@example.com/hook", false));

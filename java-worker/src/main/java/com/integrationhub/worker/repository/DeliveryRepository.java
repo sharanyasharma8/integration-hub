@@ -49,7 +49,7 @@ public class DeliveryRepository {
                 RETURNING d.id
             )
             SELECT d.id, d.event_id, d.webhook_id, d.event_type, d.payload_body,
-                   d.payload_format_version, d.attempt_number, d.lease_token,
+                   d.payload_format_version, d.attempt_number, c.lease_token,
                    w.target_url, w.signing_secret, w.is_active
             FROM claimed c
             JOIN webhook_deliveries d ON d.id = c.id
@@ -109,7 +109,7 @@ public class DeliveryRepository {
         return Boolean.TRUE.equals(transactions.execute(transactionStatus -> {
             int updated = jdbc.update("""
                     UPDATE webhook_deliveries
-                    SET status = ?,
+                    SET status = CAST(? AS delivery_status),
                         response_status_code = ?,
                         response_body_snippet = ?,
                         error_message = ?,
