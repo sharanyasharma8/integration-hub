@@ -52,7 +52,7 @@ The AES-GCM keyring is an interoperability implementation. Python currently writ
 
 Do not run Python delivery consumers and the Java poller concurrently as separate worker families. Both use the same lease guard, but the RQ dispatcher marks rows as queue-enqueued and the Java poller deliberately selects only rows with `queue_enqueued_at IS NULL`.
 
-Use a controlled staging cutover first:
+Use a controlled staging cutover first. Replace the 300-second interval below if the configured lease duration differs; it mirrors the Python dispatcher's recovery rule for both current token leases and older timestamp-only leases:
 
 1. Apply and verify all Alembic migrations using the API's pre-deploy command. The Java worker never runs schema migrations.
 2. Stop the Python worker service and confirm no RQ delivery jobs are executing. Keep the API online; it continues writing pending rows to PostgreSQL.
@@ -63,7 +63,21 @@ Use a controlled staging cutover first:
    UPDATE webhook_deliveries
    SET queue_enqueued_at = NULL
    WHERE status = 'pending'
-     AND (lease_token IS NULL OR lease_expires_at <= clock_timestamp());
+     AND queue_enqueued_at IS NOT NULL
+     AND queue_enqueued_at < clock_timestamp() - INTERVAL '300 seconds'
+     AND (
+       (
+         lease_token IS NULL
+         AND (
+           processing_started_at IS NULL
+           OR processing_started_at < clock_timestamp() - INTERVAL '300 seconds'
+         )
+       )
+       OR (
+         lease_token IS NOT NULL
+         AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())
+       )
+     );
    ```
 
 5. Start the Java worker with the same database and webhook-encryption key settings, with `JAVA_WORKER_ENABLED=true`. Verify it drains pending work and records delivery attempts.

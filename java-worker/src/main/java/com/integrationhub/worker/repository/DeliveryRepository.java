@@ -149,15 +149,6 @@ public class DeliveryRepository {
         }));
     }
 
-    public int resetQueuedMarkersForCutover() {
-        return jdbc.update("""
-                UPDATE webhook_deliveries
-                SET queue_enqueued_at = NULL
-                WHERE status = 'pending'
-                  AND (lease_token IS NULL OR lease_expires_at <= clock_timestamp())
-                """);
-    }
-
     private static ClaimedDelivery mapClaim(ResultSet rs, int rowNumber) throws SQLException {
         return new ClaimedDelivery(
                 rs.getObject("id", UUID.class),
