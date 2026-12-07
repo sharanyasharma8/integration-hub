@@ -33,7 +33,7 @@ The worker reads the same connection and delivery controls as the Python service
 - `JAVA_WORKER_ENABLED`: must be explicitly set to `true` before the scheduler claims work.
 - `JAVA_WORKER_POLL_INTERVAL_MS` and `JAVA_WORKER_BATCH_SIZE`: polling controls.
 
-The Python API now supports the same dual-read envelope contract: Fernet and AES-GCM are selected by explicit version prefix, and AES-GCM uses the webhook UUID as authenticated additional data. Python still defaults to Fernet writes (WEBHOOK_SECRET_ENCRYPTION_FORMAT=fernet). AES-GCM writes require WEBHOOK_SECRET_ENCRYPTION_FORMAT=aes256gcm, WEBHOOK_AES256_GCM_ACTIVE_KEY_ID, and WEBHOOK_AES256_GCM_KEYS. Keep Fernet active/previous keys configured while any Fernet rows may exist. The Java worker only decrypts these stored envelopes; it does not create or rotate them. Run the Python rotation utility in dry-run mode before applying a batch conversion, then verify receiver deliveries in staging before making a production write-format decision.
+The AES-GCM keyring is an interoperability implementation. Python currently writes Fernet envelopes, and the Java worker supports both Fernet and the documented AES-GCM version. Do not configure AES-GCM writes in the API until its dual-read and rotation path is separately implemented and verified.
 
 ## Delivery guarantees and security boundaries
 

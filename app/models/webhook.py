@@ -27,7 +27,7 @@ class Webhook(Base):
     )
 
     integration: Mapped["Integration"] = relationship("Integration", back_populates="webhooks")  # noqa: F821
-    deliveries: Mapped[list["WebhookDelivery"]] = relationship(  # noqa: F821
+    deliveries: Mapped[list["WebhookDelivery"]] = relationship(
         "WebhookDelivery", back_populates="webhook", cascade="all, delete-orphan"
     )  # noqa: F821
 
