@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.webhook_delivery import DeliveryStatus
 from app.repositories.webhook_repository import WebhookDeliveryRepository, WebhookRepository
-from app.utils.hmac_signer import serialize_payload, sign_payload
+from app.utils.hmac_signer import PAYLOAD_FORMAT_VERSION, sign_body
 from app.utils.pinned_http import pinned_post
 from app.utils.url_safety import DNSResolutionError, resolve_public_http_url
 from app.utils.webhook_secrets import decrypt_signing_secret
@@ -38,7 +38,7 @@ def retry_delay_seconds(attempt_number: int) -> int:
 
 
 def deliver_webhook(delivery_id: str) -> None:
-    """Claim one attempt, send once, and persist a result under its lease token."""
+    """Claim one attempt, send persisted bytes and record the result under its lease."""
     db = SessionLocal()
     started = time.monotonic()
     delivery_repo = WebhookDeliveryRepository(db)
@@ -51,6 +51,27 @@ def deliver_webhook(delivery_id: str) -> None:
             return
         delivery = delivery_repo.get_by_id(parsed_id)
         if delivery is None:
+            return
+
+        if delivery.payload_format_version != PAYLOAD_FORMAT_VERSION:
+            delivery_repo.mark_result(
+                delivery, lease_token=lease_token,
+                status=DeliveryStatus.EXHAUSTED, response_status_code=None,
+                response_body_snippet=None,
+                error_message="Unsupported webhook payload format version.",
+                duration_ms=None, delivered_at=None, next_retry_at=None,
+            )
+            logger.error("Webhook delivery rejected an unsupported payload format")
+            return
+        if not isinstance(delivery.payload_body, bytes):
+            delivery_repo.mark_result(
+                delivery, lease_token=lease_token,
+                status=DeliveryStatus.EXHAUSTED, response_status_code=None,
+                response_body_snippet=None,
+                error_message="Persisted webhook request body is invalid.",
+                duration_ms=None, delivered_at=None, next_retry_at=None,
+            )
+            logger.error("Webhook delivery rejected an invalid persisted request body")
             return
 
         webhook = WebhookRepository(db).get_by_id(delivery.webhook_id)
@@ -99,10 +120,10 @@ def deliver_webhook(delivery_id: str) -> None:
             logger.error("Webhook signing secret decryption failed")
             return
 
-        body = serialize_payload(delivery.payload)
+        body = delivery.payload_body
         headers = {
             "Content-Type": "application/json",
-            "X-IntegrationHub-Signature": sign_payload(delivery.payload, signing_secret),
+            "X-IntegrationHub-Signature": sign_body(body, signing_secret),
             "X-IntegrationHub-Event": delivery.event_type,
             "X-IntegrationHub-Delivery-Id": str(delivery.id),
             "X-IntegrationHub-Event-ID": str(delivery.event_id),
@@ -156,12 +177,12 @@ def deliver_webhook(delivery_id: str) -> None:
 
 
 def _record_failure(
-    db, delivery_repo: WebhookDeliveryRepository, delivery, *,
+    db, delivery_repo, delivery, *,
     lease_token: uuid.UUID, response_status_code: int | None,
     response_body_snippet: str | None, error_message: str,
     duration_ms: int, retryable: bool,
 ) -> None:
-    """Commit a failed attempt and its next intent only while this worker owns the lease."""
+    """Commit a failed attempt and next intent only while this worker owns its lease."""
     exhausted = not retryable or delivery.attempt_number >= settings.WEBHOOK_MAX_RETRY_ATTEMPTS
     if exhausted:
         updated = delivery_repo.mark_result(
@@ -190,7 +211,9 @@ def _record_failure(
         return
     delivery_repo.create(
         webhook_id=delivery.webhook_id, event_type=delivery.event_type,
-        payload=delivery.payload, attempt_number=delivery.attempt_number + 1,
+        payload=delivery.payload, payload_body=delivery.payload_body,
+        payload_format_version=delivery.payload_format_version,
+        attempt_number=delivery.attempt_number + 1,
         event_id=delivery.event_id, next_retry_at=next_retry_at, commit=False,
     )
     db.commit()
