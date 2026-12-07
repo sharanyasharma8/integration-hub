@@ -109,6 +109,11 @@ class DeliveryRepositoryPostgresTest {
         ClaimedDelivery second = repository.claimBatch(1, 300).getFirst();
         assertNotEquals(first.leaseToken(), second.leaseToken());
         assertFalse(repository.markSuccess(first, 204, "stale", 2));
+        assertFalse(repository.markFailure(
+                first, "failed", 503, "stale", "former worker lost ownership", 2,
+                Instant.now().plusSeconds(30)));
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM webhook_deliveries WHERE webhook_id = ?", Long.class, webhookId));
         assertTrue(repository.markSuccess(second, 204, "accepted", 3));
         assertEquals("success", jdbc.queryForObject(
                 "SELECT status FROM webhook_deliveries WHERE id = ?", String.class, deliveryId));
@@ -144,6 +149,33 @@ class DeliveryRepositoryPostgresTest {
         assertArrayEquals(body, retryBody);
         assertEquals(eventId, retryEventId);
         assertEquals(1, retryVersion);
+    }
+
+    @Test
+    void claimPreservesLegacyFormatTwoBytesAsOpaquePayload() {
+        UUID legacyDeliveryId = UUID.randomUUID();
+        UUID legacyEventId = UUID.randomUUID();
+        byte[] legacyBody = "{ \"region\" : \"legacy-db-format\" }".getBytes(
+                java.nio.charset.StandardCharsets.UTF_8);
+        jdbc.update("""
+                INSERT INTO webhook_deliveries (
+                    id, event_id, webhook_id, event_type, payload,
+                    payload_body, payload_format_version, status, attempt_number
+                )
+                VALUES (?, ?, ?, ?, CAST(? AS JSONB), ?, 2, 'pending', 1)
+                """,
+                legacyDeliveryId, legacyEventId, webhookId, "java.legacy",
+                "{\"region\":\"legacy-db-format\"}", legacyBody);
+
+        List<ClaimedDelivery> claimed = repository.claimBatch(2, 300);
+        ClaimedDelivery legacy = claimed.stream()
+                .filter(delivery -> legacyDeliveryId.equals(delivery.id()))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(2, legacy.payloadFormatVersion());
+        assertArrayEquals(legacyBody, legacy.payloadBody());
+        assertEquals(legacyEventId, legacy.eventId());
     }
 
     @Test
