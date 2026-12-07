@@ -69,3 +69,22 @@ services:
 
 volumes:
   postgres_data:
+
+  java-worker:
+    profiles: ["java-worker"]
+    build:
+      context: .
+      dockerfile: java-worker/Dockerfile
+    container_name: integrationhub-java-worker
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-integrationhub}:${POSTGRES_PASSWORD:-integrationhub}@postgres:5432/${POSTGRES_DB:-integrationhub}
+      WORKER_ENABLED: ${JAVA_WORKER_ENABLED:-false}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY:-}
+      WEBHOOK_ENCRYPTION_KEY_PREVIOUS: ${WEBHOOK_ENCRYPTION_KEY_PREVIOUS:-[]}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
