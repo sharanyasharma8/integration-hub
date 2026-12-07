@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.webhook_delivery import DeliveryStatus
 from app.repositories.webhook_repository import WebhookDeliveryRepository, WebhookRepository
-from app.utils.hmac_signer import PAYLOAD_FORMAT_VERSION, sign_body
+from app.utils.hmac_signer import SUPPORTED_PAYLOAD_FORMAT_VERSIONS, sign_body
 from app.utils.pinned_http import pinned_post
 from app.utils.url_safety import DNSResolutionError, resolve_public_http_url
 from app.utils.webhook_secrets import decrypt_signing_secret
@@ -53,7 +53,7 @@ def deliver_webhook(delivery_id: str) -> None:
         if delivery is None:
             return
 
-        if delivery.payload_format_version != PAYLOAD_FORMAT_VERSION:
+        if delivery.payload_format_version not in SUPPORTED_PAYLOAD_FORMAT_VERSIONS:
             delivery_repo.mark_result(
                 delivery, lease_token=lease_token,
                 status=DeliveryStatus.EXHAUSTED, response_status_code=None,

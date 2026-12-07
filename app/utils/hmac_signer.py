@@ -11,6 +11,8 @@ import json
 from typing import Any
 
 PAYLOAD_FORMAT_VERSION = 1
+LEGACY_DB_PAYLOAD_FORMAT_VERSION = 2
+SUPPORTED_PAYLOAD_FORMAT_VERSIONS = frozenset({PAYLOAD_FORMAT_VERSION, LEGACY_DB_PAYLOAD_FORMAT_VERSION})
 
 
 def serialize_payload(payload: dict[str, Any]) -> bytes:

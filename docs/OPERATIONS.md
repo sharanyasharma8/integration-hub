@@ -48,7 +48,7 @@ A delivery row that remains pending beyond the processing lease should be redisp
 
 ## Payload and cross-language contract
 
-The API persists immutable canonical request bytes in payload_body; the Python worker signs and sends those exact bytes. The Java worker must do the same and must not independently serialize the JSONB payload field. See WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md.
+The API persists immutable request bytes in payload_body; new writes use format version 1 and legacy application inserts are bridged as format version 2 by a database trigger. The Python worker signs and sends the exact stored bytes. The Java worker must do the same and must not independently serialize the JSONB payload field. See WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md.
 
 ## Safe release procedure
 

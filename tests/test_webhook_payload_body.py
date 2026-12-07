@@ -1,7 +1,9 @@
 """PostgreSQL integration coverage for immutable webhook request bytes."""
+import json
 import uuid
 
-from sqlalchemy import delete, select, update
+import pytest
+from sqlalchemy import delete, select, text, update
 
 from app.core.database import SessionLocal
 from app.models.integration import Integration
@@ -10,11 +12,18 @@ from app.models.webhook import Webhook
 from app.models.webhook_delivery import DeliveryStatus, WebhookDelivery
 from app.repositories.webhook_repository import WebhookDeliveryRepository
 from app.services.webhook_service import WebhookService
-from app.utils.hmac_signer import PAYLOAD_FORMAT_VERSION, serialize_payload, sign_body
+from app.utils.hmac_signer import (
+    LEGACY_DB_PAYLOAD_FORMAT_VERSION,
+    PAYLOAD_FORMAT_VERSION,
+    serialize_payload,
+    sign_body,
+)
 from app.workers.webhook_delivery_job import deliver_webhook
 
 
-def _seed_delivery(payload: dict) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]:
+def _seed_delivery(
+    payload: dict, *, legacy_insert: bool = False
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]:
     db = SessionLocal()
     try:
         user = User(
@@ -35,12 +44,35 @@ def _seed_delivery(payload: dict) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid
         )
         db.add(webhook)
         db.flush()
-        delivery = WebhookDeliveryRepository(db).create(
-            webhook_id=webhook.id,
-            event_type=webhook.event_type,
-            payload=payload,
-        )
-        ids = user.id, integration.id, webhook.id, delivery.id
+
+        if legacy_insert:
+            delivery_id = uuid.uuid4()
+            db.execute(
+                text(
+                    """
+                    INSERT INTO webhook_deliveries
+                        (id, event_id, webhook_id, event_type, payload)
+                    VALUES
+                        (:id, :event_id, :webhook_id, :event_type, CAST(:payload AS JSONB))
+                    """
+                ),
+                {
+                    "id": delivery_id,
+                    "event_id": uuid.uuid4(),
+                    "webhook_id": webhook.id,
+                    "event_type": webhook.event_type,
+                    "payload": json.dumps(payload),
+                },
+            )
+        else:
+            delivery = WebhookDeliveryRepository(db).create(
+                webhook_id=webhook.id,
+                event_type=webhook.event_type,
+                payload=payload,
+            )
+            delivery_id = delivery.id
+
+        ids = user.id, integration.id, webhook.id, delivery_id
         db.commit()
         return ids
     except Exception:
@@ -106,9 +138,20 @@ def test_repository_persists_canonical_body_and_retry_preserves_it():
         _delete_seed(user_id, integration_id, webhook_id)
 
 
-def test_python_worker_signs_and_sends_identical_persisted_bytes(monkeypatch):
+@pytest.mark.parametrize(
+    ("legacy_insert", "expected_version"),
+    [
+        (False, PAYLOAD_FORMAT_VERSION),
+        (True, LEGACY_DB_PAYLOAD_FORMAT_VERSION),
+    ],
+)
+def test_python_worker_signs_and_sends_identical_persisted_bytes(
+    monkeypatch, legacy_insert: bool, expected_version: int
+):
     payload = {"event": "payment.succeeded", "amount": 501, "region": "東京"}
-    user_id, integration_id, webhook_id, delivery_id = _seed_delivery(payload)
+    user_id, integration_id, webhook_id, delivery_id = _seed_delivery(
+        payload, legacy_insert=legacy_insert
+    )
     captured = {}
     try:
         monkeypatch.setattr(
@@ -128,6 +171,27 @@ def test_python_worker_signs_and_sends_identical_persisted_bytes(monkeypatch):
             return 204, "accepted"
 
         monkeypatch.setattr("app.workers.webhook_delivery_job.pinned_post", fake_post)
+
+        db = SessionLocal()
+        try:
+            before = db.execute(
+                select(WebhookDelivery).where(WebhookDelivery.id == delivery_id)
+            ).scalar_one()
+            assert before.payload_format_version == expected_version
+            if legacy_insert:
+                legacy_expected = db.execute(
+                    text(
+                        """
+                        SELECT convert_to(payload::text, 'UTF8')
+                        FROM webhook_deliveries WHERE id = :delivery_id
+                        """
+                    ),
+                    {"delivery_id": delivery_id},
+                ).scalar_one()
+                assert before.payload_body == legacy_expected
+        finally:
+            db.close()
+
         deliver_webhook(str(delivery_id))
 
         db = SessionLocal()

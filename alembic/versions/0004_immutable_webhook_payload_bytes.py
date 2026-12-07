@@ -1,4 +1,4 @@
-"""Persist immutable canonical request bytes for cross-language workers.
+"""Persist immutable request bytes and bridge legacy writers during rollout.
 
 Revision ID: 0004_immutable_webhook_payload_bytes
 Revises: 0003_delivery_worker_leases
@@ -41,6 +41,34 @@ def upgrade() -> None:
         ),
     )
 
+    # Old application instances do not know about payload_body. This trigger
+    # keeps their inserts valid during a rolling deployment by storing the
+    # JSONB textual representation as format 2. New writers provide format 1.
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION integrationhub_fill_legacy_payload_body()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            IF NEW.payload_body IS NULL THEN
+                NEW.payload_body := convert_to(NEW.payload::text, 'UTF8');
+                NEW.payload_format_version := 2;
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER trg_webhook_deliveries_payload_compat
+        BEFORE INSERT ON webhook_deliveries
+        FOR EACH ROW
+        EXECUTE FUNCTION integrationhub_fill_legacy_payload_body();
+        """
+    )
+
     connection = op.get_bind()
     while True:
         rows = connection.execute(
@@ -60,7 +88,8 @@ def upgrade() -> None:
         connection.execute(
             sa.text(
                 "UPDATE webhook_deliveries "
-                "SET payload_body = :body WHERE id = :delivery_id"
+                "SET payload_body = :body, payload_format_version = 1 "
+                "WHERE id = :delivery_id"
             ),
             updates,
         )
@@ -74,5 +103,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS trg_webhook_deliveries_payload_compat ON webhook_deliveries")
+    op.execute("DROP FUNCTION IF EXISTS integrationhub_fill_legacy_payload_body()")
     op.drop_column("webhook_deliveries", "payload_format_version")
     op.drop_column("webhook_deliveries", "payload_body")
