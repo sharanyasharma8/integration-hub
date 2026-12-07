@@ -26,7 +26,7 @@ services:
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: WEBHOOK_ENCRYPTION_KEY
-        sync: false
+        generateValue: true
       - key: WEBHOOK_ENCRYPTION_KEY_PREVIOUS
         value: "[]"
       - key: WEBHOOK_SECRET_ENCRYPTION_FORMAT
