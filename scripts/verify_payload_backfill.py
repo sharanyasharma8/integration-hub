@@ -9,8 +9,6 @@ import os
 import sys
 from sqlalchemy import create_engine, text
 
-from app.utils.hmac_signer import serialize_payload
-
 USER_ID = "00000000-0000-4000-8000-000000000041"
 INTEGRATION_ID = "00000000-0000-4000-8000-000000000042"
 WEBHOOK_ID = "00000000-0000-4000-8000-000000000043"
@@ -108,7 +106,13 @@ def verify() -> None:
 
             for row in rows:
                 sequence = row["payload"]["sequence"]
-                expected = serialize_payload(_payload(sequence))
+                expected = json.dumps(
+                    _payload(sequence),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=True,
+                    allow_nan=False,
+                ).encode("utf-8")
                 actual = bytes(row["payload_body"])
                 if actual != expected:
                     raise AssertionError(f"Delivery {sequence} payload bytes do not match version 1.")
