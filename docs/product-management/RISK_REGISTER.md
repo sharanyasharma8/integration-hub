@@ -1,0 +1,64 @@
+# IntegrationHub — Product Risk, Dependency and Issue Register
+
+## 1. Assessment basis
+
+This register describes product, security, operational and dependency risks identified from the reviewed code and documentation.
+
+- Likelihood and impact are qualitative initial assessments, not calculations from production incidents.
+- No production incident history, measured failure frequency or deployed operational telemetry was supplied by the repository.
+- Existing mitigations are separated from proposed improvements.
+- A control implemented in code is not considered proven under production load or a live outage unless execution evidence exists.
+
+Severity convention:
+- **High:** could cause loss or prolonged unavailability of accepted work, credential exposure or a material security/reliability breach.
+- **Medium:** could degrade service or create operator/customer impact with a known recovery path.
+- **Low:** limited impact or straightforward workaround.
+
+Owner roles are proposed responsibility assignments, not named or formally assigned people.
+
+## 2. Risk register
+
+| ID | Risk / trigger | Likelihood | Impact | Severity | Existing mitigation evidenced in main | Residual risk / limitation | Proposed mitigation / detection | Proposed owner | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| R-01 | Redis outage prevents RQ publication and affects Redis-backed rate limits | Medium | High | High | Delivery intent persists in PostgreSQL before dispatch; enqueue failure rolls back queue marker; dispatcher retries; production rate limiting fails closed; readiness checks Redis | Pending work cannot dispatch while worker/dispatcher cannot reach Redis. Rate-limited production requests may return 503. Real Redis recovery drill not evidenced | Alert on Redis availability, queue depth and oldest due pending age; rehearse interruption/recovery; document expected 503/backlog behaviour | Platform operations | Open — control implemented, live recovery validation pending |
+| R-02 | Worker process stops or job execution is interrupted | Medium | High | High | Worker starts dispatcher thread; PostgreSQL retains pending rows; stale queue/processing lease is cleared after configured lease (default 300 seconds) when dispatcher runs | If whole worker process stops, its dispatcher also stops; recovery depends on worker restart. No worker-kill drill recorded | Monitor worker process and stale pending rows; alert on old pending age; execute stop/restart drill and verify redispatch | Platform operations | Open — recovery mechanism implemented, drill pending |
+| R-03 | PostgreSQL outage or loss prevents event acceptance and durable state access | Low/Medium | High | High | Readiness checks PostgreSQL; delivery creation commits to PostgreSQL; transaction rollback paths exist | Event intake cannot safely accept work without durable store. Backup restoration and recovery-time results are not recorded | Configure backups/retention; test restoration; monitor DB health; document RPO/RTO only after measurement | Database/platform owner | Open — dependency control exists, backup/restore evidence pending |
+| R-04 | Receiver timeout after receiver has processed an event | Medium | High | High | Outbound timeout is bounded (default 10 seconds); timeout is retryable; stable event_id is reused across retries | Sender cannot know whether a timed-out receiver committed work. Retry may cause duplicate side effect | Require receiver-side deduplication by X-IntegrationHub-Event-ID; provide receiver guidance and timeout-after-commit test | Integration product owner / receiver owner | Open — semantic limitation documented |
+| R-05 | Duplicate event processing from caller retries or at-least-once delivery | Medium | High | High | Required Idempotency-Key is unique per webhook; changed-payload reuse conflicts; stable event_id is provided across retry attempts | Idempotency is not exactly-once receiver processing. Receiver must persist processed event IDs. Idempotency is scoped per webhook | Provide receiver example and acceptance scenario; monitor duplicate event-ID observations where receiver telemetry exists | Integration product owner | Open — product contract implemented; receiver control external |
+| R-06 | Automatic retry exhaustion leaves a delivery undelivered | Medium | Medium/High | High | Retryable statuses and network/DNS failures are classified; retry count is bounded; EXHAUSTED recorded; manual retry route exists | Exhausted deliveries require operator attention. No automatic alert/escalation or product-level terminal-outcome dashboard is evidenced | Alert on new EXHAUSTED rows and sustained exhaustion rate; define escalation and retry runbook; validate manual retry in UAT | Operations / support owner | Open — retry control implemented, alerting/UAT pending |
+| R-07 | Webhook encryption-key rotation is mis-sequenced or prior key removed too early | Low/Medium | High | High | Versioned Fernet encryption; active and previous keys; rotation utility; SECURITY.md overlap procedure; unit tests cover re-encryption | Missing previous key or invalid config can make secrets undecryptable; worker marks decryption failure EXHAUSTED. No deployment-level rotation result recorded | Use staged overlap, rotate all records, test delivery, then remove old key; restrict secret setting access | Security/platform maintainer | Open — code and unit tests exist, deployment drill pending |
+| R-08 | API-key compromise lets an attacker act as the integration | Medium | High | High | High-entropy key generation; SHA-256 hash storage; raw key shown at creation/rotation; integration scoping; rotation deactivates prior key; sensitive writes rate-limited | API keys are integration-wide rather than fine-grained. No expiry policy is evident. Compromised active key remains usable until rotated/deleted | Add incident response, rotation/expiry policy and optional scopes; test old-key rejection on main | Security/product owner | Open — core controls implemented; lifecycle evidence/policy pending |
+| R-09 | Cross-user access to integration, key or webhook | Low/Medium | High | High | Repository queries filter by owner ID; service validates parent integration ownership; nested key/webhook IDs checked against parent | Main-branch dedicated service/route tests for all ownership paths not identified; open PR #1 proposes API-key service tests | Review/merge proposed tests or add equivalent; add negative tests for key, webhook, delivery and integration ownership | Application maintainer | Open — implementation control exists, direct test coverage limited |
+| R-10 | Queue backlog grows faster than worker can drain it | Medium | High | High | RQ queue-depth gauge exists; delivery rows and pending status persist; dispatcher processes batches (default 100) | Queue depth does not show oldest due pending age or time-to-drain. No alert threshold or autoscaling policy evidenced | Export oldest due pending age, dispatch rate and backlog growth; alert on sustained age/depth; load-test capacity | Platform operations | Open — basic metric exists, backlog SLO/alerting missing |
+| R-11 | Operators misinterpret aggregate metrics as delivery-chain success or latency percentiles | Medium | Medium | Medium | Metrics endpoint provides status-row counts, retry-attempt count, average duration and queue depth; production metrics token required | Status metrics count attempt rows, not distinct chains; average duration is not p50/p95; no dedicated recovery-time or pending-age metric | Document metric semantics; add chain-level aggregation and latency histogram; test metrics against PostgreSQL records | Product analytics / platform operations | Open — semantics documented, richer instrumentation proposed |
+| R-12 | Unsafe or changing DNS answer enables SSRF/internal network access | Low/Medium | High | High | URL schema validates public targets; worker re-resolves before each attempt; all A/AAAA answers checked; connection pins validated IP; redirects/proxies disabled; production requires HTTPS | A public receiver can itself proxy into private networks. Application URL controls do not replace outbound egress policy | Apply network egress controls; retain URL-safety regression tests; review future HTTP client changes | Security/platform maintainer | Open — application controls implemented; network boundary remains |
+| R-13 | Sensitive values leak through logs, metrics, screenshots or evidence | Low/Medium | High | High | Request IDs and credential redaction; separate metrics token; bounded response-body capture | New log fields or support procedures could expose keys, tokens, payload data or secrets | Add redaction regression tests for new fields; restrict access and retention; redact support/UAT evidence | Security/platform maintainer | Open — controls implemented; ongoing review required |
+| R-14 | Deployment topology is applied without understanding cost or service requirements | Medium | Medium | Medium | README and Render runbook state that full Blueprint uses paid persistent services and is not a free-tier topology | Deployment has not been run from the reviewed repository change; pricing and environment configuration require dashboard review | Require cost, secret, backup and deployment-smoke-test review before applying | Product owner / platform operator | Open — documentation present; deployment not evidenced |
+
+## 3. Dependency register
+
+| Dependency | Product impact if unavailable | Current handling | Evidence | Proposed owner |
+|---|---|---|---|---|
+| PostgreSQL | Cannot persist user/integration/credential/webhook/delivery state or accept durable event intents | Readiness checks DB; SQL transactions and rollback; outbox is durable source | [Database layer](../../app/core/database.py), [health route](../../app/routes/v1/health.py), [outbox tests](../../tests/test_outbox_integration.py) | Database/platform owner |
+| Redis | Rate-limit operations and queue publication unavailable | Production rate limiting fails closed; outbox rows remain in PostgreSQL; dispatcher logs and retries later | [Rate limit](../../app/core/rate_limit.py), [dispatcher](../../app/workers/outbox_dispatcher.py), [tests](../../tests/test_rate_limit.py) | Platform operations |
+| RQ worker | Persisted work remains pending until a worker/dispatcher resumes | Dispatcher starts with worker process; processing and queue leases support redispatch | [Worker](../../app/workers/worker.py), [dispatcher](../../app/workers/outbox_dispatcher.py) | Platform operations |
+| Receiver endpoint | Delivery may fail, time out or return non-2xx | Configured timeout, status classification, retry policy and attempt history | [Delivery worker](../../app/workers/webhook_delivery_job.py) | Receiver owner / integration administrator |
+| DNS resolver/outbound network | Destination cannot be resolved or reached | DNS errors classified as retryable; validated IP pinned per attempt | [URL safety](../../app/utils/url_safety.py), [pinned HTTP](../../app/utils/pinned_http.py) | Platform operations |
+| Fernet encryption keys | Existing signing secrets may be unreadable | Active/previous key support and rotation command | [Secret utility](../../app/utils/webhook_secrets.py), [security guide](../SECURITY.md) | Security/platform maintainer |
+| GitHub Actions | Automated quality/test feedback unavailable | Workflow defined; local test command remains available | [CI workflow](../../.github/workflows/ci.yml) | Repository maintainer |
+
+## 4. Known issues and evidence gaps
+
+1. **No production deployment evidence:** README states Render deployment has not been run from the reviewed repository change.
+2. **No actual UAT evidence:** no completed UAT record or business sign-off is present.
+3. **PR #1 remains open:** proposed API-key and worker tests are not part of main.
+4. **Delivery-worker test depth on main is limited:** tests cover retry policy, URL safety, HMAC, pinned HTTP and outbox behaviour, but not a complete outbound delivery worker scenario.
+5. **No measured queue-age or recovery-time KPI:** current metrics do not provide these measures.
+6. **No approved SLO:** availability, success-rate and latency targets have not been approved from measured operational data.
+7. **No backup-restore evidence:** operational guidance recommends backups, but a restore result is not recorded.
+
+## 5. Review cadence and change control
+
+Review this register when a material delivery, credential or tenancy change is proposed; a new failure mode is discovered; a mitigation is implemented and independently checked; a deployment/recovery drill reveals a gap; or new metrics/alerts change detection capability.
+
+When a risk is closed, record the specific evidence and date. A code change alone does not close a risk if the relevant operational behaviour remains untested.
