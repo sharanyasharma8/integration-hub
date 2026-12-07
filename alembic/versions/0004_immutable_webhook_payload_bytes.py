@@ -1,6 +1,6 @@
 """Persist immutable request bytes and bridge legacy writers during rollout.
 
-Revision ID: 0004_immutable_webhook_payload_bytes
+Revision ID: 0004_payload_body_v1
 Revises: 0003_delivery_worker_leases
 """
 import json
@@ -9,7 +9,7 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0004_immutable_webhook_payload_bytes"
+revision: str = "0004_payload_body_v1"
 down_revision: Union[str, None] = "0003_delivery_worker_leases"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
