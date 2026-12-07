@@ -2,7 +2,6 @@ package com.integrationhub.worker.repository;
 
 import com.integrationhub.worker.model.ClaimedDelivery;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -46,7 +45,7 @@ public class DeliveryRepository {
                     lease_expires_at = clock_timestamp() + (? * INTERVAL '1 second')
                 FROM candidates c
                 WHERE d.id = c.id
-                RETURNING d.id
+                RETURNING d.id, d.lease_token
             )
             SELECT d.id, d.event_id, d.webhook_id, d.event_type, d.payload_body,
                    d.payload_format_version, d.attempt_number, c.lease_token,
