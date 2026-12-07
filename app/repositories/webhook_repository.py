@@ -151,6 +151,7 @@ class WebhookDeliveryRepository:
                 .where(
                     WebhookDelivery.id == delivery_id,
                     WebhookDelivery.status == DeliveryStatus.PENDING,
+                    or_(WebhookDelivery.next_retry_at.is_(None), WebhookDelivery.next_retry_at <= now),
                     or_(legacy_claimable, expired_token_claimable),
                 )
                 .values(

@@ -314,3 +314,36 @@ def test_stale_worker_cannot_create_a_retry_after_lease_takeover(monkeypatch):
             db.close()
     finally:
         _delete_delivery(delivery_id)
+
+
+
+def test_future_retry_cannot_be_claimed_before_its_due_time():
+    delivery_id = _create_pending_delivery()
+    try:
+        db = SessionLocal()
+        try:
+            db.execute(
+                update(WebhookDelivery)
+                .where(WebhookDelivery.id == delivery_id)
+                .values(next_retry_at=datetime.now(timezone.utc) + timedelta(minutes=5))
+            )
+            db.commit()
+        finally:
+            db.close()
+
+        assert _claim(delivery_id) is None
+
+        db = SessionLocal()
+        try:
+            db.execute(
+                update(WebhookDelivery)
+                .where(WebhookDelivery.id == delivery_id)
+                .values(next_retry_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+            )
+            db.commit()
+        finally:
+            db.close()
+
+        assert _claim(delivery_id) is not None
+    finally:
+        _delete_delivery(delivery_id)
