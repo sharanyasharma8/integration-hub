@@ -111,6 +111,15 @@ The database is the source of truth for pending delivery work. Redis/RQ is the e
 
 See [Security and threat model](docs/SECURITY.md) for threat boundaries and remaining risks.
 
+
+## Cross-language delivery contract
+
+Each delivery stores its queryable JSONB payload alongside immutable `payload_body` bytes and a `payload_format_version`. FastAPI serializes the request once at ingestion; retries and fan-out subscribers reuse the same bytes. The worker calculates HMAC-SHA256 over those bytes and sends those exact bytes, so the future Java worker does not need to recreate Python's JSON serializer.
+
+The shared HMAC and AES-256-GCM golden vectors live in `contracts/fixtures/`. AES-GCM is currently an interoperability contract only: live webhook secrets continue to use the existing Fernet envelope until a tested dual-read/key-rotation rollout is ready.
+
+See [Webhook cross-language contracts](docs/WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md) for the byte-level formats, key/AAD rules and Java acceptance gates.
+
 ## Technology stack
 
 | Area | Technology |

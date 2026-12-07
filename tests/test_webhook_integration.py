@@ -121,6 +121,9 @@ def test_fanout_uses_one_event_id_for_all_subscribers():
         )
         assert {row.webhook_id for row in rows} == set(webhook_ids)
         assert len({row.event_id for row in rows}) == 1
+        assert len({row.payload_body for row in rows}) == 1
+        assert rows[0].payload_body == b'{"value":1}'
+        assert {row.payload_format_version for row in rows} == {1}
     finally:
         db.close()
 

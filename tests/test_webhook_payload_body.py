@@ -1,7 +1,7 @@
 """PostgreSQL integration coverage for immutable webhook request bytes."""
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.core.database import SessionLocal
 from app.models.integration import Integration
@@ -53,12 +53,10 @@ def _seed_delivery(payload: dict) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid
 def _delete_seed(user_id: uuid.UUID, integration_id: uuid.UUID, webhook_id: uuid.UUID, delivery_id: uuid.UUID) -> None:
     db = SessionLocal()
     try:
-        delivery = db.get(WebhookDelivery, delivery_id)
+        db.execute(delete(WebhookDelivery).where(WebhookDelivery.webhook_id == webhook_id))
         webhook = db.get(Webhook, webhook_id)
         integration = db.get(Integration, integration_id)
         user = db.get(User, user_id)
-        if delivery is not None:
-            db.delete(delivery)
         if webhook is not None:
             db.delete(webhook)
         if integration is not None:
