@@ -77,6 +77,18 @@ This binds ciphertext to both its purpose and its owning webhook. Moving a valid
 
 The shared AES fixture is contracts/fixtures/webhook-secret-aes256gcm-v1.json. It contains a test-only key, webhook UUID, nonce, AAD, ciphertext, tag and plaintext. It is not a production credential.
 
+## Rolling-deployment order
+
+The compatibility trigger bridges inserts from an older FastAPI instance, but older Python workers do not read payload_body. Do not run old and new delivery workers together.
+
+1. Apply the schema migration. Existing rows are backfilled as version 1; old API inserts that omit payload_body are recorded as version 2 by the trigger.
+2. Stop and drain all old RQ delivery workers before starting the new worker release. Leave the API version unchanged briefly if needed.
+3. Start the new Python worker. It accepts versions 1 and 2 and signs/sends the persisted byte sequence unchanged.
+4. Roll out the new API, which writes version 1 for all new event intents.
+5. Verify that no old API process remains and that pending deliveries in both formats are draining correctly. Remove the compatibility trigger and version-2 support only in a later, separately tested cleanup migration after all version-2 rows have reached a terminal state.
+
+The deployment must preserve the at-least-once semantics and stable event ID. A worker outage during this cutover is preferable to two worker versions racing the same queue.
+
 ## Database contract for Spring JDBC
 
 Alembic remains the only schema-migration owner. The delivery worker must not run Hibernate schema generation.

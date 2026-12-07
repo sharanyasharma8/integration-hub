@@ -4,6 +4,7 @@ CI invokes this script in two stages: seed at Alembic revision 0003, then
 verify after upgrading to head. It deliberately seeds 501 deliveries so the
 migration's 500-row backfill batch boundary is crossed.
 """
+import json
 import os
 import sys
 from sqlalchemy import create_engine, text
@@ -73,7 +74,7 @@ def seed() -> None:
                     "event_id": f"20000000-0000-4000-8000-{sequence:012d}",
                     "webhook_id": WEBHOOK_ID,
                     "event_type": "migration.backfill",
-                    "payload": __import__("json").dumps(_payload(sequence)),
+                    "payload": json.dumps(_payload(sequence)),
                 }
                 for sequence in range(1, DELIVERY_COUNT + 1)
             ]
