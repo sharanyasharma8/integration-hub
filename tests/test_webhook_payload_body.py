@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 from sqlalchemy import delete, select, text, update
+from sqlalchemy.exc import DBAPIError
 
 from app.core.database import SessionLocal
 from app.models.integration import Integration
@@ -234,6 +235,46 @@ def test_python_worker_signs_and_sends_identical_persisted_bytes(
                 stored.payload_body, "payload-body-test-secret"
             )
             assert captured["headers"]["Content-Type"] == "application/json"
+        finally:
+            db.close()
+    finally:
+        _delete_seed(user_id, integration_id, webhook_id)
+
+
+
+def test_persisted_payload_and_wire_bytes_are_immutable():
+    payload = {"event": "immutable.test", "amount": 42}
+    user_id, integration_id, webhook_id, delivery_id = _seed_delivery(payload)
+    try:
+        db = SessionLocal()
+        try:
+            mutations = [
+                {"payload": {"event": "tampered"}},
+                {"payload_body": b'{"event":"tampered"}'},
+                {"payload_format_version": 2},
+            ]
+            for values in mutations:
+                with pytest.raises(DBAPIError, match="webhook delivery payload is immutable"):
+                    db.execute(
+                        update(WebhookDelivery)
+                        .where(WebhookDelivery.id == delivery_id)
+                        .values(**values)
+                    )
+                db.rollback()
+
+            stored = db.get(WebhookDelivery, delivery_id)
+            assert stored is not None
+            assert stored.payload == payload
+            assert stored.payload_body == serialize_payload(payload)
+            assert stored.payload_format_version == PAYLOAD_FORMAT_VERSION
+
+            # Delivery state transitions must remain writable.
+            db.execute(
+                update(WebhookDelivery)
+                .where(WebhookDelivery.id == delivery_id)
+                .values(error_message="retry diagnostic")
+            )
+            db.commit()
         finally:
             db.close()
     finally:

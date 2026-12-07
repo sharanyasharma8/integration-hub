@@ -63,10 +63,41 @@ def upgrade() -> None:
         existing_type=sa.LargeBinary(),
         nullable=False,
     )
+
+    # Event payload identity is immutable after ingestion. Status/result and
+    # lease columns remain independently updatable by the delivery workers.
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION integrationhub_reject_payload_mutation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $
+        BEGIN
+            IF NEW.payload IS DISTINCT FROM OLD.payload
+               OR NEW.payload_body IS DISTINCT FROM OLD.payload_body
+               OR NEW.payload_format_version IS DISTINCT FROM OLD.payload_format_version THEN
+                RAISE EXCEPTION 'webhook delivery payload is immutable';
+            END IF;
+            RETURN NEW;
+        END;
+        $;
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER trg_webhook_deliveries_payload_immutable
+        BEFORE UPDATE OF payload, payload_body, payload_format_version
+        ON webhook_deliveries
+        FOR EACH ROW
+        EXECUTE FUNCTION integrationhub_reject_payload_mutation();
+        """
+    )
     print(f"Backfilled {total_backfilled} webhook payload bodies in batches of {_BATCH_SIZE}.")
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS trg_webhook_deliveries_payload_immutable ON webhook_deliveries")
+    op.execute("DROP FUNCTION IF EXISTS integrationhub_reject_payload_mutation()")
     op.alter_column(
         "webhook_deliveries",
         "payload_body",
