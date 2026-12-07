@@ -58,9 +58,9 @@ Acceptance criteria define intended observable behaviour. A criterion is not UAT
 
 **Negative scenarios:** caller does not own integration; missing API key; unknown or modified key; inactive key; disabled integration.
 
-**Automated evidence on main:** [test_security_primitives.py](../../tests/test_security_primitives.py) covers key generation and deterministic hashing. Dedicated API-key ownership/authentication service tests are in open PR #1, not main.
+**Automated evidence on main:** [test_security_primitives.py](../../tests/test_security_primitives.py) covers key generation and deterministic hashing. [test_api_key_security.py](../../tests/test_api_key_security.py) covers key creation hashing, owner validation, authentication binding, revoked-key rejection and disabled-integration rejection using repository fakes.
 
-**Status:** Implemented; dedicated service-level coverage pending review.
+**Status:** Implemented; service-level security coverage exists. Full rotation/delete route acceptance remains UAT-pending.
 
 ## US-03 — Rotate or revoke a machine credential
 
@@ -84,9 +84,9 @@ Acceptance criteria define intended observable behaviour. A criterion is not UAT
 
 **Negative scenarios:** key belongs to a different integration; unknown key ID; previous key presented after rotation; caller does not own integration.
 
-**Automated evidence on main:** key generation/hash primitives are tested. Specific rotation and revoked-key authentication tests are included in open PR #1 and are not merged into main.
+**Automated evidence on main:** [test_api_key_security.py](../../tests/test_api_key_security.py) verifies revoked-key rejection and does not touch last-used metadata; repository/service code implements rotation and delete. A complete API rotation endpoint journey (new key works, old key fails, permissions) remains unverified by UAT.
 
-**Status:** Implemented; direct rotation/revocation test evidence pending review.
+**Status:** Implemented; service-level authentication/revocation tests exist; end-to-end rotation UAT remains NOT EXECUTED.
 
 ## US-04 — Register a webhook subscription
 
@@ -383,4 +383,4 @@ Acceptance criteria define intended observable behaviour. A criterion is not UAT
 
 ## Test inventory and PR boundary
 
-Main contains the test files referenced above. [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) proposes offline API-key and webhook-delivery tests in tests/test_api_key_security.py and tests/test_webhook_delivery.py. It was open and unmerged when this document was prepared. Those files are supplemental pending changes, not main-branch evidence.
+Main contains the API-key service tests and PostgreSQL-backed worker outcome tests integrated through [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6). The former [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) was superseded and closed; its old fake-only delivery test module was not copied because the main-branch PostgreSQL-backed tests provide stronger worker-state coverage. Live receiver, deployment and UAT results remain separate evidence requirements.

@@ -103,7 +103,7 @@ The roadmap is dependency-based and contains no invented calendar commitments.
 
 ## 8. Dependencies and sequencing
 
-1. PR #1 must be reviewed before its test files are represented as main-branch coverage.
+1. The former PR #1 test proposal has been superseded; main includes service-level API-key security tests and PostgreSQL-backed delivery-worker outcome tests. Keep live receiver, cutover, rollback and UAT evidence separate.
 2. API-key and delivery-worker test gaps should be closed before final product acceptance.
 3. Live receiver and infrastructure recovery tests require PostgreSQL, Redis, a separate worker and a controlled HTTPS receiver.
 4. Delivery-chain metrics require a precise definition keyed by webhook_id and event_id. Counting attempt rows as logical events would overstate delivery volume and distort outcome rates.

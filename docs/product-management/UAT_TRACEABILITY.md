@@ -29,7 +29,7 @@ Do not assign PASS based only on the existence of a test file or source implemen
 
 **Baseline:** main commit b1f7d28a7f64df2466926eceb518208e66f7b2ef.
 
-**Main CI run:** [GitHub Actions run #46679530736](https://github.com/sharanyasharma8/integration-hub/actions/runs/46679530736) completed successfully on the reviewed main commit. The job ran compilation, Ruff, Render Blueprint and Docker Compose validation, Docker image build, Alembic migrations, and pytest against disposable PostgreSQL 16 and Redis 7 services. The job log reported 77 passed Python tests, 10 warnings and 73% Python line coverage; the Java job ran 20 tests with no failures or skips.
+**Main CI run:** [GitHub Actions run #47823907880](https://github.com/sharanyasharma8/integration-hub/actions/runs/47823907880) completed successfully on main commit b1f7d28a7f64df2466926eceb518208e66f7b2ef. The workflow ran compilation, Ruff, Render Blueprint and Docker Compose validation, Python and Java Docker image builds, Alembic migrations, the 501-row payload backfill check, and the Python suite against disposable PostgreSQL 16 and Redis 7 services. The job reported 77 passed Python tests, 10 warnings and 73% Python line coverage; the Java job ran 20 tests with no failures or skips.
 
 **What this establishes:** configured automated pipeline passed on that commit, including unit and database/Redis integration tests.
 

@@ -51,7 +51,7 @@ Technical documentation remains authoritative for endpoint mechanics, environmen
 ## Baseline reviewed
 
 - Main commit: b1f7d28a7f64df2466926eceb518208e66f7b2ef.
-- Main CI run: [#46679530736](https://github.com/sharanyasharma8/integration-hub/actions/runs/46679530736), successful; 77 Python tests passed; 73% Python line coverage; 20 Java tests passed.
-- [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6) integrated API-key service security tests and PostgreSQL-backed webhook-delivery outcome tests into main. [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) was superseded and closed.
+- Main CI run: [#47823907880](https://github.com/sharanyasharma8/integration-hub/actions/runs/47823907880), successful on main commit b1f7d28a7f64df2466926eceb518208e66f7b2ef; 77 Python tests passed; 73% Python line coverage; 20 Java tests passed. The workflow also verified the 501-row payload backfill and built both runtime images.
+- [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6) integrated API-key service security tests, PostgreSQL-backed worker outcome tests, and Python AES-GCM dual-read/rotation support. The former [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) was superseded and closed after its useful coverage was integrated or replaced.
 
 This documentation is an evidence-backed product case study of the repository. It does not represent external customer research, a deployed production service, formal UAT, a certified security assessment or professional project-management tool history.
