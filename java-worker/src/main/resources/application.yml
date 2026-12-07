@@ -17,6 +17,7 @@ worker:
   max-retry-attempts: ${WEBHOOK_MAX_RETRY_ATTEMPTS:5}
   retry-base-delay-seconds: ${WEBHOOK_RETRY_BASE_DELAY_SECONDS:10}
   retry-max-delay-seconds: ${WEBHOOK_RETRY_MAX_DELAY_SECONDS:3600}
+  database-url: ${DATABASE_URL:postgresql://integrationhub:integrationhub@localhost:5432/integrationhub}
   environment: ${ENVIRONMENT:development}
   webhook-encryption-key: ${WEBHOOK_ENCRYPTION_KEY:}
   webhook-encryption-key-previous: ${WEBHOOK_ENCRYPTION_KEY_PREVIOUS:[]}

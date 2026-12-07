@@ -120,6 +120,11 @@ The shared HMAC and AES-256-GCM golden vectors live in `contracts/fixtures/`. AE
 
 See [Webhook cross-language contracts](docs/WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md) for the byte-level formats, key/AAD rules and Java acceptance gates.
 
+
+## Optional Java delivery worker
+
+A standalone Spring Boot worker is being added as an opt-in alternative to the existing Python/RQ delivery engine. It is disabled by default and is not selected by the current Render Blueprint. The Java process uses the same PostgreSQL claim tokens, payload-byte and cryptographic contracts. See [Java worker operations](docs/JAVA_WORKER.md) before attempting a staging cutover.
+
 ## Technology stack
 
 | Area | Technology |
