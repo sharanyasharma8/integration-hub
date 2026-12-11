@@ -1,0 +1,18 @@
+{
+  "merchant_id": "merchant-alpha-edge",
+  "store_id": "store-alpha-edge",
+  "schema_version": "alpha-v1",
+  "catalog_updated_at": "2026-12-11T10:00:00Z",
+  "items": [
+    {"product_id": "dup-1", "product_name": "Same Item", "product_price": "10.00", "currency": "INR", "stock_status": "in_stock", "category_code": "sides", "updated_at": "2026-12-11T09:00:00Z"},
+    {"product_id": "dup-1", "product_name": "Same Item", "product_price": "10.00", "currency": "INR", "stock_status": "in_stock", "category_code": "sides", "updated_at": "2026-12-11T09:00:00Z"},
+    {"product_id": "dup-1", "product_name": "Conflicting Item", "product_price": "11.00", "currency": "INR", "stock_status": "in_stock", "category_code": "sides", "updated_at": "2026-12-11T09:00:00Z"},
+    {"product_name": "Missing identifier", "product_price": "10.00", "currency": "INR", "stock_status": "in_stock"},
+    {"product_id": "missing-name", "product_price": "10.00", "currency": "INR", "stock_status": "in_stock"},
+    {"product_id": "bad-price", "product_name": "Bad Price", "product_price": "not-money", "currency": "INR", "stock_status": "in_stock", "category_code": "unmapped"},
+    {"product_id": "bad-stock", "product_name": "Bad Stock", "product_price": "15.00", "currency": "INR", "stock_status": "maybe"},
+    {"product_id": "no-description", "product_name": "Plain Tea", "product_price": "20.00", "currency": "INR", "stock_status": "in_stock", "updated_at": "2026-12-11T09:00:00Z"},
+    {"product_id": "nested-bad", "product_name": "Nested Bad", "product_price": "22.00", "currency": "INR", "stock_status": "in_stock", "variants": "not-an-array", "modifier_groups": [{"group_id": "g-1", "group_name": "Options", "options": "not-an-array"}]},
+    {"product_id": "missing-time", "product_name": "Missing Time", "product_price": "25.00", "currency": "INR", "stock_status": "in_stock"}
+  ]
+}
