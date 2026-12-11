@@ -1,6 +1,6 @@
 """PostgreSQL-backed tests for catalog model constraints and relationships."""
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -130,6 +130,8 @@ def test_catalog_entities_relationships_decimal_jsonb_and_timestamps():
             raw_catalog_snapshot={"catalog": [{"id": "product-1"}]},
             payload_hash="b" * 64,
             status="processing",
+            lease_token=uuid.uuid4(),
+            lease_expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
             received_record_count=1,
         )
         run.records.append(
