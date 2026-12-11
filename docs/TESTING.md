@@ -63,7 +63,7 @@ Draft PR #9 adds three PostgreSQL-backed test scenarios:
   configured webhook retry limit, verifying `EXHAUSTED` and no extra attempt.
 
 The latest Account 4 PR-head CI run
-[48779993660](https://github.com/sharanyasharma8/integration-hub/actions/runs/48779993660)
+[48781563740](https://github.com/sharanyasharma8/integration-hub/actions/runs/48781563740)
 passed on commit `445b4f0bb6ab42494862c798d600293e23e1fd29` with
 **92 Python tests**, **83% line coverage** and **20 Java tests**. Ruff,
 PostgreSQL migration/integration, Docker and Java worker checks passed.
@@ -71,7 +71,7 @@ These are branch results and are not yet part of main.
 
 ## Catalog domain and adapter test coverage
 
-The canonical catalog model and DTO tests are now on main:
+The canonical catalog model and DTO tests from migration 0006 are on main:
 - `tests/catalog/test_catalog_models.py`: PostgreSQL model relationships,
   uniqueness constraints, child cascades and database metadata alignment.
 - `tests/catalog/test_catalog_schemas.py`: DTO field-presence semantics,
@@ -83,6 +83,16 @@ open PR #10, not current main. Its latest branch CI run
 [48778868363](https://github.com/sharanyasharma8/integration-hub/actions/runs/48778868363)
 passed **136 Python tests**, **78% line coverage** and **20 Java tests** on
 head `d8348f38b2eb3a88138da85374dd0284acf700a8`.
+
+## Account 1 integrity correction
+
+Account 1's open PR #11 adds migration `0007_catalog_integrity`, required
+external merchant/store snapshot identity fields and composite product ownership
+constraints. Its latest CI is still in progress; these are not yet current-main
+results. The previous PR #11 CI attempt exposed and the owner corrected an
+invalid SQLAlchemy `SET NULL (category_id)` clause, then exposed the Alembic
+revision ID length exceeding the default 32-character version column. The
+latest revision shortens the ID; acceptance awaits the new CI run.
 
 ## Catalog end-to-end test boundary
 
