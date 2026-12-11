@@ -165,9 +165,11 @@ HTTP 200 and a null last-run status for an empty run list.
 | A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Pending exact-head CI |
 | Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Pending exact-head CI |
 | Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Pending exact-head CI |
+| Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Pending exact-head CI |
+| Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Pending exact-head CI |
 
 The migration also grants pre-existing processing rows a five-minute grace
-lease. PR #15 is the current recovery candidate; its CI is being corrected
-before merge. Production rollout still requires migration 0008, the
-application deployment, a periodic CLI invocation from the target environment,
+lease. PR #15 adds an automatic sweep in the existing RQ worker as well as
+the operator CLI; no external scheduler service is required. Production
+rollout still requires migration 0008, deployment of the API/worker revision
 and a controlled recovery drill.
