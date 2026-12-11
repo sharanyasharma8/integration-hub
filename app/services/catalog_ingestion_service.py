@@ -351,7 +351,7 @@ class CatalogIngestionService:
             ).observe(max(0.0, self.monotonic() - run_started))
             return result, False
         except Exception as exc:
-            self._finalize_failed_run(
+            run = self._finalize_failed_run(
                 run=run,
                 connection=connection,
                 retry_count=retry_count,
@@ -511,7 +511,7 @@ class CatalogIngestionService:
         raw_payload: Any | None = None,
         received_record_count: int = 0,
         transaction_failure: bool = False,
-    ) -> None:
+    ) -> CatalogIngestionRun:
         self.db.rollback()
         run = self.db.get(CatalogIngestionRun, run.id) or run
         connection = self.repo.get_connection(run.integration_id, for_update=True) or connection
@@ -535,9 +535,11 @@ class CatalogIngestionService:
         self.db.add_all([run, connection])
         try:
             self.db.commit()
+            self.db.refresh(run)
         except Exception:
             self.db.rollback()
             raise
+        return run
 
     @staticmethod
     def _safe_error_code(exc: Exception) -> str:
@@ -1397,7 +1399,7 @@ class CatalogIngestionService:
                     replay_of_run_id=original.id,
                 ), False
             except Exception as exc:
-                self._finalize_failed_run(
+                replay_run = self._finalize_failed_run(
                     run=replay_run,
                     connection=connection,
                     retry_count=0,
@@ -1430,7 +1432,7 @@ class CatalogIngestionService:
                 replay_of_run_id=original.id,
             ), False
         except Exception as exc:
-            self._finalize_failed_run(
+            replay_run = self._finalize_failed_run(
                 run=replay_run,
                 connection=connection,
                 retry_count=0,
