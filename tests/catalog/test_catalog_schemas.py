@@ -111,6 +111,8 @@ def test_record_level_invalid_data_can_be_quarantined():
     )
     snapshot = CanonicalCatalogSnapshot(
         schema_version="1.0",
+        external_merchant_id="partner-merchant-100",
+        external_store_id="partner-store-200",
         catalog_updated_at=datetime(2026, 12, 10, tzinfo=timezone.utc),
         records=[record],
     )
@@ -140,4 +142,37 @@ def test_canonical_product_keeps_decimal_values_and_rejects_unknown_patch_fields
     with pytest.raises(ValidationError, match="present_fields"):
         CanonicalProduct.model_validate(
             {"external_product_id": "sku-3", "present_fields": ["external_product_id"]}
+        )
+
+
+
+def test_snapshot_requires_nonempty_partner_merchant_and_store_identity():
+    snapshot = CanonicalCatalogSnapshot.model_validate(
+        {
+            "schema_version": "1.0",
+            "external_merchant_id": "merchant-external-1",
+            "external_store_id": "store-external-1",
+            "records": [],
+        }
+    )
+    assert snapshot.external_merchant_id == "merchant-external-1"
+    assert snapshot.external_store_id == "store-external-1"
+
+    with pytest.raises(ValidationError):
+        CanonicalCatalogSnapshot.model_validate(
+            {
+                "schema_version": "1.0",
+                "external_store_id": "store-external-1",
+                "records": [],
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        CanonicalCatalogSnapshot.model_validate(
+            {
+                "schema_version": "1.0",
+                "external_merchant_id": "   ",
+                "external_store_id": "store-external-1",
+                "records": [],
+            }
         )

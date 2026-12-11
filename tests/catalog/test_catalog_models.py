@@ -359,3 +359,170 @@ def test_product_children_cascade_and_database_metadata_matches_models():
         db.close()
         if owner_id is not None:
             _delete_owner(owner_id)
+
+
+
+def test_product_store_and_category_foreign_keys_enforce_integration_ownership():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration_a = _create_owner_and_integration(db)
+        owner_id = owner.id
+        integration_b = Integration(owner_id=owner.id, name="second catalog integration")
+        db.add(integration_b)
+        db.flush()
+
+        merchant = Merchant(
+            owner_id=owner.id, external_merchant_id="integrity-merchant", name="Merchant"
+        )
+        db.add(merchant)
+        db.flush()
+        store_a = Store(
+            merchant_id=merchant.id, external_store_id="integrity-store-a",
+            name="Store A", currency_code="USD",
+        )
+        store_b = Store(
+            merchant_id=merchant.id, external_store_id="integrity-store-b",
+            name="Store B", currency_code="USD",
+        )
+        db.add_all([store_a, store_b])
+        db.flush()
+
+        db.add_all(
+            [
+                CatalogConnection(
+                    integration_id=integration_a.id,
+                    merchant_id=merchant.id,
+                    store_id=store_a.id,
+                    partner_type="partner_a",
+                    partner_schema_version="1",
+                ),
+                CatalogConnection(
+                    integration_id=integration_b.id,
+                    merchant_id=merchant.id,
+                    store_id=store_b.id,
+                    partner_type="partner_b",
+                    partner_schema_version="1",
+                ),
+            ]
+        )
+        category_a = CatalogCategory(
+            integration_id=integration_a.id,
+            external_category_id="category-a",
+            name="Category A",
+        )
+        category_b = CatalogCategory(
+            integration_id=integration_b.id,
+            external_category_id="category-b",
+            name="Category B",
+        )
+        db.add_all([category_a, category_b])
+        db.flush()
+
+        valid_product = _new_product(integration_a, store_a, "valid-product")
+        valid_product.category_id = category_a.id
+        db.add(valid_product)
+        db.commit()
+
+        db.refresh(valid_product)
+        assert valid_product.store.id == store_a.id
+        assert valid_product.category.id == category_a.id
+        assert valid_product.integration_id == integration_a.id
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(_new_product(integration_a, store_b, "wrong-store-product"))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                invalid_category_product = _new_product(
+                    integration_a, store_a, "wrong-category-product"
+                )
+                invalid_category_product.category_id = category_b.id
+                db.add(invalid_category_product)
+                db.flush()
+
+        # Deleting a category clears only the nullable category reference.
+        db.execute(delete(CatalogCategory).where(CatalogCategory.id == category_a.id))
+        db.refresh(valid_product)
+        assert valid_product.category_id is None
+        assert valid_product.integration_id == integration_a.id
+        db.commit()
+    finally:
+        db.rollback()
+        db.close()
+        if owner_id is not None:
+            _delete_owner(owner_id)
+
+
+def test_variant_and_modifier_option_availability_persist_unknown_and_explicit_states():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration = _create_owner_and_integration(db)
+        owner_id = owner.id
+        merchant = Merchant(
+            owner_id=owner.id, external_merchant_id="availability-merchant", name="Merchant"
+        )
+        db.add(merchant)
+        db.flush()
+        store = Store(
+            merchant_id=merchant.id, external_store_id="availability-store",
+            name="Store", currency_code="USD",
+        )
+        db.add(store)
+        db.flush()
+        db.add(
+            CatalogConnection(
+                integration_id=integration.id,
+                merchant_id=merchant.id,
+                store_id=store.id,
+                partner_type="availability_partner",
+                partner_schema_version="1",
+            )
+        )
+        product = _new_product(integration, store, "availability-product")
+        product.variants.extend(
+            [
+                ProductVariant(external_variant_id="unknown", name="Unknown"),
+                ProductVariant(external_variant_id="available", name="Available", is_available=True),
+                ProductVariant(external_variant_id="unavailable", name="Unavailable", is_available=False),
+            ]
+        )
+        group = ModifierGroup(external_group_id="options", name="Options")
+        group.options.extend(
+            [
+                ModifierOption(external_option_id="unknown", name="Unknown"),
+                ModifierOption(external_option_id="available", name="Available", is_available=True),
+                ModifierOption(external_option_id="unavailable", name="Unavailable", is_available=False),
+            ]
+        )
+        product.modifier_groups.append(group)
+        db.add(product)
+        db.commit()
+
+        variants = {
+            row.external_variant_id: row.is_available
+            for row in db.scalars(
+                select(ProductVariant).where(ProductVariant.product_id == product.id)
+            )
+        }
+        options = {
+            row.external_option_id: row.is_available
+            for row in db.scalars(
+                select(ModifierOption).where(ModifierOption.modifier_group_id == group.id)
+            )
+        }
+        assert variants == {"unknown": None, "available": True, "unavailable": False}
+        assert options == {"unknown": None, "available": True, "unavailable": False}
+
+        variant_column = inspect(engine).get_columns("product_variants")
+        option_column = inspect(engine).get_columns("modifier_options")
+        assert next(c for c in variant_column if c["name"] == "is_available")["nullable"] is True
+        assert next(c for c in option_column if c["name"] == "is_available")["nullable"] is True
+    finally:
+        db.rollback()
+        db.close()
+        if owner_id is not None:
+            _delete_owner(owner_id)

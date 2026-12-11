@@ -22,6 +22,10 @@ class CatalogConnection(Base):
     __tablename__ = "catalog_connections"
     __table_args__ = (
         UniqueConstraint("integration_id", name="uq_catalog_connections_integration_id"),
+        UniqueConstraint(
+            "integration_id", "store_id",
+            name="uq_catalog_connections_integration_store_id",
+        ),
         ForeignKeyConstraint(
             ["store_id", "merchant_id"],
             ["stores.id", "stores.merchant_id"],
