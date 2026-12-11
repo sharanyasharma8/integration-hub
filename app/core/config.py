@@ -72,6 +72,8 @@ class Settings(BaseSettings):
 
     CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=180)
     CATALOG_SYNC_LEASE_TTL_SECONDS: int = Field(default=300, ge=120, le=3600)
+    CATALOG_SYNC_RECOVERY_INTERVAL_SECONDS: int = Field(default=60, ge=10, le=3600)
+    CATALOG_SYNC_RECOVERY_BATCH_SIZE: int = Field(default=100, ge=1, le=1000)
     CATALOG_SYNC_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=5)
     CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS: float = Field(default=0.25, gt=0, le=10)
     CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS: float = Field(default=3.0, gt=0, le=30)
