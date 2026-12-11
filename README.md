@@ -40,7 +40,7 @@ transactional outbox integration, metrics and Account 4 acceptance layer.
 - PR #13 merged as `3d474eae4ae0a6de8b53382e7cf3739584ceeaa7`. Exact-head CI
   [#48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
   passed both Python/PostgreSQL/Ruff/Docker and Java worker jobs.
-- PR #12 merged as `f33354d356f9dafc502bbb72104fb7673952ff29`. Exact retargeted
+- PR #12 merged as `39868350158d1eb650e63e03ac2c0725edf20276`. Exact retargeted
   candidate CI
   [#48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331)
   passed 254 Python tests, 82% repository coverage, Ruff, PostgreSQL and Docker
