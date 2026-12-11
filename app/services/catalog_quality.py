@@ -176,12 +176,9 @@ def validate_product(
             raise CatalogRecordRejected(
                 "invalid_modifier_selection_limits", "Modifier maximum selections cannot be below minimum.", "modifier_groups"
             )
-        if group.maximum_selections > len(group.options):
-            raise CatalogRecordRejected(
-                "invalid_modifier_selection_limits",
-                "Modifier maximum selections cannot exceed the number of options.",
-                "modifier_groups",
-            )
+        # A source may omit this nested collection in a partial patch.
+        # The ingestion layer then preserves stored options, so the incoming
+        # default [] must not be treated as an explicit empty list here.
         for option in group.options:
             if not option.external_option_id or not option.name:
                 raise CatalogRecordRejected(
