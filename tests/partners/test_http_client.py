@@ -294,6 +294,8 @@ def test_total_timeout_caps_each_network_read_by_the_remaining_budget() -> None:
 
 
 def test_total_timeout_detects_but_does_not_cancel_trickling_response_headers() -> None:
+    headers_sent = threading.Event()
+
     class TricklingHeaderHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -315,8 +317,7 @@ def test_total_timeout_detects_but_does_not_cancel_trickling_response_headers() 
                 self.wfile.write(bytes((byte,)))
                 self.wfile.flush()
                 time.sleep(0.005)
-            self.wfile.write(b'{"items":[]}')
-            self.wfile.flush()
+            headers_sent.set()
 
         def log_message(self, format: str, *args: object) -> None:
             return None
@@ -343,6 +344,7 @@ def test_total_timeout_detects_but_does_not_cancel_trickling_response_headers() 
         server.server_close()
         server_thread.join(timeout=1.0)
 
+    assert headers_sent.is_set()
     assert raised.value.classification == PartnerFailureClassification.TRANSIENT
     assert "total time budget" in str(raised.value)
     # This is intentionally a detection contract, not a hard cancellation
