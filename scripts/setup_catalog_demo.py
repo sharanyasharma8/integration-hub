@@ -102,7 +102,7 @@ def _get_or_create_merchant_and_store(
     *,
     owner_id: str,
     partner_type: str,
-) -> tuple[Merchant, Store]:
+) -> tuple[str, str]:
     identity = PARTNER_IDENTITIES[partner_type]
     db = SessionLocal()
     try:
@@ -144,18 +144,8 @@ def _get_or_create_merchant_and_store(
         db.commit()
         db.refresh(merchant)
         db.refresh(store)
-        # Return detached identifiers only; the Session is closed below.
-        merchant_id = merchant.id
-        store_id = store.id
-        return (
-            Merchant(id=merchant_id, owner_id=owner_id,
-                     external_merchant_id=identity["external_merchant_id"],
-                     name=identity["merchant_name"]),
-            Store(id=store_id, merchant_id=merchant_id,
-                  external_store_id=identity["external_store_id"],
-                  name=identity["store_name"], currency_code="INR",
-                  is_active=True),
-        )
+        # Return scalar IDs only; the Session is closed below.
+        return str(merchant.id), str(store.id)
     except Exception:
         db.rollback()
         raise
@@ -186,7 +176,7 @@ def setup_demo_catalog(
         user = _authenticated_user(client, api_prefix, access_token)
         integration = _get_or_create_integration(client, api_prefix, access_token)
 
-    merchant, store = _get_or_create_merchant_and_store(
+    merchant_id, store_id = _get_or_create_merchant_and_store(
         owner_id=str(user["id"]),
         partner_type=partner_type,
     )
@@ -199,16 +189,16 @@ def setup_demo_catalog(
         },
         "partner_type": partner_type,
         "merchant": {
-            "id": str(merchant.id),
+            "id": merchant_id,
             "external_merchant_id": identity["external_merchant_id"],
         },
         "store": {
-            "id": str(store.id),
+            "id": store_id,
             "external_store_id": identity["external_store_id"],
         },
         "catalog_connection_request": {
-            "merchant_id": str(merchant.id),
-            "store_id": str(store.id),
+            "merchant_id": merchant_id,
+            "store_id": store_id,
             "partner_type": partner_type,
             "is_enabled": True,
         },
