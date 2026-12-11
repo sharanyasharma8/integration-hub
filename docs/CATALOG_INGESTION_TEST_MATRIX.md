@@ -146,14 +146,14 @@ HTTP 200 and a null last-run status for an empty run list.
   passed 171 Python tests, 79% coverage and 20 Java tests. PR #13 exact-head
   CI 48825207876 passed; PR #12 exact retargeted candidate CI 48825886331
   passed 254 Python tests, 82% coverage and 20 Java tests. Historical
-  integrated PR #9 CI 48802872716 passed 299 Python tests, 86% coverage,
-  zero skips and 20 Java tests on code/test head 66d9880; it does not validate
-  the current retargeted PR #9 head.
+  PR #9 exact final-head CI 48826983781 passed 303 Python tests, 86% coverage,
+  zero skips and 20 Java tests. PR #15's recovery test matrix awaits its own
+  exact-head CI.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
 
-## Recovery candidate tests (feature branch; not yet merged)
+## Recovery candidate tests (PR #15; not yet merged)
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
@@ -167,6 +167,7 @@ HTTP 200 and a null last-run status for an empty run list.
 | Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Pending exact-head CI |
 
 The migration also grants pre-existing processing rows a five-minute grace
-lease. Production rollout still requires migration 0008, the application
-deployment, an external periodic invocation of the CLI, and a controlled
-recovery drill.
+lease. PR #15 is the current recovery candidate; its CI is being corrected
+before merge. Production rollout still requires migration 0008, the
+application deployment, a periodic CLI invocation from the target environment,
+and a controlled recovery drill.
