@@ -60,7 +60,6 @@ def parse_retry_after(value: str | None, *, now: datetime | None = None) -> floa
 
 
 
-
 class _DeadlineAwareNetworkStream:
     """Apply the current remaining budget to each blocking HTTPX socket read.
 
