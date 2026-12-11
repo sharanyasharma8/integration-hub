@@ -48,7 +48,7 @@ accepted merely because a separate upstream PR passed CI.
 | Outbox enqueue failure leaves delivery recoverable | `tests/test_outbox_integration.py` | PostgreSQL + fake queue | Main CI 48794032806 |
 | Lease ownership, takeover and stale-worker fencing | `tests/test_delivery_leases.py` | PostgreSQL concurrency integration | Main CI 48794032806 |
 | Liveness/readiness and metrics token boundary | `tests/test_health.py`, `tests/test_metrics_auth.py` | FastAPI test client | Main CI 48794032806 |
-| Prometheus text-format parsing for database-derived webhook and catalog series | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Authored in PR #9; skipped in current CI until upstream PR stack is merged; PR #12 corrects newline formatting |
+| Prometheus text-format parsing for database-derived webhook and catalog series | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Present on integrated PR #9 branch; combined CI execution pending; PR #12 corrects newline formatting |
 | Structured log credential redaction | `tests/test_logging_redaction.py` | Unit/security | Main CI 48794032806 |
 | Python/Java crypto contract | `tests/test_webhook_contracts.py`, Java `CryptoContractTest.java` | Unit/contract | Main CI 48794032806 |
 
@@ -126,7 +126,7 @@ network is used.
 The acceptance scenarios above are now present on a branch whose history and
 tree include the merged partner implementation and integrated ingestion
 service. The required modules no longer use `pytest.importorskip` guards.
-The next PR #9 CI run must confirm these tests are collected and executed;
+The combined PR #9 CI run must confirm these tests are collected and executed;
 the previous main-based skip run is not evidence of acceptance. The health
 regression must verify HTTP 200 and a null last-run status for an empty run list.
 
@@ -135,17 +135,18 @@ regression must verify HTTP 200 and a null last-run status for an empty run list
 
 - **Unit/contract:** deterministic DTO, adapter and data-quality behaviour.
 - **PostgreSQL integration:** real SQLAlchemy persistence against CI PostgreSQL
-  after Alembic migrations. The new PR #9 catalog acceptance cases have not yet
-  executed.
+  after Alembic migrations. The new PR #9 catalog acceptance cases are on the
+  integrated branch; their combined CI result is pending.
 - **Redis integration:** existing generic outbox and rate-limit tests use CI
   Redis; the catalog partner fetch itself is synchronous and does not use
   Redis as a job queue.
 - **Controlled partner HTTP:** the new catalog tests use HTTPX MockTransport
   with deterministic timeout/status/JSON fixtures. No public partner endpoint
   is contacted.
-- **CI:** cite the exact commit/run. PR #9's latest CI passed 92 tests and
-  skipped 13 catalog cases. PR #12's latest CI passed 135 Python tests, skipped
-  4, reported 80% coverage and passed 20 Java tests.
+- **CI:** cite the exact commit/run. Current main CI 48794032806 passed
+  171 Python tests, 79% coverage and 20 Java tests. Integrated PR #12 CI
+  48795394003 passed 233 Python tests, 82% coverage and both workflow jobs.
+  The combined PR #9 acceptance CI is pending.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 

@@ -335,8 +335,12 @@ Default settings:
   response cap 1,048,576 bytes.
 
 Timeouts, connection errors, HTTP 408/425/5xx are transient; HTTP 429 is
-rate-limited and honours a valid `Retry-After` within the 3-second cap.
-HTTP 401/403 are authentication/authorization failures and are not retried.
+rate-limited and treats a valid `Retry-After` as a partner-specified minimum;
+it is not clipped to the exponential-backoff maximum. If that minimum cannot
+fit in the remaining synchronous fetch budget, the run records
+`partner_retry_deferred` and `retry_not_before`. Manual replay is blocked
+until that time. HTTP 401/403 are authentication/authorization failures and
+are not retried.
 Other non-success 4xx, malformed JSON/content type/oversize responses and
 unsupported schema versions are terminal.
 
@@ -358,9 +362,9 @@ WebhookDelivery outbox rows are committed in one final SQLAlchemy transaction.
 The event is created only when at least one record succeeded and contains
 aggregate counts/IDs, not raw catalog data. A transaction-level failure is
 intended to roll those writes back and persist a failed run separately, but
-PR #12's latest CI passed the transaction-failure counter regression. The
-remaining integration condition is to run it with PR #10's actual adapters
-after the branch is rebased.
+The integrated PR #12 CI passed the transaction-failure audit/counter
+regression together with the actual Alpha/Beta adapter tests. PR #9 adds
+additional end-to-end scenarios; their combined CI is pending.
 
 Replay creates a new run with `replay_of_run_id` and a stable key
 `replay-{original_run_id}`. When the original run has a stored raw snapshot,
@@ -381,17 +385,16 @@ original again returns the existing replay run.
 
 Database-derived metric labels are bounded partner/status/outcome values; they
 must not include product, merchant, store, integration or run IDs. PR #12
-corrects the metrics route's newline formatting. The Prometheus parser and
-PostgreSQL reconciliation test is present in PR #9, but it has not executed
-against the integrated stack.
+corrects the metrics route's newline formatting. The Prometheus parser and PostgreSQL reconciliation test is present in the
+integrated PR #9 branch; its combined CI execution is pending.
 
 ## Observability
 
 Main currently exposes HTTP and webhook metrics only. PR #12 adds
 the catalog series listed above and fixes the custom metric newline formatter.
-PR #9 contains a Prometheus parser/database reconciliation test, but that
-test is one of the 13 skipped catalog cases on the current main-based branch.
-It has not yet produced a parser/reconciliation pass.
+PR #9 contains a Prometheus parser/database reconciliation test on top of the
+integrated PR #12 code. Its combined CI result is pending; do not claim a
+parser/reconciliation pass until the exact test completes successfully.
 
 For operational investigation, use the
 [Catalog ingestion operations runbook](docs/CATALOG_INGESTION_OPERATIONS.md).

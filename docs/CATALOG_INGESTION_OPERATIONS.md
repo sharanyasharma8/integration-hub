@@ -278,9 +278,8 @@ contains `id` (run ID), `status`, `payload_hash`, record counts,
 **No-run status:** the current PR #12 expression
 `service.repo.list_runs(...)[0]` selects the returned `items` list. Its
 subsequent truthiness check returns `last_run_status=None` when the list is
-empty. My earlier report that this necessarily indexed an empty list was
-incorrect. Account 4's dedicated no-run health regression remains authored
-but unexecuted against the combined stack.
+empty. The dedicated Account 4 health regression is included in the integrated
+PR #9 branch; its combined CI execution is pending.
 
 ### Retry defaults and classifications
 
@@ -288,7 +287,8 @@ PR #12 defaults:
 - Overall sync deadline: 30 seconds.
 - Maximum partner attempts: 3 total (initial request plus at most two retries).
 - Base backoff: 0.25 seconds.
-- Maximum backoff / Retry-After: 3 seconds.
+- Maximum exponential-backoff delay: 3 seconds. A valid partner
+  Retry-After is a separate minimum and is not clipped to this value.
 - Connect/read/write/pool timeouts: 3/10/5/3 seconds.
 - Maximum partner response body: 1 MiB.
 
@@ -296,7 +296,7 @@ PR #12 defaults:
 |---|---|---|---|
 | Timeout/connect/read/write/pool error | `partner_transient_failure` or `catalog_sync_timeout` | Yes, within 3 attempts/deadline | Check network/TLS/partner availability; inspect `error_info.retry_count`; replay after endpoint restoration if no snapshot was saved |
 | HTTP 408/425/5xx | `partner_transient_failure` | Yes | Check partner status and retry count; do not send unbounded repeats |
-| HTTP 429 | `partner_rate_limited` | Yes; bounded Retry-After | Respect partner rate limit window; replay after the partner can respond |
+| HTTP 429 | `partner_rate_limited` or `partner_retry_deferred` | Yes when the required delay fits the remaining fetch budget; otherwise deferred | Never retry before Retry-After; wait until recorded `retry_not_before` before manual replay |
 | HTTP 401 | `partner_authentication_failure` | No | Correct credentials out of band, then replay |
 | HTTP 403 | `partner_authorization_failure` | No | Correct account/store permissions before replay |
 | Other non-success 4xx | `partner_http_error` | No | Inspect partner request contract and account scope; do not retry blindly |
