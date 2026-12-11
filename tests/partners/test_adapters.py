@@ -590,7 +590,14 @@ def test_variant_and_modifier_option_unknown_availability_stays_none():
     item = payload["items"][0]
     item["variants"][0].pop("stock_status")
     item["variants"][0]["availability"] = False
-    item["variants"][1]["availability"] = True
+    item["variants"].append(
+        {
+            "variant_id": "logical-variant-2",
+            "variant_name": "Large",
+            "variant_price": "239.00",
+            "availability": True,
+        }
+    )
     item["modifier_groups"][0]["options"][0].pop("availability", None)
     item["modifier_groups"][0]["options"][1:2] = [
         {
