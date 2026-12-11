@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -374,14 +373,17 @@ def test_malformed_partner_envelopes_are_rejected(adapter, payload):
         adapter(snapshot_factory=identity_factory).normalize(payload)
 
 
-def test_default_adapter_path_uses_the_shared_canonical_dto_when_available():
-    if importlib.util.find_spec("app.schemas.catalog") is None:
-        pytest.skip("Account 1 canonical DTO is supplied by the stacked PR.")
-
+def test_default_adapter_paths_validate_against_account1_canonical_dto():
     from app.schemas.catalog import CanonicalCatalogSnapshot
 
-    snapshot = PartnerAlphaAdapter().normalize(read_fixture("alpha_catalog.json"))
+    alpha = PartnerAlphaAdapter().normalize(read_fixture("alpha_catalog.json"))
+    beta = PartnerBetaAdapter().normalize(read_fixture("beta_catalog.json"))
 
-    assert isinstance(snapshot, CanonicalCatalogSnapshot)
-    assert snapshot.records[0].product is not None
-    assert snapshot.records[0].product.price_amount == Decimal("249.00")
+    assert isinstance(alpha, CanonicalCatalogSnapshot)
+    assert isinstance(beta, CanonicalCatalogSnapshot)
+    assert alpha.records[0].product is not None
+    assert beta.records[0].product is not None
+    assert alpha.records[0].product.price_amount == Decimal("249.00")
+    assert beta.records[0].product.price_amount == Decimal("199.00")
+    assert len(alpha.records) == 3
+    assert len(beta.records) == 3
