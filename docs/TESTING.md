@@ -33,49 +33,49 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Commit: `c87bac887126ca00306c257a31c06d4565639bf1`
-- CI run: [48794032806](https://github.com/sharanyasharma8/integration-hub/actions/runs/48794032806)
-- Date: 11 December 2026
-- Python: **171 passed**, **79% repository line coverage**
-- Java: **20 passed**
-- Ruff and both CI jobs: passed
-- PostgreSQL migration and integration checks: passed
-- Docker/Compose and production image checks: passed
+- Latest observed main commit: 39868350158d1eb650e63e03ac2c0725edf20276
+- PR #13 partner timeout follow-up is merged; exact-head CI
+  [48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
+  passed both configured workflow jobs.
+- PR #12 catalog ingestion engine is merged; exact retargeted candidate CI
+  [48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331)
+  passed 254 Python tests, 82% repository coverage, Ruff,
+  PostgreSQL migrations/integration, Docker checks, 20 Java tests and
+  the Java runtime image build.
+- The main platform baseline CI 48794032806 passed 171 Python tests,
+  79% coverage and 20 Java tests before catalog ingestion was integrated.
 
-Current main contains catalog domain migrations 0006/0007, the corrected
-canonical identity and availability contract, Alpha/Beta adapters, the
-one-shot partner HTTP client and deterministic development simulators.
-Catalog ingestion routes and orchestration remain in PR #12 until merged.
+Main now contains catalog domain migrations 0006/0007, Alpha/Beta adapters,
+the best-effort partner timeout behaviour, catalog ingestion routes and
+orchestration, PostgreSQL persistence/audit, retry/replay, outbox integration
+and catalog metrics.
 
 ## Integrated catalog implementation evidence
 
-PR #13's current head is
-`35352acab04a9928856e6a52a7d49e77675d7796`. Its CI run
-[48824800349](https://github.com/sharanyasharma8/integration-hub/actions/runs/48824800349)
-is in progress. Previous head `b907b47714464c8cf5db79832b0ecdb711d19942`
-passed CI run 48813946549 (181 Python tests, 79% coverage, 20 Java tests),
-but a follow-up review identified incomplete request-budget coverage before
-response headers. The current revisions narrow the documented guarantee and
-add a trickling-header regression. PR #13 still needs exact-head CI and
-independent review.
-PR #12 is based on an earlier PR #13 head and still needs dependency alignment.
+PR #9 contains the expanded Account 4 acceptance, operational regressions,
+demo setup security tests and documentation. Its historical combined
+code/test head passed
+[CI run 48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716):
+299 Python tests, 86% repository coverage, zero skipped tests and
+20 Java-worker tests. Ruff, Python compilation, PostgreSQL integration,
+Docker validation and both workflow jobs passed.
 
-The integrated Account 4 PR #9 code/test head
-`66d9880de681ee04990748e94db1264557ba9679` is based on that PR #12 head.
-CI run [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
-passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
-and all **20 Java-worker tests**. Ruff, Python compilation, PostgreSQL
-migrations/integration, Docker validation and both workflow jobs passed.
-Documentation-only commits have since advanced PR #9 beyond that tested
-code/test head; the exact current head has not yet been rerun through CI.
+The branch has since been reconciled onto the post-PR-12 mainline. Its
+current retargeted candidate is newer than the historical tested code/test
+head, so the 299-test result is not validation of the exact candidate.
+Fresh exact-head CI remains required before PR #9 can be merged.
 
-The integrated PR #12 branch includes:
-- Real Alpha/Beta adapter + HTTP-client + PostgreSQL ingestion tests.
-- Nullable nested child availability and nested modifier option presence.
-- Bounded request deadlines, retry/replay and Retry-After deferral.
+The merged PR #12 implementation includes:
+- Real Alpha/Beta adapters, HTTP client, ingestion service and PostgreSQL persistence.
+- Nullable nested child availability and nested modifier-option presence.
+- Bounded retries, Retry-After deferral and replay.
 - Atomic catalog/outbox commit and failed-run audit handling.
-- Catalog Prometheus metrics and parser regression for its formatter.
+- Catalog Prometheus metrics and parser/database reconciliation acceptance.
 
+The separate catalog abandoned-run recovery mechanism is not yet implemented.
+A durable reservation can survive process death in processing; replay only
+accepts terminal runs. No PostgreSQL recovery/concurrency test or recovery
+command is claimed.
 ## Account 4 integrated acceptance
 
 PR #9 now contains an integrated branch with the PR #12 ingestion code,
