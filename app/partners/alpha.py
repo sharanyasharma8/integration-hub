@@ -153,32 +153,33 @@ def _map_modifier_groups(value: object) -> object:
         elif "max_select" in group:
             mapped["maximum_selections"] = group.get("max_select")
 
-        raw_options = group.get("options", [])
-        if raw_options is None or not isinstance(raw_options, list):
-            mapped["options"] = raw_options
-        else:
-            options: list[Any] = []
-            for option in raw_options:
-                if not isinstance(option, Mapping):
-                    options.append(option)
-                    continue
-                option_data: dict[str, Any] = {
-                    "external_option_id": option.get("option_id"),
-                    "name": option.get("option_name"),
-                }
-                if "price_adjustment" in option:
-                    option_data["price_adjustment"] = option.get(
-                        "price_adjustment"
-                    )
-                if "stock_status" in option:
-                    option_data["_availability_value"] = option.get(
-                        "stock_status"
-                    )
-                elif "availability" in option:
-                    option_data["_availability_value"] = option.get(
-                        "availability"
-                    )
-                options.append(option_data)
-            mapped["options"] = options
+        if "options" in group:
+            raw_options = group["options"]
+            if raw_options is None or not isinstance(raw_options, list):
+                mapped["options"] = raw_options
+            else:
+                options: list[Any] = []
+                for option in raw_options:
+                    if not isinstance(option, Mapping):
+                        options.append(option)
+                        continue
+                    option_data: dict[str, Any] = {
+                        "external_option_id": option.get("option_id"),
+                        "name": option.get("option_name"),
+                    }
+                    if "price_adjustment" in option:
+                        option_data["price_adjustment"] = option.get(
+                            "price_adjustment"
+                        )
+                    if "stock_status" in option:
+                        option_data["_availability_value"] = option.get(
+                            "stock_status"
+                        )
+                    elif "availability" in option:
+                        option_data["_availability_value"] = option.get(
+                            "availability"
+                        )
+                    options.append(option_data)
+                mapped["options"] = options
         output.append(mapped)
     return output
