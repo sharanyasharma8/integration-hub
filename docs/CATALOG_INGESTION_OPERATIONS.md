@@ -12,11 +12,13 @@ DTOs, Alpha/Beta adapters, the bounded one-shot partner HTTP client and
 development-only deterministic simulators. It does **not** yet contain the
 catalog sync/ingestion routes.
 
-The best-effort total-timeout change is PR #13
+The best-effort request-budget change is PR #13
 (https://github.com/sharanyasharma8/integration-hub/pull/13). Its current
-head is `b907b47714464c8cf5db79832b0ecdb711d19942`; CI run 48813946549
-passed both jobs (181 Python tests, 79% coverage and 20 Java tests).
-Independent approval is still pending.
+head is `fd96b2bf4471963062466a0d42126ce5f62564a8`; CI run 48824648212 is
+in progress. The previous head passed CI run 48813946549, but a follow-up
+review found the absolute budget did not cover the pre-response/header phase.
+The current revision documents that limitation explicitly and adds a
+regression; current-head CI and independent approval remain pending.
 
 The operational API and ingestion service are implemented on draft PR #12,
 head `e540f5e7993f959872b8daeccf7d5859e228b5ac`, based on PR #13 at
