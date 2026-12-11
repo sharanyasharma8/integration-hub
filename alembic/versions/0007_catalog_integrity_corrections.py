@@ -1,6 +1,6 @@
 """Enforce integration-scoped catalog relationships and nullable availability.
 
-Revision ID: 0007_catalog_integrity_corrections
+Revision ID: 0007_catalog_integrity
 Revises: 0006_catalog_domain
 """
 from typing import Sequence, Union
@@ -8,7 +8,7 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0007_catalog_integrity_corrections"
+revision: str = "0007_catalog_integrity"
 down_revision: Union[str, None] = "0006_catalog_domain"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
