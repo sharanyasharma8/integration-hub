@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import time
 from email.utils import format_datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
+import time
 
 import httpx
 import pytest
@@ -194,7 +196,7 @@ def test_total_timeout_catches_slow_response_even_when_read_timeout_is_not_excee
 
 @pytest.mark.parametrize(
     "value",
-    [0.0, -1.0, float("nan"), float("inf"), float("-inf")],
+    [0.0, -1.0, float("nan"), float("inf"), float("-inf"), True, "1"],
 )
 def test_total_timeout_must_be_finite_and_positive(value: float) -> None:
     with pytest.raises(ValueError, match="finite and positive"):
@@ -225,3 +227,65 @@ def test_total_timeout_detects_overrun_between_streamed_chunks() -> None:
 
     assert raised.value.classification == PartnerFailureClassification.TRANSIENT
     assert "total time budget" in str(raised.value)
+
+
+def test_total_timeout_caps_each_network_read_by_the_remaining_budget() -> None:
+    request_count = 0
+
+    class DelayedBodyHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            nonlocal request_count
+            request_count += 1
+
+            # Spend most of the budget receiving response headers.
+            time.sleep(0.15)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.flush()
+
+            # The first chunk arrives before the deadline, but the next socket
+            # read must be capped by the smaller remaining budget.
+            self.wfile.write(b"9\\r\\n{\"items\":\\r\\n")
+            self.wfile.flush()
+            time.sleep(0.12)
+            try:
+                time.sleep(0.7)
+                self.wfile.write(b"3\\r\\n[]}\\r\\n0\\r\\n\\r\\n")
+                self.wfile.flush()
+            except OSError:
+                # The client should have timed out and closed its response.
+                pass
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DelayedBodyHandler)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    endpoint = f"http://127.0.0.1:{server.server_port}/catalog"
+    total_timeout = 0.5
+
+    try:
+        started = time.monotonic()
+        with PartnerHttpClient(
+            endpoint,
+            connect_timeout=1.0,
+            read_timeout=1.0,
+            total_timeout=total_timeout,
+        ) as client:
+            with pytest.raises(PartnerTransportError) as raised:
+                client.get_json()
+        elapsed = time.monotonic() - started
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=1.0)
+
+    assert raised.value.classification == PartnerFailureClassification.TRANSIENT
+    assert "total time budget" in str(raised.value)
+    assert request_count == 1
+    assert elapsed < total_timeout + 0.18
