@@ -140,5 +140,7 @@ class CanonicalCatalogRecord(CatalogContractModel):
 
 class CanonicalCatalogSnapshot(CatalogContractModel):
     schema_version: str = Field(min_length=1, max_length=64)
+    external_merchant_id: str = Field(min_length=1, max_length=255)
+    external_store_id: str = Field(min_length=1, max_length=255)
     catalog_updated_at: datetime | None = None
     records: list[CanonicalCatalogRecord]
