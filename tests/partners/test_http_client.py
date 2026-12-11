@@ -198,7 +198,7 @@ def test_total_timeout_catches_slow_response_even_when_read_timeout_is_not_excee
     "value",
     [0.0, -1.0, float("nan"), float("inf"), float("-inf"), True, "1"],
 )
-def test_total_timeout_must_be_finite_and_positive(value: float) -> None:
+def test_total_timeout_must_be_finite_and_positive(value: object) -> None:
     with pytest.raises(ValueError, match="finite positive number"):
         PartnerHttpClient(BASE_URL, total_timeout=value)
 
