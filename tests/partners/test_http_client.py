@@ -189,3 +189,39 @@ def test_total_timeout_catches_slow_response_even_when_read_timeout_is_not_excee
     assert raised.value.classification == PartnerFailureClassification.TRANSIENT
     assert "total time budget" in str(raised.value)
     assert len(calls) == 1
+
+
+
+@pytest.mark.parametrize(
+    "value",
+    [0.0, -1.0, float("nan"), float("inf"), float("-inf")],
+)
+def test_total_timeout_must_be_finite_and_positive(value: float) -> None:
+    with pytest.raises(ValueError, match="finite and positive"):
+        PartnerHttpClient(BASE_URL, total_timeout=value)
+
+
+def test_total_timeout_detects_overrun_between_streamed_chunks() -> None:
+    class SlowChunks(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b'{"items":'
+            time.sleep(0.05)
+            yield b"[]}"
+
+        def close(self) -> None:
+            return None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            stream=SlowChunks(),
+            headers={"Content-Type": "application/json"},
+            request=request,
+        )
+
+    with client_for(handler, total_timeout=0.01) as client:
+        with pytest.raises(PartnerTransportError) as raised:
+            client.get_json()
+
+    assert raised.value.classification == PartnerFailureClassification.TRANSIENT
+    assert "total time budget" in str(raised.value)
