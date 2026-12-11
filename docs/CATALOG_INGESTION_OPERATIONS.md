@@ -28,8 +28,8 @@ PR #9 head is
 `565007510cac94f1f67d2aa2ba6efb5a09a7d906`; its integrated code/test head
 `66d9880de681ee04990748e94db1264557ba9679` passed CI run 48802872716
 (299 Python tests, 86% coverage, zero skips and 20 Java tests; both jobs
-passed). The two commits after that tested code/test head are documentation
-updates, and the exact current PR #9 head still needs CI. PRs #9, #12 and
+passed). Documentation-only commits have been added after that tested code/test
+head, and the exact current PR #9 head still needs CI. PRs #9, #12 and
 #13 remain open/unmerged. Branch CI does not make catalog routes available
 on current main or prove a production deployment.
 
