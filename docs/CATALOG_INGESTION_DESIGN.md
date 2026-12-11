@@ -3,7 +3,7 @@
 ## 1. Scope and verified integration status
 
 The latest integrated main commit is
-cb5d09305632bacd5e5248deffd1b00a54d7b624. It includes the catalog domain
+f33354d356f9dafc502bbb72104fb7673952ff29. It includes the catalog domain
 and integrity migrations 0006/0007, Alpha/Beta adapters, the partner HTTP
 client and its explicitly best-effort timeout behaviour, and the synchronous
 catalog ingestion service/API, PostgreSQL persistence, retry/replay,
@@ -15,7 +15,7 @@ completion outbox and catalog metrics.
 passed both configured jobs.
 
 **PR #12** (catalog ingestion engine) merged as
-39868350158d1eb650e63e03ac2c0725edf20276. Its exact retargeted candidate
+f33354d356f9dafc502bbb72104fb7673952ff29. Its exact retargeted candidate
 passed CI
 [48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331):
 254 Python tests, 82% repository coverage, Ruff, PostgreSQL integration,
