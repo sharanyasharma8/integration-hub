@@ -20,14 +20,12 @@ model is defined in this package.
 - `CanonicalModifierOption(external_option_id, name, price_adjustment, availability)`
 - `CanonicalAdapterError(code, message, field)`
 
-**Stacked Account 1 dependency:** Account 1's PR #11
-(`fix/catalog-domain-integrity`) adds both non-empty string fields to
-`CanonicalCatalogSnapshot`. PR #10 is currently based on that branch so its
-tests and default adapter path run against the real updated Pydantic DTO without
-copying Account 1's schema/model/migration changes into the partner PR. The
-canonical bridge verifies that both fields exist and fails closed against an
-older DTO; it never drops partner identity or puts it into an adapter-only side
-channel. After PR #11 merges, retarget PR #10 to `main` and rerun CI.
+**Merged Account 1 contract:** PR #11 is merged into `main`. The required,
+non-empty `external_merchant_id` and `external_store_id` fields are part of
+the canonical snapshot DTO, and the partner branch is based on that updated
+mainline contract. The canonical bridge still fails closed if an older DTO is
+used; it never drops partner identity or moves it into an adapter-only side
+channel.
 
 The adapters already construct these fields in the snapshot data:
 
@@ -165,6 +163,7 @@ with PartnerHttpClient(
     write_timeout=settings.PARTNER_WRITE_TIMEOUT_SECONDS,
     pool_timeout=settings.PARTNER_POOL_TIMEOUT_SECONDS,
     max_response_bytes=settings.PARTNER_RESPONSE_MAX_BYTES,
+    total_timeout=30.0,
 ) as client:
     response = client.get_json()
 
@@ -176,8 +175,30 @@ configured server-side; `get_json()` accepts no URL or path argument. Remote
 partner endpoints must use HTTPS; HTTP is allowed only for loopback simulators.
 Redirects are not followed. The client uses explicit connect/read/write/pool
 timeouts, reads decoded response bytes in bounded chunks before JSON parsing,
-checks the content type and performs exactly one request. Credentials,
-sensitive headers and response bodies are never logged.
+checks the content type and performs exactly one request. When `total_timeout` is supplied, connect, request-write and response-header
+operations use their normal per-operation inactivity timeouts, each initially
+capped by the configured budget. **These pre-body operations are not protected
+by a continuously updated absolute deadline.** In particular, a peer that
+trickles response-header bytes often enough to avoid the read-inactivity timeout
+can keep header parsing alive beyond `total_timeout`; the client detects the
+overrun only after HTTPX has finished reading the headers. A regression test
+documents this detection-only behaviour.
+
+After response headers arrive, the default HTTP/1.1 network stream applies the
+current remaining monotonic budget to each blocking response-body socket read.
+The client also checks the deadline before and after each streamed chunk and
+around JSON parsing. This prevents a later body read from reusing the full
+original read timeout after earlier body reads have consumed time.
+
+This is deliberately a **best-effort budget check, not a hard wall-clock
+deadline or cancellation guarantee**. It detects overruns after the
+pre-response phase returns and constrains body reads on the default HTTP/1.1
+transport, but it cannot asynchronously cancel an already-running connect,
+write or response-header operation. Operating-system scheduling and lower-level
+TLS behaviour may also cause a small overrun. Injected custom transports that
+do not expose the default HTTPX/HTTPcore network stream receive the
+monotonic before/after checks but may not provide per-socket-read enforcement.
+Credentials, sensitive headers and response bodies are never logged.
 
 Success returns `PartnerHttpResult(status_code, payload, content_type,
 retry_after_seconds)`. Retry-After supports delta-seconds and HTTP-date values.
