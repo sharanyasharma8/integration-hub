@@ -15,21 +15,29 @@ Account 1's PR #11 and Account 2's PR #10 are merged into main. Main now
 contains migration 0007, the corrected snapshot identity/availability
 contract, Alpha/Beta adapters, the partner HTTP client and local simulators.
 
-Account 3's current head
-`e540f5e7993f959872b8daeccf7d5859e228b5ac` is based on PR #13, which adds
-the best-effort total-request-budget check. PR #13 CI run 48802582146 passed
-178 Python tests, 79% coverage and 20 Java tests; both jobs passed.
+PR #13's current head is
+`b907b47714464c8cf5db79832b0ecdb711d19942`; its own CI run
+48813946549 passed both configured jobs (181 Python tests, 79% coverage and
+20 Java tests). PR #13 remains open and awaits independent approval.
 
-Account 4's integrated PR #9 head
-`66d9880de681ee04990748e94db1264557ba9679` is based on that exact Account 3
-head. Combined CI run [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+PR #12's current head is
+`e540f5e7993f959872b8daeccf7d5859e228b5ac`, based on PR #13 at
+`be5e2c0c03ca06ba742c5abba5895a57173beb25`. That base is not PR #13's
+latest head. PR #12 remains draft/open and GitHub currently reports it as
+not mergeable; its dependency alignment must be resolved before merge.
+
+PR #9's current head is
+`565007510cac94f1f67d2aa2ba6efb5a09a7d906`. Its code/test head is
+`66d9880de681ee04990748e94db1264557ba9679`; the last two commits after
+that point are documentation-only. Integrated CI run
+[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
 passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
-and all **20 Java-worker tests**; both jobs passed. This run includes the
-real Alpha/Beta adapters, actual ingestion service/API, PostgreSQL persistence,
-retry/replay, outbox/rollback, health and metrics parser/reconciliation tests.
+and all **20 Java-worker tests** on the integrated code/test head. Both jobs
+passed. The exact current PR #9 head has no CI run yet, so these results do
+not validate the latest documentation commits or the final merge candidate.
 
-PRs #9, #12 and #13 remain open/unmerged. These are verified feature-branch
-results, not a green build of the eventual merged main commit.
+PRs #9, #12 and #13 remain open/unmerged. These are feature-branch results,
+not a green build of the eventual merged main commit.
 
 Do not aggregate branch numbers into a single main result. A test is not
 accepted merely because a separate upstream PR passed CI.
@@ -74,10 +82,11 @@ These rows passed on the current Account 2 draft branch head, not on current mai
 
 ## Account 1 integrity correction coverage (merged into main)
 
-The current `main` branch still reflects migration 0006. PR #11 adds
+PR #11 is merged into `main`. Current main includes migration
 `0007_catalog_integrity`, required external identity fields on
 `CanonicalCatalogSnapshot`, composite ownership constraints and nullable
-availability semantics.
+availability semantics. The main CI evidence above includes the migration
+lineage and PostgreSQL model/schema tests.
 
 | Requirement | Test path | Test type | Evidence |
 |---|---|---|---|
@@ -147,10 +156,11 @@ HTTP 200 and a null last-run status for an empty run list.
   with deterministic timeout/status/JSON fixtures. No public partner endpoint
   is contacted.
 - **CI:** cite the exact commit/run. Current main CI 48794032806 passed
-  171 Python tests, 79% coverage and 20 Java tests. PR #13 CI 48802582146
-  passed 178 Python tests, 79% coverage and 20 Java tests. Integrated PR #9
-  CI 48802872716 passed 299 Python tests, 86% coverage, 0 skips and 20 Java
-  tests; both jobs passed.
+  171 Python tests, 79% coverage and 20 Java tests. PR #13's latest-head CI
+  48813946549 passed 181 Python tests, 79% coverage and 20 Java tests.
+  Integrated PR #9 CI 48802872716 passed 299 Python tests, 86% coverage,
+  zero skips and 20 Java tests on code/test head 66d9880; the current PR #9
+  head has documentation-only commits after that run and still needs CI.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
