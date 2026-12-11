@@ -14,11 +14,12 @@ catalog sync/ingestion routes.
 
 The best-effort request-budget change is PR #13
 (https://github.com/sharanyasharma8/integration-hub/pull/13). Its current
-head is `fd96b2bf4471963062466a0d42126ce5f62564a8`; CI run 48824648212 is
+head is `35352acab04a9928856e6a52a7d49e77675d7796`; CI run 48824800349 is
 in progress. The previous head passed CI run 48813946549, but a follow-up
 review found the absolute budget did not cover the pre-response/header phase.
-The current revision documents that limitation explicitly and adds a
-regression; current-head CI and independent approval remain pending.
+The current revisions document that limitation explicitly and add a
+trickling-header regression; exact-head CI and independent approval remain
+pending.
 
 The operational API and ingestion service are implemented on draft PR #12,
 head `e540f5e7993f959872b8daeccf7d5859e228b5ac`, based on PR #13 at
