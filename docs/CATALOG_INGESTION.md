@@ -81,3 +81,19 @@ The Account 2 simulator router mounts at the application root in development/dem
 - `GET /demo/partners/beta/catalog`
 
 Simulator routes are not mounted in production; the catalog API remains under `/api/v1`.
+
+## Abandoned processing-run limitation
+
+The synchronous endpoint commits its idempotency reservation before partner
+network I/O. This protects duplicate requests, but it also means a process
+crash after reservation can leave a run with `status = 'processing'`.
+
+The current ingestion implementation does **not** yet include an execution
+lease, stale-run recovery command or automated recovery worker. The replay
+endpoint intentionally accepts only terminal runs, so it cannot recover this
+state. Treat an unexpectedly old processing run as an operational incident;
+do not directly rewrite catalog tables, create a completion outbox event or
+change the run status by hand. The separately tracked abandoned-run recovery
+change must add database-backed ownership fencing, an idempotent PostgreSQL
+recovery operation and crash/concurrency integration tests before this
+workflow is considered operationally complete.

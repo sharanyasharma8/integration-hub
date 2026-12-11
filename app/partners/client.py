@@ -58,6 +58,75 @@ def parse_retry_after(value: str | None, *, now: datetime | None = None) -> floa
     return max(0.0, seconds)
 
 
+
+
+class _DeadlineAwareNetworkStream:
+    """Apply the current remaining budget to each blocking HTTPX socket read.
+
+    HTTPX's synchronous public streaming API exposes one read timeout for the
+    response-body iterator. The default HTTP/1.1 transport ultimately calls the
+    connection's network_stream.read for each blocking socket read. Wrapping
+    that small network-stream interface lets us cap each read by the current
+    deadline, rather than reusing the original body timeout.
+    """
+
+    def __init__(self, stream: Any, deadline: float) -> None:
+        self._stream = stream
+        self._deadline = deadline
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise httpx.ReadTimeout("Partner request exceeded its total time budget.")
+        effective_timeout = remaining if timeout is None else min(timeout, remaining)
+        return self._stream.read(max_bytes, timeout=effective_timeout)
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self._stream.write(buffer, timeout=timeout)
+
+    def close(self) -> None:
+        self._stream.close()
+
+    def start_tls(
+        self,
+        ssl_context: Any,
+        server_hostname: str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        stream = self._stream.start_tls(
+            ssl_context,
+            server_hostname=server_hostname,
+            timeout=timeout,
+        )
+        return _DeadlineAwareNetworkStream(stream, self._deadline)
+
+    def get_extra_info(self, info: str) -> Any:
+        return self._stream.get_extra_info(info)
+
+
+def _apply_deadline_to_httpx_response(response: httpx.Response, deadline: float) -> bool:
+    """Wrap the default HTTPX/httpcore network stream when it is discoverable.
+
+    Custom transports used by tests may not expose HTTPcore's response-stream
+    internals. They still receive the before/after monotonic checks in
+    get_json; the production default HTTPTransport uses the wrapped HTTP/1.1
+    network stream.
+    """
+    bound_stream = getattr(response.stream, "_stream", response.stream)
+    response_stream = getattr(bound_stream, "_httpcore_stream", None)
+    connection_stream = getattr(response_stream, "_stream", None)
+    connection = getattr(connection_stream, "_connection", None)
+    network_stream = getattr(connection, "_network_stream", None)
+    if network_stream is None:
+        return False
+
+    connection._network_stream = _DeadlineAwareNetworkStream(
+        network_stream,
+        deadline,
+    )
+    return True
+
+
 class PartnerHttpClient:
     """HTTP GET wrapper for one configured partner catalog endpoint."""
 
@@ -88,10 +157,21 @@ class PartnerHttpClient:
             raise ValueError("HTTP is allowed only for loopback partner simulators.")
         if max_response_bytes < 1:
             raise ValueError("max_response_bytes must be positive.")
-        if total_timeout is not None and (
-            not math.isfinite(total_timeout) or total_timeout <= 0
-        ):
-            raise ValueError("total_timeout must be finite and positive when supplied.")
+        if total_timeout is not None:
+            try:
+                valid_total_timeout = (
+                    not isinstance(total_timeout, bool)
+                    and isinstance(total_timeout, (int, float))
+                    and math.isfinite(total_timeout)
+                    and total_timeout > 0
+                )
+            except (TypeError, OverflowError):
+                valid_total_timeout = False
+            if not valid_total_timeout:
+                raise ValueError(
+                    "total_timeout must be a finite positive number when supplied."
+                )
+            total_timeout = float(total_timeout)
 
         self._endpoint_url = endpoint_url.rstrip("/")
         self._max_response_bytes = max_response_bytes
@@ -146,6 +226,8 @@ class PartnerHttpClient:
             enforce_total_deadline()
             with self._client.stream("GET", self._endpoint_url, headers=self._headers) as response:
                 enforce_total_deadline()
+                if deadline is not None:
+                    _apply_deadline_to_httpx_response(response, deadline)
                 retry_after = parse_retry_after(response.headers.get("Retry-After"))
                 status = response.status_code
                 if status == 401:
@@ -191,7 +273,16 @@ class PartnerHttpClient:
 
                 chunks: list[bytes] = []
                 total = 0
-                for chunk in response.iter_bytes():
+                body_iterator = iter(response.iter_bytes())
+                while True:
+                    # Check before requesting the next chunk. The deadline-aware
+                    # network stream independently caps each blocking socket read
+                    # by the then-current remaining budget.
+                    enforce_total_deadline()
+                    try:
+                        chunk = next(body_iterator)
+                    except StopIteration:
+                        break
                     enforce_total_deadline()
                     total += len(chunk)
                     if total > self._max_response_bytes:
@@ -224,8 +315,13 @@ class PartnerHttpClient:
         except PartnerMalformedResponseError:
             raise
         except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout) as exc:
+            message = (
+                "Partner request exceeded its total time budget."
+                if deadline is not None and time.monotonic() >= deadline
+                else "Partner request timed out."
+            )
             raise PartnerTransportError(
-                "Partner request timed out.",
+                message,
                 PartnerFailureClassification.TRANSIENT,
             ) from exc
         except (httpx.ConnectError, httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError) as exc:
