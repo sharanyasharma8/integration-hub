@@ -92,10 +92,18 @@ expired lease times and recovery classification as JSON. It exits non-zero if
 the transaction fails. The command is safe to invoke repeatedly and supports
 limits from 1 through 1000.
 
-The repository intentionally adds no scheduler dependency. Deployment owners
-must run this command periodically from their existing scheduler/cron
-facility; with a 300-second default lease, a once-per-minute invocation is a
-reasonable starting cadence. The dry-run mode should be used during rollout.
+The existing RQ worker now hosts the periodic recovery loop; no
+additional scheduler package, cron process or paid Render service is required.
+It performs one bounded sweep at worker startup, then repeats every
+`CATALOG_SYNC_RECOVERY_INTERVAL_SECONDS` (default 60 seconds), processing up
+to `CATALOG_SYNC_RECOVERY_BATCH_SIZE` (default 100) runs per pass. All worker
+replicas may execute the loop; PostgreSQL `FOR UPDATE SKIP LOCKED` ensures
+they claim disjoint runs. A transient database failure is logged and retried
+on the next interval without terminating the webhook worker.
+
+The CLI remains available for a dry-run preview, an operator-triggered batch,
+or an incident where a one-off recovery is needed. Use dry-run mode before a
+manual recovery batch during rollout.
 
 ## Metrics and visibility
 
@@ -126,7 +134,7 @@ grants pre-existing processing rows a five-minute grace lease so deploying the
 migration does not immediately recover an in-flight request.
 
 This implementation is not production-operational until migration 0008 is
-applied, the application revision is deployed, the operator command is
-scheduled in the target environment, and a controlled recovery drill is
-completed against PostgreSQL. CI proves the code and database integration
+applied, the application and existing RQ worker revision are deployed, the
+worker is confirmed running the periodic loop, and a controlled recovery drill
+is completed against PostgreSQL. CI proves the code and database integration
 tests, not that a production cron schedule or manual drill has been performed.
