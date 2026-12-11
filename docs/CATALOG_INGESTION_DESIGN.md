@@ -329,10 +329,12 @@ The following operational/product limitations remain:
   `FOR UPDATE SKIP LOCKED`, atomically terminalizes expired runs as failed,
   reconciles record audit counts, preserves retry count and does not emit a
   completion event or automatically retry the partner. The operator entry
-  point is `scripts/recover_abandoned_catalog_runs.py`; an environment-owned
-  cron/scheduler must invoke it periodically. CI exercises PostgreSQL
-  concurrency and rollback. Production operation still requires deployment of
-  migration 0008, scheduling the command and a controlled recovery drill.
+  point is `scripts/recover_abandoned_catalog_runs.py`. The existing RQ
+  worker executes a bounded recovery sweep at startup and every 60 seconds by
+  default; multiple replicas are safe through `SKIP LOCKED`. CI exercises
+  PostgreSQL concurrency and rollback. Production operation still requires
+  migration 0008, deployment of the RQ worker revision and a controlled
+  recovery drill.
 - **Partner timeout:** the HTTP client performs best-effort timeout detection
   and constrains default HTTP/1.1 response-body reads by remaining budget.
   Connect, request-write and response-header operations use inactivity
