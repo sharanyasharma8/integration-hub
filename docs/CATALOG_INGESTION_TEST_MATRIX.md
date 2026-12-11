@@ -142,12 +142,13 @@ HTTP 200 and a null last-run status for an empty run list.
 - **Controlled partner HTTP:** the new catalog tests use HTTPX MockTransport
   with deterministic timeout/status/JSON fixtures. No public partner endpoint
   is contacted.
-- **CI:** cite the exact commit/run. Current main CI 48794032806 passed
-  171 Python tests, 79% coverage and 20 Java tests. PR #13's latest-head CI
-  48813946549 passed 181 Python tests, 79% coverage and 20 Java tests.
-  Integrated PR #9 CI 48802872716 passed 299 Python tests, 86% coverage,
-  zero skips and 20 Java tests on code/test head 66d9880; the retargeted PR #9
-  candidate still needs exact-head CI.
+- **CI:** cite the exact commit/run. Main's pre-catalog baseline CI 48794032806
+  passed 171 Python tests, 79% coverage and 20 Java tests. PR #13 exact-head
+  CI 48825207876 passed; PR #12 exact retargeted candidate CI 48825886331
+  passed 254 Python tests, 82% coverage and 20 Java tests. Historical
+  integrated PR #9 CI 48802872716 passed 299 Python tests, 86% coverage,
+  zero skips and 20 Java tests on code/test head 66d9880; it does not validate
+  the current retargeted PR #9 head.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
