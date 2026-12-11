@@ -24,6 +24,7 @@ class PartnerAlphaAdapter:
         "backorder": "preorder",
         "discontinued": "discontinued",
         "retired": "discontinued",
+        "unknown": "unknown",
     }
 
     def __init__(
@@ -92,8 +93,8 @@ class PartnerAlphaAdapter:
             partner_type=self.partner_type,
             supported_schema_versions=self.supported_schema_versions,
             schema_version=root.get("schema_version"),
-            merchant_id=root.get("merchant_id"),
-            store_id=root.get("store_id"),
+            external_merchant_id=root.get("merchant_id"),
+            external_store_id=root.get("store_id"),
             catalog_updated_at=root.get("catalog_updated_at"),
             raw_products=root.get("items"),
             parse_product=parse_product,
@@ -119,6 +120,8 @@ def _map_variants(value: object) -> object:
             mapped["sku"] = variant.get("sku")
         if "product_price" in variant:
             mapped["price_override"] = variant.get("product_price")
+        elif "variant_price" in variant:
+            mapped["price_override"] = variant.get("variant_price")
         if "stock_status" in variant:
             mapped["_availability_value"] = variant.get("stock_status")
         output.append(mapped)
