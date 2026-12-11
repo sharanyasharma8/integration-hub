@@ -2,22 +2,28 @@
 
 ## 1. Current operational boundary
 
-This runbook distinguishes deployed/main behaviour from the unmerged catalog
-integration. Verified main is
-`5809138b84a2ae964751f12486328513cbecf6ae`; it has the catalog domain,
-canonical DTOs and migration 0006, but no catalog sync route.
+This runbook distinguishes currently merged `main` from the integrated
+catalog implementation under review.
 
-The operational routes and service below are implemented on draft PR #12:
-[PR #12](https://github.com/sharanyasharma8/integration-hub/pull/12).
-The partner adapters and deterministic HTTP client are in PR #10, and the
-identity/ownership correction is in PR #11. PR #12 currently targets main
-rather than PR #10. Its latest CI run 48790136702 is green (135 Python passed,
-4 skipped, 80% coverage, 20 Java passed). Do not use these routes as production
-runbook commands until the stack has merged and passed integrated acceptance.
+Current `main` is
+`c87bac887126ca00306c257a31c06d4565639bf1`. It includes migrations
+`0006_catalog_domain` and `0007_catalog_integrity`, the canonical catalog
+DTOs, Alpha/Beta adapters, the bounded one-shot partner HTTP client and
+development-only deterministic simulators. It does **not** yet contain the
+catalog sync/ingestion routes.
 
-The current PR #9 branch contains the proposed runbook and acceptance tests.
-Its last green CI (run 48789752951 on head `7485797a47e7b46cdb9c8a3a1a2133c734b6c5b8`) skipped the 13 catalog test cases because
-the required service/adapter modules are not in its main base.
+The operational API and ingestion service are implemented on draft PR #12,
+now based on current main and the merged partner adapter implementation.
+Integrated head:
+`4f6da3b8ad433270bf69cb5d30e878807cc491d5`. CI run
+[48795394003](https://github.com/sharanyasharma8/integration-hub/actions/runs/48795394003)
+passed 233 Python tests, 82% repository coverage, and both Python/PostgreSQL
+and Java-worker jobs. The integrated PR #9 branch adds real acceptance tests
+and a local demo setup; its combined CI remains the acceptance gate.
+
+Do not use PR-only catalog API routes as production runbook commands until
+PR #12 is merged, the acceptance suite passes and the application is actually
+deployed with migration `0007_catalog_integrity`.
 
 The SQL in this document is read-only unless explicitly labelled. Never write
 directly to catalog tables to repair an ingestion result. Use the authenticated
@@ -34,11 +40,11 @@ git rev-parse HEAD
 alembic current
 ```
 
-The repository's latest reviewed main CI run is
-[48777963070](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777963070)
-for commit `5809138b84a2ae964751f12486328513cbecf6ae`. It passed the existing
-Python/Java checks and applied the current Alembic schema. A deployed
-environment can still differ, so verify its own revision.
+Current main commit `c87bac887126ca00306c257a31c06d4565639bf1` passed CI
+run [48794032806](https://github.com/sharanyasharma8/integration-hub/actions/runs/48794032806):
+171 Python tests, 79% coverage, 20 Java tests, Ruff, PostgreSQL migration
+checks and Docker validation. A deployed environment can still differ, so
+verify its own revision.
 
 ### Check process, dependencies and existing metrics
 
@@ -49,8 +55,9 @@ environment can still differ, so verify its own revision.
 | Prometheus | `GET /api/v1/metrics` | Current HTTP and webhook metrics; production requires `X-Metrics-Token` |
 
 A ready response does not establish partner availability or catalog freshness.
-Main metrics do not expose catalog processing measurements. PR #12 adds the
-catalog series listed in Section 8, but they are not merged.
+Current main metrics expose HTTP and webhook measurements. PR #12 adds the
+catalog series listed in Section 8; those ingestion metrics are not merged
+into main until PR #12 lands.
 
 ## 3. Integration and partner configuration
 
@@ -334,9 +341,11 @@ Source selection:
   response receipt), replay makes a new bounded partner request using the
   currently configured endpoint.
 
-Replay is appropriate only after correcting the underlying cause. Correct
+Replay is appropriate only after correcting the underlying cause and waiting
+until any recorded `retry_not_before` time. Correct
 credentials/configuration or partner availability first; then replay the
-original run. Do not replay a run in `processing`. When replaying a stored
+original run. Do not replay a run in `processing` or before the partner's
+Retry-After restriction expires. When replaying a stored
 older source snapshot, source timestamp rules prevent it overwriting a newer
 product; older records are marked `stale` and equal-timestamp conflicting
 records are rejected.
@@ -362,16 +371,16 @@ leave a `processing` run. PR #12 has no stale-processing reaper or automatic
 replay scheduler. Do not assume such a run self-recovers; preserve its ID and
 escalate for application-level recovery.
 
-The transaction-failure counter regression passes on the current Account 3
-head. Account 4's no-run health regression is authored but has not yet executed
-against the combined PR stack. Do not treat branch CI as production
-operational acceptance.
+The transaction-failure audit/counter regression passed in the current
+integrated Account 3 CI. Account 4's no-run health regression is present on
+the integrated PR #9 branch; its combined CI result remains pending. Branch
+CI is not production operational acceptance.
 
 
 
 ## 8. Observability and logs
 
-### Catalog Prometheus measurements (PR #12; not on main)
+### Catalog Prometheus measurements (integrated PR #12 branch; not on main)
 
 | Metric | Type | Labels / source |
 |---|---|---|
@@ -399,8 +408,9 @@ newline characters. The Account 4 parser regression is in
 `tests/catalog/operations/test_catalog_metrics_acceptance.py`; it scrapes
 `/api/v1/metrics`, parses with
 `prometheus_client.parser.text_string_to_metric_families` and reconciles
-series with PostgreSQL. This test is currently skipped on the main-based
-PR #9 branch and has not yet produced a parser/reconciliation pass.
+series with PostgreSQL. The parser/reconciliation test is now on the integrated PR #9 branch beside
+the actual ingestion service and adapters. Its combined CI result is pending;
+do not treat authored code as a passing parser/reconciliation check.
 
 ### Useful structured log fields
 

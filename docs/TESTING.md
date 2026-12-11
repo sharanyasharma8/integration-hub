@@ -33,101 +33,54 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Commit: `5809138b84a2ae964751f12486328513cbecf6ae`
-- CI run: [48777963070](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777963070)
+- Commit: `c87bac887126ca00306c257a31c06d4565639bf1`
+- CI run: [48794032806](https://github.com/sharanyasharma8/integration-hub/actions/runs/48794032806)
 - Date: 11 December 2026
-- Python: **89 passed**, **76% line coverage**
+- Python: **171 passed**, **79% repository line coverage**
 - Java: **20 passed**
 - Ruff and both CI jobs: passed
-- PostgreSQL migrations and live integration suite: passed
+- PostgreSQL migration and integration checks: passed
 - Docker/Compose and production image checks: passed
 
-These figures belong only to the exact main commit and run above.
+Current main contains catalog domain migrations 0006/0007, the corrected
+canonical identity and availability contract, Alpha/Beta adapters, the
+one-shot partner HTTP client and deterministic development simulators.
+Catalog ingestion routes and orchestration remain in PR #12 until merged.
 
+## Integrated catalog implementation evidence
 
-PR #12 corrects the custom metrics newline formatter and adds database-derived
-catalog series. Account 4 has added a Prometheus parser-level regression and
-PostgreSQL reconciliation test, but it is one of the 13 skipped catalog cases
-in PR #9's current main-based CI. It has not yet executed.
+Account 3's integrated branch head
+`4f6da3b8ad433270bf69cb5d30e878807cc491d5` passed CI run
+[48795394003](https://github.com/sharanyasharma8/integration-hub/actions/runs/48795394003):
+**233 Python passed**, **82% repository coverage**, and both workflow jobs
+passed, including the Java worker checks. Ruff, compilation, PostgreSQL
+migration/integration and Docker validation passed. The four adapter/simulator
+failures on the preceding head were caused by the missing
+`PartnerHttpClient.total_timeout` interface; that interface and its
+slow-response regression are now included on this green integrated head.
 
-## Account 4 regression PR evidence
+The integrated PR #12 branch includes:
+- Real Alpha/Beta adapter + HTTP-client + PostgreSQL ingestion tests.
+- Nullable nested child availability and nested modifier option presence.
+- Bounded request deadlines, retry/replay and Retry-After deferral.
+- Atomic catalog/outbox commit and failed-run audit handling.
+- Catalog Prometheus metrics and parser regression for its formatter.
 
-Draft PR #9 adds three PostgreSQL-backed test scenarios:
+## Account 4 integrated acceptance
 
-- `tests/test_api_regressions.py`: API-key lifecycle, integration ownership,
-  webhook lifecycle, secret non-disclosure, event idempotency, delivery
-  history, manual retry and cross-tenant access boundaries.
-- `tests/test_webhook_exhaustion.py`: controlled 503 responses through the
-  configured webhook retry limit, verifying `EXHAUSTED` and no extra attempt.
+PR #9 now contains an integrated branch with the PR #12 ingestion code,
+merged PR #10 partner implementation, PostgreSQL acceptance support, metrics
+reconciliation, demo setup and API/webhook regressions.
 
-The latest Account 4 PR-head CI run
-[48789752951](https://github.com/sharanyasharma8/integration-hub/actions/runs/48789752951)
-passed on commit `7485797a47e7b46cdb9c8a3a1a2133c734b6c5b8` with
-**92 Python tests**, **13 skipped**, **83% line coverage** and **20 Java
-tests**. Ruff, PostgreSQL migration/integration, Docker and Java checks passed.
-The 13 skips are the unmerged catalog acceptance cases.
+The catalog acceptance modules no longer use `pytest.importorskip` guards
+for required application modules. The combined PR #9 CI result is pending.
+Until that exact run completes, do not claim that its new Alpha/Beta
+end-to-end, Retry-After, outbox, transaction-failure, no-run health and
+Prometheus/database-reconciliation cases have passed.
 
-## Catalog domain and adapter test coverage
-
-The canonical catalog model and DTO tests from migration 0006 are on main:
-- `tests/catalog/test_catalog_models.py`: PostgreSQL model relationships,
-  uniqueness constraints, child cascades and database metadata alignment.
-- `tests/catalog/test_catalog_schemas.py`: DTO field-presence semantics,
-  explicit null/empty handling, record-level errors, whole-snapshot validation
-  and Decimal values.
-
-Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in open
-PR #10, not current main. Its source CI run
-[48782496379](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782496379)
-passed **153 Python tests** (one skipped), **79% coverage** and **20 Java
-tests** on source head `a9f2e3dd197498866fdb88b17beb24d81789c29`. The current
-PR head `d6c6a50ce2e0b6b8fad591cd4f05d291dd8e3c45` adds a documentation-only
-adapter contract update; the adapter source tested by run 48782496379 is
-unchanged. PR #10 remains draft and is not merged into main.
-
-## Account 1 integrity correction
-
-Account 1's open PR #11 adds migration `0007_catalog_integrity`, required
-external merchant/store snapshot identity fields, composite product ownership
-constraints and nullable child availability. Its latest CI run
-[48782206991](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782206991)
-passed **93 Python tests**, **76% coverage** and **20 Java tests** on head
-`5ab27236e0420a37e49dbdf83c197a66d72713fa`. PR #11 is not merged into main.
-
-## Catalog end-to-end and operational acceptance
-
-The real catalog acceptance implementation now exists in:
-- `tests/catalog/integration/support.py`: PostgreSQL fixture, authenticated
-  FastAPI TestClient, real CatalogIngestionService/adapter registry and
-  PartnerHttpClient wired to deterministic HTTPX MockTransport responses.
-- `tests/catalog/integration/test_partner_catalog_acceptance.py`: Alpha/Beta
-  sync, equivalent canonical entities, partial patch/null/empty, malformed
-  records, stale snapshots, timeout/429/503/401, retry exhaustion/replay,
-  identity rejection, transaction/outbox rollback and health no-run regression.
-- `tests/catalog/operations/test_catalog_metrics_acceptance.py`: Prometheus
-  text parser plus PostgreSQL reconciliation for webhook and catalog series.
-
-These modules use pytest `importorskip` guards while the main-based PR #9
-branch lacks the unmerged PR #10/12 routes and partner client. That is why all
-13 parameter-expanded catalog cases are skipped in run 48789752951. Do not
-treat the skips as passing E2E evidence. Once upstream PRs are rebased/merged
-into the PR #9 test base, the guards will resolve and tests will execute
-against PostgreSQL/Alembic and the real adapter/service code. No fake
-application implementation or public network dependency is used.
-
-### Upstream CI gates
-
-- PR #11: run 48782206991 passed 93 Python tests, 76% coverage and 20 Java.
-- PR #10 source: run 48782496379 passed 153 Python tests (one skipped), 79%
-  coverage and 20 Java. The current PR head adds docs only over that source.
-- PR #12 latest head `e27704d5294cc2ec773ca7972b94ffa0589844eb`: run
-  [48790136702](https://github.com/sharanyasharma8/integration-hub/actions/runs/48790136702)
-  passed 135 Python tests, skipped 4, reported 80% coverage and passed 20
-  Java tests. The earlier transaction-failure counter and omitted-child-
-  availability regressions now pass. PR #12 remains based on main rather than
-  PR #10, so integrated Alpha/Beta tests remain pending.
-- PR #12 currently targets main, not PR #10. Rebase it onto PR #10 before
-  running the combined Alpha/Beta acceptance matrix.
+The local demo setup script requires an existing owner's JWT and now refuses
+non-loopback API origins. It does not configure production partners or claim
+live partner connectivity.
 
 ## Evidence boundaries
 
