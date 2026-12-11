@@ -64,6 +64,19 @@ class CatalogRepository:
             statement = statement.with_for_update()
         return self.db.execute(statement).scalar_one_or_none()
 
+    def get_other_connection_for_store(
+        self,
+        store_id: uuid.UUID,
+        integration_id: uuid.UUID,
+    ) -> CatalogConnection | None:
+        """Return a connection that already claims this store for another integration."""
+        return self.db.execute(
+            select(CatalogConnection).where(
+                CatalogConnection.store_id == store_id,
+                CatalogConnection.integration_id != integration_id,
+            ).limit(1)
+        ).scalar_one_or_none()
+
     def get_connection(
         self, integration_id: uuid.UUID, *, for_update: bool = False
     ) -> CatalogConnection | None:
