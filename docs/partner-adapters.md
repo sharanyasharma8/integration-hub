@@ -176,11 +176,20 @@ partner endpoints must use HTTPS; HTTP is allowed only for loopback simulators.
 Redirects are not followed. The client uses explicit connect/read/write/pool
 timeouts, reads decoded response bytes in bounded chunks before JSON parsing,
 checks the content type and performs exactly one request. When `total_timeout`
-is supplied, each phase timeout is capped by that budget and the client checks
-a monotonic deadline before/after response phases and between streamed chunks.
-This detects an overrun and rejects the response, but the synchronous client
-cannot forcibly interrupt a read already in progress. Treat this as a
-best-effort total budget, not a guaranteed hard wall-clock ceiling.
+is supplied, each phase is initially capped by that budget. After response
+headers arrive, the default HTTP/1.1 network stream applies the current remaining
+monotonic budget to each blocking socket read, not just the original timeout;
+the client also checks the deadline before and after each streamed chunk. This
+prevents a later body read from reusing the full original budget after headers
+or earlier chunks have consumed time.
+
+This remains a best-effort total budget rather than a guaranteed hard wall-clock
+ceiling. The synchronous client cannot asynchronously cancel an already-running
+read; each socket read is instead started with a timeout no greater than the
+remaining budget. Operating-system scheduling and lower-level TLS behavior may
+still cause a small overrun. Injected custom transports that do not expose the
+default HTTPX/HTTPcore network stream receive the monotonic before/after checks
+but may not provide the same per-socket-read enforcement.
 Credentials,
 sensitive headers and response bodies are never logged.
 
