@@ -43,7 +43,7 @@ passed 171 Python tests, 79% repository coverage and 20 Java tests.
 | [#10](https://github.com/sharanyasharma8/integration-hub/pull/10) | Alpha/Beta adapters, HTTP client, simulators | Merged into main; CI 48793630888 passed 171 Python tests, 79% coverage and 20 Java tests | Merged |
 | [#13](https://github.com/sharanyasharma8/integration-hub/pull/13) | Partner HTTP client best-effort total request budget | [CI 48802582146](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802582146) passed 178 Python tests, 79% coverage, 20 Java tests; both jobs passed | Open, not merged |
 | [#12](https://github.com/sharanyasharma8/integration-hub/pull/12) | Catalog ingestion service, APIs, retry/replay, outbox and metrics | Head `e540f5e`, based on PR #13; covered by integrated PR #9 [CI 48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716) | Draft, not merged |
-| [#9](https://github.com/sharanyasharma8/integration-hub/pull/9) | Catalog E2E acceptance, metrics reconciliation, demo setup and docs | Head `66d9880`; [CI 48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716) passed 299 Python tests, 86% coverage, 0 skips and 20 Java tests | Draft, not merged |
+| [#9](https://github.com/sharanyasharma8/integration-hub/pull/9) | Catalog E2E acceptance, metrics reconciliation, demo setup and docs | Code/test head `66d9880` passed CI 48802872716 (299 Python, 86% coverage, 0 skips, 20 Java); later docs-only commits still need CI | Draft, not merged |
 
 The dependency chain is now PR #13 → PR #12 → PR #9; PRs #10 and #11 are
 already merged into main. PR #9's exact integrated head has a green CI run:
