@@ -12,14 +12,21 @@ DTOs, Alpha/Beta adapters, the bounded one-shot partner HTTP client and
 development-only deterministic simulators. It does **not** yet contain the
 catalog sync/ingestion routes.
 
+The best-effort total-timeout change is PR #13
+(https://github.com/sharanyasharma8/integration-hub/pull/13), based on main
+and green in CI run 48802582146 (178 Python tests, 79% coverage, 20 Java
+tests; both jobs passed).
+
 The operational API and ingestion service are implemented on draft PR #12,
-now based on current main and the merged partner adapter implementation.
-Integrated head:
-`4f6da3b8ad433270bf69cb5d30e878807cc491d5`. CI run
-[48795394003](https://github.com/sharanyasharma8/integration-hub/actions/runs/48795394003)
-passed 233 Python tests, 82% repository coverage, and both Python/PostgreSQL
-and Java-worker jobs. The integrated PR #9 branch adds real acceptance tests
-and a local demo setup; its combined CI remains the acceptance gate.
+based on PR #13 at `be5e2c0c03ca06ba742c5abba5895a57173beb25`. Current head:
+`e540f5e7993f959872b8daeccf7d5859e228b5ac`. The integrated PR #9 branch
+is based on that exact head. Its CI run 48802872716 passed 299 Python tests,
+86% repository coverage, zero skips and all 20 Java-worker tests; both jobs
+passed. This includes the real partner adapters, ingestion API/service,
+PostgreSQL, retry/replay, transaction/outbox and metrics acceptance tests.
+
+PRs #9, #12 and #13 are still unmerged. Branch CI does not make the
+catalog routes available on current main or prove a production deployment.
 
 Do not use PR-only catalog API routes as production runbook commands until
 PR #12 is merged, the acceptance suite passes and the application is actually

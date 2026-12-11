@@ -11,24 +11,28 @@ migration `0007_catalog_integrity`, the required external merchant/store
 snapshot identifiers, nullable child availability, and the Alpha/Beta partner
 adapters, HTTP client and local simulators.
 
+**Partner timeout branch:** PR #13
+(https://github.com/sharanyasharma8/integration-hub/pull/13) adds best-effort
+total-request-budget checks to the one-shot partner HTTP client. Its CI run
+[48802582146](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802582146)
+passed 178 Python tests, 79% repository coverage and all 20 Java-worker tests.
+
 **Catalog ingestion branch:** PR #12
-(https://github.com/sharanyasharma8/integration-hub/pull/12) is based on that
-current mainline and includes the actual partner implementation in its
-ancestry. Integrated head:
-`4f6da3b8ad433270bf69cb5d30e878807cc491d5`. CI run
-[48795394003](https://github.com/sharanyasharma8/integration-hub/actions/runs/48795394003)
-passed both jobs: 233 Python tests, 82% repository line coverage, and the
-Java-worker PostgreSQL/lease/transaction and image checks. This branch adds
-the synchronous ingestion API/service, record-level PostgreSQL persistence,
-retry/replay, completion outbox integration and catalog metrics. It is not
-merged into `main`.
+(https://github.com/sharanyasharma8/integration-hub/pull/12) is based on PR #13
+at `be5e2c0c03ca06ba742c5abba5895a57173beb25`. Current head:
+`e540f5e7993f959872b8daeccf7d5859e228b5ac`. It adds the synchronous
+ingestion API/service, record-level PostgreSQL persistence, retry/replay,
+completion outbox integration and catalog metrics. It remains unmerged.
 
 **Acceptance/documentation branch:** PR #9
-(https://github.com/sharanyasharma8/integration-hub/pull/9) has now been
-combined with the integrated PR #12 branch. Its current integrated head is
-being validated. Do not report its new end-to-end scenarios as passing until
-the CI run for that combined head completes and the test log shows that the
-acceptance modules executed.
+(https://github.com/sharanyasharma8/integration-hub/pull/9) is based on that
+exact PR #12 head. Its code/test head
+`66d9880de681ee04990748e94db1264557ba9679` passed integrated CI
+[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716):
+299 Python tests, 86% repository line coverage, no skipped tests, and all
+20 Java-worker tests; both jobs passed. This run executed the real Alpha/Beta
+adapter/service/API acceptance and Prometheus parser/database reconciliation
+tests. A later docs-only commit refreshes evidence on the current PR #9 head.
 
 Alpha and Beta are deterministic simulated partners. No live partner traffic,
 production merchant data or production deployment is claimed.
@@ -285,9 +289,9 @@ as catalog products, record audit rows and the terminal run status.
 A successful notification intent must not survive rollback of that
 transaction. A transaction-level commit exception is caught and the service attempts to
 persist a failed run and failed record audit outcomes in a separate transaction
-after rolling back catalog/outbox writes. The integrated PR #12 CI run 48795394003
-passed the corresponding regression. This remains branch evidence until the
-stack is rebased and integrated with the real adapters.
+after rolling back catalog/outbox writes. The integrated PR #9 CI run 48802872716 passed the corresponding
+transaction-failure regression together with the real Alpha/Beta adapter
+acceptance. This remains branch evidence until the feature PRs are merged.
 
 ## 12. Observability
 
