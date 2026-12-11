@@ -278,6 +278,10 @@ Before applying the Blueprint:
 
 Detailed steps, secret rotation and rollback notes are in [the Render deployment runbook](docs/RENDER_DEPLOYMENT.md). Do not deploy production secrets through a committed \`.env\` file.
 
+### Free-tier demo deployment
+
+A separate, non-production [free-tier staging Blueprint](render.staging.yaml) is maintained on the `ops/integrationhub-staging` branch. It uses one Render Free web service to supervise both FastAPI and the Python/RQ worker, plus one Render Free Key Value instance. PostgreSQL must be supplied by a separate free provider because this Render workspace already uses its free Postgres allocation. The demo has cold starts, ephemeral Redis, limited monthly quotas and no continuous worker availability; it must not be described as production-grade or as providing durable webhook processing. See [Free-tier staging operations](docs/FREE_TIER_STAGING.md) for exact setup steps and limitations.
+
 ## Research and design references
 
 The implementation uses established distributed-systems principles; the papers below are design references, not claims that the project reproduces their results.
