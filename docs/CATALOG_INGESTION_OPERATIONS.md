@@ -95,9 +95,11 @@ to a store owned by a different merchant. If this query returns no row, check
 that the Integration and catalog connection were actually configured. Do not
 infer a partner type from an integration name.
 
-The current code stores `last_sync_at` and
-`last_successful_sync_at`; the workflow that updates them is still pending.
-A null timestamp is not evidence of a successful sync.
+The integrated PR #12 service updates `last_sync_at` for completed/failed
+attempts and updates `last_successful_sync_at` only when at least one record
+has a successful outcome (`created`, `updated` or `unchanged`). A null
+successful timestamp therefore means no ingestion has yet produced a
+successful record outcome.
 
 ## 4. Inspect ingestion history and record outcomes
 
@@ -279,7 +281,7 @@ contains `id` (run ID), `status`, `payload_hash`, record counts,
 `service.repo.list_runs(...)[0]` selects the returned `items` list. Its
 subsequent truthiness check returns `last_run_status=None` when the list is
 empty. The dedicated Account 4 health regression is included in the integrated
-PR #9 branch; its combined CI execution is pending.
+PR #9 branch; the no-run health regression passed in CI run 48802872716.
 
 ### Retry defaults and classifications
 
@@ -372,9 +374,10 @@ replay scheduler. Do not assume such a run self-recovers; preserve its ID and
 escalate for application-level recovery.
 
 The transaction-failure audit/counter regression passed in the current
-integrated Account 3 CI. Account 4's no-run health regression is present on
-the integrated PR #9 branch; its combined CI result remains pending. Branch
-CI is not production operational acceptance.
+integrated Account 3 CI. Account 4's no-run health regression passed in integrated PR #9 CI run
+48802872716. The suite also passed the real Alpha/Beta end-to-end, transaction
+rollback and Prometheus parser/database reconciliation tests. Branch CI is
+not production operational acceptance.
 
 
 
@@ -408,9 +411,8 @@ newline characters. The Account 4 parser regression is in
 `tests/catalog/operations/test_catalog_metrics_acceptance.py`; it scrapes
 `/api/v1/metrics`, parses with
 `prometheus_client.parser.text_string_to_metric_families` and reconciles
-series with PostgreSQL. The parser/reconciliation test is now on the integrated PR #9 branch beside
-the actual ingestion service and adapters. Its combined CI result is pending;
-do not treat authored code as a passing parser/reconciliation check.
+series with PostgreSQL. The parser/reconciliation test is on the integrated PR #9 branch beside the
+actual ingestion service and adapters, and passed in CI run 48802872716.
 
 ### Useful structured log fields
 
@@ -454,17 +456,18 @@ bytes or secrets in routine investigations.
 
 | Boundary | Meaning | Current evidence |
 |---|---|---|
-| Failed partner HTTP request | Partner call did not yield a usable response | PR #12 branch persists a failed run and safe classification; latest CI is green, but integrated E2E is pending |
-| Rejected individual product | One source record failed validation | PR #12 branch uses per-record audit rows and quarantine response |
-| Partially successful catalog run | Some accepted records plus rejected/failed records | PR #12 branch returns `completed_with_errors`; integrated E2E not run |
-| Fully failed ingestion | Transport, configuration, envelope or identity failure | PR #12 branch returns `failed`; verify run detail and no catalog writes |
-| Exhausted catalog retry | Configured partner retry budget consumed | Three attempts maximum by default; replay route exists on PR #12 |
-| Successful replay | Reprocessing completed with expected persistent state | New replay run links through `replay_of_run_id`; no manual production drill performed |
+| Failed partner HTTP request | Partner call did not yield a usable response | Failed-run classification and replay behaviour passed the integrated PR #9 CI |
+| Rejected individual product | One source record failed validation | Per-record audit rows and quarantine response passed PostgreSQL/API acceptance |
+| Partially successful catalog run | Some accepted records plus rejected/failed records | `completed_with_errors` and partial-success outcomes passed the integrated acceptance suite |
+| Fully failed ingestion | Transport, configuration, envelope or identity failure | `failed` run and absence of catalog writes passed the integrated acceptance suite |
+| Exhausted catalog retry | Configured partner retry budget consumed | Three attempts maximum; exhaustion/replay recovery covered by CI |
+| Successful replay | Reprocessing completed with expected persistent state | New replay run links through `replay_of_run_id`; production recovery drill not performed |
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. PR #12 remains unmerged and has open
-acceptance defects; use its route behaviour only in a branch test environment.
+is not proof that a sync is running. The implementation and acceptance suite
+are branch-verified, but PRs #9, #12 and #13 must still merge and be deployed
+before this can be treated as an available production workflow.
 
 ## 10. Release handoff checklist
 

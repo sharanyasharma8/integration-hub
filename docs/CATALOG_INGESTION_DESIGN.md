@@ -309,8 +309,8 @@ store, integration or run IDs or raw error messages are used as labels.
 The custom metric formatter in PR #12 uses real newline delimiters and fixes
 the previously identified webhook exposition defect. PR #9 includes a
 Prometheus text parser regression and database reconciliation test. The
-test is now present alongside the integrated route/partner stack on the PR #9
-branch; its result remains pending the combined PR #9 CI run.
+test is present alongside the integrated route/partner stack on the PR #9
+branch and passed in integrated CI run 48802872716.
 
 ## 13. Limitations and next acceptance boundary
 
@@ -319,15 +319,19 @@ The current implementation boundary is:
 - Current `main` (`c87bac887126ca00306c257a31c06d4565639bf1`) contains
   catalog domain integrity, migrations 0006/0007, Alpha/Beta adapters,
   bounded one-shot HTTP client and local development simulators.
-- PR #12's integrated head
-  `4f6da3b8ad433270bf69cb5d30e878807cc491d5` adds the synchronous ingestion
-  API/service, PostgreSQL audit and upsert behaviour, retry/replay,
-  outbox integration and catalog metrics. Its CI run 48795394003 passed
-  233 Python tests with 82% repository coverage and both workflow jobs.
-- PR #9 now contains the catalog acceptance modules and local demo setup on
-  top of the integrated PR #12 branch. Its combined CI run is still required
-  to establish end-to-end acceptance. Required application modules are no
-  longer hidden behind import-skip guards.
+- PR #13 adds the partner HTTP client's best-effort total request budget.
+  Its exact CI run 48802582146 passed 178 Python tests, 79% repository
+  coverage, 20 Java tests and both workflow jobs.
+- PR #12 head `e540f5e7993f959872b8daeccf7d5859e228b5ac` is based on PR #13
+  and adds synchronous ingestion APIs/service, PostgreSQL audit and upsert
+  behaviour, retry/replay, outbox integration and catalog metrics.
+- PR #9 head `66d9880de681ee04990748e94db1264557ba9679` is based on PR #12.
+  Integrated CI run 48802872716 passed **299 Python tests**, **86% repository
+  coverage**, **0 skipped tests**, and all **20 Java-worker tests**; both jobs
+  passed. The combined run includes the actual Alpha/Beta adapter/service/API
+  acceptance and Prometheus parser/database reconciliation tests.
+- PRs #9, #12 and #13 remain unmerged. Their features are branch-verified,
+  not yet available on main.
 - No live partner endpoints, production merchant traffic, production load
   test, Render deployment or manual recovery drill is claimed.
 - No automatic stale-processing reaper or background catalog worker exists.
@@ -340,29 +344,8 @@ The current implementation boundary is:
   observable, but automated canonical category mapping and an operator
   mutation endpoint remain outside the current scope.
 
-The feature is accepted only after PR #12 and PR #9 have green integrated
-checks, the combined acceptance tests execute rather than skip, and the
-documentation is reconciled to the final merged `main` commit.
+The integrated code and acceptance suite are branch-verified. The remaining
+release gate is the ordered merge of PR #13, PR #12 and PR #9, followed by a
+fresh CI run on main and deployment/migration verification in the target
+environment.
 
-
-
-The source implementation is ahead of main, but final acceptance remains
-incomplete:
-- Main contains the catalog domain/DTO migration 0006 only.
-- PR #11 migration 0007 and external identity/composite ownership correction
-  passed branch CI but are unmerged.
-- PR #10 Alpha/Beta adapters passed branch CI but are unmerged.
-- PR #12 contains ingestion routes/service/metrics and its latest CI is green
-  (233 Python passed, 82% coverage, 20 Java passed). The Account 4
-  no-run health regression has not yet executed against that route.
-- PR #12 still targets main and does not include PR #10 as an ancestor.
-  Rebase/retarget it before testing the actual adapter/service combination.
-- PR #9 acceptance modules are present, but 13 catalog test cases were
-  skipped in its latest green main-based CI.
-- No live partner endpoints, production merchant traffic, production load
-  test or manual recovery drill is claimed.
-
-The implementation becomes an accepted end-to-end design only after the PRs
-merge in dependency order, the 13 catalog acceptance cases execute against
-the integrated PostgreSQL schema, Prometheus output parses, and DB metrics
-reconcile to persisted facts.

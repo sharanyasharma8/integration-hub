@@ -15,17 +15,21 @@ Account 1's PR #11 and Account 2's PR #10 are merged into main. Main now
 contains migration 0007, the corrected snapshot identity/availability
 contract, Alpha/Beta adapters, the partner HTTP client and local simulators.
 
-Account 3's integrated branch head
-`4f6da3b8ad433270bf69cb5d30e878807cc491d5` passed CI run
-[48795394003](https://github.com/sharanyasharma8/integration-hub/actions/runs/48795394003):
-**233 Python passed**, **82% repository coverage**, and both workflow jobs
-passed, including the Java-worker checks. This branch contains the real
-partner package and ingestion implementation together.
+Account 3's current head
+`e540f5e7993f959872b8daeccf7d5859e228b5ac` is based on PR #13, which adds
+the best-effort total-request-budget check. PR #13 CI run 48802582146 passed
+178 Python tests, 79% coverage and 20 Java tests; both jobs passed.
 
-Account 4's integrated PR #9 branch now contains the Account 3 implementation,
-partner adapters, demo setup and catalog/metrics acceptance tests. Its
-combined CI run is pending. Do not claim the acceptance matrix passed until
-that exact run demonstrates the tests executed rather than skipped.
+Account 4's integrated PR #9 head
+`66d9880de681ee04990748e94db1264557ba9679` is based on that exact Account 3
+head. Combined CI run [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
+and all **20 Java-worker tests**; both jobs passed. This run includes the
+real Alpha/Beta adapters, actual ingestion service/API, PostgreSQL persistence,
+retry/replay, outbox/rollback, health and metrics parser/reconciliation tests.
+
+PRs #9, #12 and #13 remain open/unmerged. These are verified feature-branch
+results, not a green build of the eventual merged main commit.
 
 Do not aggregate branch numbers into a single main result. A test is not
 accepted merely because a separate upstream PR passed CI.
@@ -94,27 +98,27 @@ availability semantics.
 | Cross-tenant delivery history and retry are rejected | Same test | FastAPI + PostgreSQL | PR #9 CI 48782116096 |
 | Bounded webhook retry budget ends in EXHAUSTED without attempt three | `tests/test_webhook_exhaustion.py::test_retry_budget_exhaustion_stops_after_configured_attempts` | PostgreSQL + controlled receiver transport | PR #9 CI 48782116096 |
 
-These regression tests have passed in their earlier Account 4 branch run; the
-final PR-head CI evidence for the combined branch is still pending.
+These regression tests also passed in the integrated PR #9 CI run
+48802872716.
 
 ## Account 4 catalog acceptance implementation (integrated PR #9 branch)
 
 | Requirement / behaviour | Test path | Type | Current evidence |
 |---|---|---|---|
-| Alpha flat `alpha-v1` full catalog persisted via real adapter/service/API | `tests/catalog/integration/test_partner_catalog_acceptance.py::test_partner_alpha_and_beta_api_sync_persist_full_catalog_and_reuse_idempotency_key` | FastAPI + PostgreSQL + controlled HTTP | Authored; awaiting combined PR #9 CI |
-| Beta nested `beta-v2` full catalog persisted via real adapter/service/API | Same parameterized Alpha/Beta test | FastAPI + PostgreSQL + controlled HTTP | Authored; awaiting combined PR #9 CI |
-| Equivalent Alpha/Beta envelopes yield equivalent canonical products and child entities | `test_equivalent_alpha_and_beta_envelopes_create_equivalent_canonical_entities` | FastAPI + PostgreSQL + controlled HTTP | Authored; awaiting combined PR #9 CI |
-| Idempotency-key repeat reuses run and creates no duplicate products | Full catalog sync test | FastAPI + PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Newer partial update preserves omitted attributes/children | `test_partial_updates_explicit_null_empty_collections_malformed_records_and_stale_snapshot` | PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Explicit null clears nullable description; explicit empty lists clear variants/modifiers | Same data-quality test | PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Malformed product quarantined while valid product is ingested | Same data-quality test | PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Older snapshot is recorded stale and cannot regress product state | Same data-quality test | PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Timeout, 429, 503 retry; 401 is terminal | `test_partner_timeout_429_503_and_authentication_failure_classification` | HTTPX MockTransport + PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Retry exhaustion, replay after partner recovery, replay idempotency and no duplicates | `test_retry_exhaustion_then_replay_recovers_once_without_duplicate_products` | FastAPI + PostgreSQL + controlled HTTP | Authored; awaiting combined PR #9 CI |
-| Unexpected merchant/store identity rejected before catalog writes | `test_unexpected_partner_merchant_or_store_identity_is_rejected_before_any_catalog_write` | FastAPI + PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Product and completion outbox roll back together on commit failure | `test_catalog_products_and_completion_outbox_roll_back_together_on_commit_failure` | PostgreSQL fault injection | Authored; awaiting combined PR #9 CI |
-| Empty-history health returns null last-run status | `test_health_endpoint_returns_null_last_run_when_catalog_has_not_synced` | FastAPI + PostgreSQL | Authored; awaiting combined PR #9 CI |
-| Prometheus output parses and DB-derived metrics reconcile with PostgreSQL | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus text parser | Authored; awaiting combined PR #9 CI |
+| Alpha flat `alpha-v1` full catalog persisted via real adapter/service/API | `tests/catalog/integration/test_partner_catalog_acceptance.py::test_partner_alpha_and_beta_api_sync_persist_full_catalog_and_reuse_idempotency_key` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
+| Beta nested `beta-v2` full catalog persisted via real adapter/service/API | Same parameterized Alpha/Beta test | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
+| Equivalent Alpha/Beta envelopes yield equivalent canonical products and child entities | `test_equivalent_alpha_and_beta_envelopes_create_equivalent_canonical_entities` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
+| Idempotency-key repeat reuses run and creates no duplicate products | Full catalog sync test | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Newer partial update preserves omitted attributes/children | `test_partial_updates_explicit_null_empty_collections_malformed_records_and_stale_snapshot` | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Explicit null clears nullable description; explicit empty lists clear variants/modifiers | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Malformed product quarantined while valid product is ingested | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Older snapshot is recorded stale and cannot regress product state | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Timeout, 429, 503 retry; 401 is terminal | `test_partner_timeout_429_503_and_authentication_failure_classification` | HTTPX MockTransport + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Retry exhaustion, replay after partner recovery, replay idempotency and no duplicates | `test_retry_exhaustion_then_replay_recovers_once_without_duplicate_products` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
+| Unexpected merchant/store identity rejected before catalog writes | `test_unexpected_partner_merchant_or_store_identity_is_rejected_before_any_catalog_write` | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Product and completion outbox roll back together on commit failure | `test_catalog_products_and_completion_outbox_roll_back_together_on_commit_failure` | PostgreSQL fault injection | Passed in integrated PR #9 CI 48802872716 |
+| Empty-history health returns null last-run status | `test_health_endpoint_returns_null_last_run_when_catalog_has_not_synced` | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
+| Prometheus output parses and DB-derived metrics reconcile with PostgreSQL | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus text parser | Passed in integrated PR #9 CI 48802872716 |
 
 The acceptance support module uses the real FastAPI app, Account 3's
 `CatalogIngestionService`, the default Alpha/Beta adapter registry and the
@@ -123,20 +127,19 @@ real `PartnerHttpClient`. Only the HTTP transport is replaced by an
 Alembic-provisioned CI schema; no fake application service or public partner
 network is used.
 
-The acceptance scenarios above are now present on a branch whose history and
-tree include the merged partner implementation and integrated ingestion
-service. The required modules no longer use `pytest.importorskip` guards.
-The combined PR #9 CI run must confirm these tests are collected and executed;
-the previous main-based skip run is not evidence of acceptance. The health
-regression must verify HTTP 200 and a null last-run status for an empty run list.
+The acceptance scenarios above ran on a branch whose history and tree include
+the merged partner implementation and integrated ingestion service. Required
+modules no longer use `pytest.importorskip` guards. The integrated PR #9 CI
+run 48802872716 passed 299 tests with no skips. The health regression returned
+HTTP 200 and a null last-run status for an empty run list.
 
 
 ## Evidence categories
 
 - **Unit/contract:** deterministic DTO, adapter and data-quality behaviour.
 - **PostgreSQL integration:** real SQLAlchemy persistence against CI PostgreSQL
-  after Alembic migrations. The new PR #9 catalog acceptance cases are on the
-  integrated branch; their combined CI result is pending.
+  after Alembic migrations. The PR #9 integrated acceptance suite passed in
+  CI run 48802872716.
 - **Redis integration:** existing generic outbox and rate-limit tests use CI
   Redis; the catalog partner fetch itself is synchronous and does not use
   Redis as a job queue.
@@ -144,9 +147,10 @@ regression must verify HTTP 200 and a null last-run status for an empty run list
   with deterministic timeout/status/JSON fixtures. No public partner endpoint
   is contacted.
 - **CI:** cite the exact commit/run. Current main CI 48794032806 passed
-  171 Python tests, 79% coverage and 20 Java tests. Integrated PR #12 CI
-  48795394003 passed 233 Python tests, 82% coverage and both workflow jobs.
-  The combined PR #9 acceptance CI is pending.
+  171 Python tests, 79% coverage and 20 Java tests. PR #13 CI 48802582146
+  passed 178 Python tests, 79% coverage and 20 Java tests. Integrated PR #9
+  CI 48802872716 passed 299 Python tests, 86% coverage, 0 skips and 20 Java
+  tests; both jobs passed.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 

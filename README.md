@@ -28,8 +28,8 @@ The verified main commit is `c87bac887126ca00306c257a31c06d4565639bf1`
 | Catalog domain and migration 0006 | Implemented |
 | Catalog ownership constraints, migration 0007 and nullable child availability | Implemented |
 | Alpha/Beta adapters, canonical mapping, one-shot HTTP client and deterministic simulators | Implemented |
-| Catalog sync/replay API and ingestion service | Draft PR #12; integrated branch CI passed 233 Python tests, 82% coverage, and Java-worker checks; not merged |
-| Catalog acceptance and metrics/database reconciliation | Integrated PR #9 branch; combined CI pending |
+| Catalog sync/replay API and ingestion service | Draft PR #12, based on PR #13; included in integrated PR #9 CI (299 Python passed, 86% coverage, 0 skipped, 20 Java passed); not merged |
+| Catalog acceptance and metrics/database reconciliation | Draft PR #9; integrated CI run 48802872716 passed 299 Python tests, 86% coverage, 0 skips, and 20 Java tests |
 
 ### Verified branch and main CI evidence
 
@@ -41,13 +41,17 @@ passed 171 Python tests, 79% repository coverage and 20 Java tests.
 |---|---|---|---|
 | [#11](https://github.com/sharanyasharma8/integration-hub/pull/11) | Domain integrity and migration 0007 | Merged into main; validated by CI 48782206991 | Merged |
 | [#10](https://github.com/sharanyasharma8/integration-hub/pull/10) | Alpha/Beta adapters, HTTP client, simulators | Merged into main; CI 48793630888 passed 171 Python tests, 79% coverage and 20 Java tests | Merged |
-| [#12](https://github.com/sharanyasharma8/integration-hub/pull/12) | Catalog ingestion service, APIs, retry/replay, outbox and metrics | Integrated head `4f6da3b`; [CI 48795394003](https://github.com/sharanyasharma8/integration-hub/actions/runs/48795394003) passed 233 Python tests, 82% coverage and both workflow jobs | Draft, not merged |
-| [#9](https://github.com/sharanyasharma8/integration-hub/pull/9) | Catalog E2E acceptance, metrics reconciliation, demo setup and docs | Branch now contains the integrated PR #12 and has removed required-module skip guards; combined CI pending | Draft, not merged |
+| [#13](https://github.com/sharanyasharma8/integration-hub/pull/13) | Partner HTTP client best-effort total request budget | [CI 48802582146](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802582146) passed 178 Python tests, 79% coverage, 20 Java tests; both jobs passed | Open, not merged |
+| [#12](https://github.com/sharanyasharma8/integration-hub/pull/12) | Catalog ingestion service, APIs, retry/replay, outbox and metrics | Head `e540f5e`, based on PR #13; covered by integrated PR #9 [CI 48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716) | Draft, not merged |
+| [#9](https://github.com/sharanyasharma8/integration-hub/pull/9) | Catalog E2E acceptance, metrics reconciliation, demo setup and docs | Head `66d9880`; [CI 48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716) passed 299 Python tests, 86% coverage, 0 skips and 20 Java tests | Draft, not merged |
 
-The green PR #12 run is the first CI result on a branch whose history and tree
-include the merged Alpha/Beta partner implementation. It does not by itself
-prove that Account 4's additional acceptance tests have passed. The combined
-PR #9 run must demonstrate those tests executed rather than skipped.
+The dependency chain is now PR #13 → PR #12 → PR #9; PRs #10 and #11 are
+already merged into main. PR #9's exact integrated head has a green CI run:
+299 Python tests passed with 86% repository coverage and no skipped tests;
+the Java worker job passed all 20 tests. This run includes the real partner
+adapters, PostgreSQL ingestion service, Alpha/Beta HTTP simulator acceptance,
+transaction/outbox failure handling and Prometheus parser/database reconciliation.
+The feature PRs remain unmerged, so these capabilities are not yet on main.
 
 Main's own CI result and the feature-branch result are separate evidence.
 Do not combine their test counts into a single main result.
@@ -241,11 +245,12 @@ flowchart TD
 ```
 
 The integrated PR #12 branch implements the synchronous ingestion service/API,
-savepoint record processing, replay, outbox notification intents and catalog
-metrics. Its integrated CI run 48795394003 passed 233 Python tests with 82%
-coverage, and both workflow jobs passed. PR #12 remains unmerged. Account 4's
-combined acceptance CI is still required; no catalog production acceptance
-or live partner traffic is claimed.
+savepoint record processing, retry/replay, outbox notification intents and
+catalog metrics. Its current head is the base of PR #9 and is covered by the
+green integrated CI run 48802872716: 299 Python tests passed, repository
+coverage was 86%, no tests were skipped, and the Java worker passed 20 tests.
+PR #12 remains unmerged. No live partner traffic or production deployment is
+claimed.
 
 ### Code organization
 
@@ -362,9 +367,10 @@ WebhookDelivery outbox rows are committed in one final SQLAlchemy transaction.
 The event is created only when at least one record succeeded and contains
 aggregate counts/IDs, not raw catalog data. A transaction-level failure is
 intended to roll those writes back and persist a failed run separately, but
-The integrated PR #12 CI passed the transaction-failure audit/counter
-regression together with the actual Alpha/Beta adapter tests. PR #9 adds
-additional end-to-end scenarios; their combined CI is pending.
+The integrated PR #9 CI run 48802872716 passed the transaction-failure
+audit/counter regression together with the actual Alpha/Beta adapter tests.
+The CI suite also executes the no-run health and Prometheus parser/database
+reconciliation regressions.
 
 Replay creates a new run with `replay_of_run_id` and a stable key
 `replay-{original_run_id}`. When the original run has a stored raw snapshot,
@@ -386,15 +392,15 @@ original again returns the existing replay run.
 Database-derived metric labels are bounded partner/status/outcome values; they
 must not include product, merchant, store, integration or run IDs. PR #12
 corrects the metrics route's newline formatting. The Prometheus parser and PostgreSQL reconciliation test is present in the
-integrated PR #9 branch; its combined CI execution is pending.
+integrated PR #9 branch and passed in CI run 48802872716.
 
 ## Observability
 
 Main currently exposes HTTP and webhook metrics only. PR #12 adds
 the catalog series listed above and fixes the custom metric newline formatter.
 PR #9 contains a Prometheus parser/database reconciliation test on top of the
-integrated PR #12 code. Its combined CI result is pending; do not claim a
-parser/reconciliation pass until the exact test completes successfully.
+integrated PR #12 code. The exact combined PR #9 CI run 48802872716 passed
+with no skipped tests.
 
 For operational investigation, use the
 [Catalog ingestion operations runbook](docs/CATALOG_INGESTION_OPERATIONS.md).

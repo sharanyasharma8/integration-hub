@@ -49,15 +49,17 @@ Catalog ingestion routes and orchestration remain in PR #12 until merged.
 
 ## Integrated catalog implementation evidence
 
-Account 3's integrated branch head
-`4f6da3b8ad433270bf69cb5d30e878807cc491d5` passed CI run
-[48795394003](https://github.com/sharanyasharma8/integration-hub/actions/runs/48795394003):
-**233 Python passed**, **82% repository coverage**, and both workflow jobs
-passed, including the Java worker checks. Ruff, compilation, PostgreSQL
-migration/integration and Docker validation passed. The four adapter/simulator
-failures on the preceding head were caused by the missing
-`PartnerHttpClient.total_timeout` interface; that interface and its
-slow-response regression are now included on this green integrated head.
+Account 3's current head
+`e540f5e7993f959872b8daeccf7d5859e228b5ac` is based on PR #13. PR #13 CI
+run 48802582146 passed 178 Python tests, 79% coverage, 20 Java tests, Ruff
+and both workflow jobs.
+
+The integrated Account 4 PR #9 head
+`66d9880de681ee04990748e94db1264557ba9679` is based on that PR #12 head.
+CI run [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
+and all **20 Java-worker tests**. Ruff, Python compilation, PostgreSQL
+migrations/integration, Docker validation and both workflow jobs passed.
 
 The integrated PR #12 branch includes:
 - Real Alpha/Beta adapter + HTTP-client + PostgreSQL ingestion tests.
@@ -73,10 +75,10 @@ merged PR #10 partner implementation, PostgreSQL acceptance support, metrics
 reconciliation, demo setup and API/webhook regressions.
 
 The catalog acceptance modules no longer use `pytest.importorskip` guards
-for required application modules. The combined PR #9 CI result is pending.
-Until that exact run completes, do not claim that its new Alpha/Beta
-end-to-end, Retry-After, outbox, transaction-failure, no-run health and
-Prometheus/database-reconciliation cases have passed.
+for required application modules. The combined PR #9 CI run 48802872716 has passed with no skipped tests. Its
+new Alpha/Beta end-to-end, Retry-After, outbox, transaction-failure, no-run
+health and Prometheus/database-reconciliation tests are included in the 299
+passing Python tests.
 
 The local demo setup script requires an existing owner's JWT and now refuses
 non-loopback API origins. It does not configure production partners or claim
