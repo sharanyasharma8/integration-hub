@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+import time
+from datetime import datetime, timezone
+from email.utils import format_datetime
+
+import httpx
+import pytest
+
+from app.partners.client import PartnerHttpClient, parse_retry_after
+from app.partners.errors import (
+    PartnerFailureClassification,
+    PartnerMalformedResponseError,
+    PartnerTransportError,
+)
+
+
+BASE_URL = "https://partner.example.test/v1/catalog"
+
+
+def client_for(
+    handler,
+    *,
+    max_bytes: int = 1024,
+    total_timeout: float | None = None,
+) -> PartnerHttpClient:
+    return PartnerHttpClient(
+        BASE_URL,
+        max_response_bytes=max_bytes,
+        total_timeout=total_timeout,
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_one_request_parses_json_and_returns_typed_result() -> None:
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={"items": []}, headers={"Content-Type": "application/json"})
+
+    with client_for(handler) as client:
+        result = client.get_json()
+
+    assert result.status_code == 200
+    assert result.payload == {"items": []}
+    assert result.content_type == "application/json"
+    assert len(calls) == 1
+    assert calls[0].method == "GET"
+
+
+@pytest.mark.parametrize(
+    ("status", "classification"),
+    [
+        (500, PartnerFailureClassification.TRANSIENT),
+        (503, PartnerFailureClassification.TRANSIENT),
+        (429, PartnerFailureClassification.RATE_LIMITED),
+        (401, PartnerFailureClassification.AUTHENTICATION_FAILURE),
+        (403, PartnerFailureClassification.AUTHORIZATION_FAILURE),
+        (404, PartnerFailureClassification.HTTP_ERROR),
+    ],
+)
+def test_http_statuses_have_explicit_failure_classification(status, classification) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, headers={"Retry-After": "3"})
+
+    with client_for(handler) as client:
+        with pytest.raises(PartnerTransportError) as raised:
+            client.get_json()
+
+    assert raised.value.classification == classification
+    assert raised.value.status_code == status
+    if status == 429:
+        assert raised.value.retry_after_seconds == 3
+
+
+def test_retry_after_supports_delta_seconds_and_http_date() -> None:
+    now = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
+    http_date = format_datetime(datetime(2026, 12, 11, 10, 0, 8, tzinfo=timezone.utc))
+
+    assert parse_retry_after("4") == 4
+    assert parse_retry_after("-3") == 0
+    assert parse_retry_after(http_date, now=now) == 8
+    assert parse_retry_after("not-a-date") is None
+
+
+def test_read_and_connection_timeouts_are_transient_without_retrying() -> None:
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ReadTimeout("private transport detail", request=request)
+
+    with client_for(handler) as client:
+        with pytest.raises(PartnerTransportError) as raised:
+            client.get_json()
+
+    assert raised.value.classification == PartnerFailureClassification.TRANSIENT
+    assert len(calls) == 1
+    assert "private transport detail" not in str(raised.value)
+
+
+def test_oversized_response_is_rejected_before_json_parsing() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b'{"payload":"' + (b"x" * 100) + b'"}',
+            headers={"Content-Type": "application/json"},
+        )
+
+    with client_for(handler, max_bytes=20) as client:
+        with pytest.raises(PartnerMalformedResponseError) as raised:
+            client.get_json()
+
+    assert raised.value.classification == PartnerFailureClassification.MALFORMED_RESPONSE
+    assert "body-size" in str(raised.value)
+
+
+def test_malformed_json_and_non_json_content_types_are_rejected() -> None:
+    handlers = [
+        lambda request: httpx.Response(200, content=b"{", headers={"Content-Type": "application/json"}),
+        lambda request: httpx.Response(200, text="not json", headers={"Content-Type": "text/plain"}),
+    ]
+    for handler in handlers:
+        with client_for(handler) as client:
+            with pytest.raises(PartnerMalformedResponseError):
+                client.get_json()
+
+
+def test_redirects_are_not_followed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "https://elsewhere.example.test/"})
+
+    with client_for(handler) as client:
+        with pytest.raises(PartnerTransportError) as raised:
+            client.get_json()
+
+    assert raised.value.classification == PartnerFailureClassification.HTTP_ERROR
+    assert raised.value.status_code == 302
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://partner.example.test/catalog",
+        "https://user:pass@partner.example.test/catalog",
+        "https://partner.example.test/catalog?override=1",
+        "https://partner.example.test/catalog#frag",
+    ],
+)
+def test_client_rejects_untrusted_or_unsafe_endpoint_configuration(url: str) -> None:
+    with pytest.raises(ValueError):
+        PartnerHttpClient(url)
+
+
+def test_custom_headers_are_sent_without_being_exposed_in_errors() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer secret-token"
+        return httpx.Response(401)
+
+    with PartnerHttpClient(
+        BASE_URL,
+        headers={"Authorization": "Bearer secret-token"},
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(PartnerTransportError) as raised:
+            client.get_json()
+
+    assert "secret-token" not in str(raised.value)
+
+
+
+def test_total_timeout_catches_slow_response_even_when_read_timeout_is_not_exceeded() -> None:
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        time.sleep(0.05)
+        return httpx.Response(
+            200,
+            json={"items": []},
+            headers={"Content-Type": "application/json"},
+        )
+
+    with client_for(handler, total_timeout=0.01) as client:
+        with pytest.raises(PartnerTransportError) as raised:
+            client.get_json()
+
+    assert raised.value.classification == PartnerFailureClassification.TRANSIENT
+    assert "total time budget" in str(raised.value)
+    assert len(calls) == 1

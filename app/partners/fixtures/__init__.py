@@ -1,0 +1,1 @@
+"""Committed representative payloads used by local partner simulators."""

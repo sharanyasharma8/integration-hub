@@ -60,6 +60,16 @@ def create_app() -> FastAPI:
 
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
+    # Partner simulators are local development endpoints, intentionally mounted
+    # at the root so the server-configured /demo/partners/... URLs resolve.
+    try:
+        from app.partners.simulator_api import router as partner_simulator_router
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"app.partners", "app.partners.simulator_api"}:
+            raise
+    else:
+        app.include_router(partner_simulator_router)
+
     @app.on_event("startup")
     async def on_startup() -> None:
         logger.info(
