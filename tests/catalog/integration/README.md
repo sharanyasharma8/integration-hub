@@ -33,8 +33,7 @@ passed the integrated suite with 299 Python tests, zero skips and 86%
 repository coverage; both CI jobs passed, including all 20 Java-worker tests.
 
 That run validated code/test head
-`66d9880de681ee04990748e94db1264557ba9679`. The current PR #9 head is
-`565007510cac94f1f67d2aa2ba6efb5a09a7d906`, with documentation-only commits
-after the tested code/test head. The current exact head still requires a fresh
-CI run. PR #12 and PR #13 also remain unmerged, so this evidence is for the
+`66d9880de681ee04990748e94db1264557ba9679`. Documentation-only commits
+have since advanced PR #9 beyond that tested code/test head. The exact current
+PR head still requires a fresh CI run. PR #12 and PR #13 also remain unmerged, so this evidence is for the
 integrated feature branch, not current `main` or a production deployment.
