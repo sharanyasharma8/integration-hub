@@ -12,11 +12,13 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import delete, event, func, select
 from sqlalchemy.orm import Session
+from types import SimpleNamespace
 
 from app.core.database import SessionLocal
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
 from app.models.integration import Integration
 from app.models.user import User
+from app.routes.v1.metrics import metrics as render_metrics
 from app.models.webhook_delivery import WebhookDelivery
 from app.repositories.catalog_repository import CatalogRepository
 from app.services.catalog_ingestion_lease import CatalogRunLeaseHeartbeat
@@ -143,7 +145,7 @@ def test_unexpired_run_is_not_recovered_and_dry_run_is_read_only() -> None:
         delete_owner(owner_id)
 
 
-def test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry() -> None:
+def test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry(monkeypatch) -> None:
     owner_id = None
     db = SessionLocal()
     try:
@@ -183,6 +185,17 @@ def test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry() 
         assert current.error_info["retry_count"] == 2
         assert current.error_info["error"]["code"] == "abandoned_run_recovered"
         assert current.error_info["recovery"]["partner_retry_issued"] is False
+
+        monkeypatch.setattr(
+            "app.routes.v1.metrics.get_delivery_queue",
+            lambda: SimpleNamespace(count=0),
+        )
+        metrics_response = render_metrics(db=db)
+        assert metrics_response.status_code == 200
+        assert (
+            b"integrationhub_catalog_abandoned_runs_recovered_total 1"
+            in metrics_response.body
+        )
 
         audit = db.execute(
             select(CatalogIngestionRecord)
