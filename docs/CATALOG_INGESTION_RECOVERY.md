@@ -121,7 +121,7 @@ eventually expires and the recovery operation can safely terminalize the run.
 
 ## Deployment boundary
 
-The migration is additive (revision `0008_catalog_ingestion_run_leases`) and
+The migration is additive (revision `0008_catalog_ingest_lease`) and
 grants pre-existing processing rows a five-minute grace lease so deploying the
 migration does not immediately recover an in-flight request.
 
