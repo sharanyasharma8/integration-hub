@@ -305,11 +305,11 @@ def test_total_timeout_detects_but_does_not_cancel_trickling_response_headers() 
             # Each byte arrives well within the per-read inactivity timeout,
             # but the complete header block takes longer than total_timeout.
             header = (
-                b"HTTP/1.1 200 OK\\r\\n"
-                b"Content-Type: application/json\\r\\n"
-                b"Content-Length: 12\\r\\n"
-                b"Connection: close\\r\\n"
-                b"\\r\\n"
+                b"HTTP/1.1 200 OK\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 12\r\n"
+                b"Connection: close\r\n"
+                b"\r\n"
             )
             for byte in header:
                 self.wfile.write(bytes((byte,)))
