@@ -2,40 +2,36 @@
 
 ## 1. Scope and verified integration status
 
-This document distinguishes the currently merged `main` branch from the
-integrated catalog implementation under review.
+The latest observed main commit is
+39868350158d1eb650e63e03ac2c0725edf20276. It includes the catalog domain
+and integrity migrations 0006/0007, Alpha/Beta adapters, the partner HTTP
+client and its explicitly best-effort timeout behaviour, and the synchronous
+catalog ingestion service/API, PostgreSQL persistence, retry/replay,
+completion outbox and catalog metrics.
 
-**Current `main`:** `c87bac887126ca00306c257a31c06d4565639bf1`. It contains
-the catalog domain, migration `0006_catalog_domain`, Account 1's integrity
-migration `0007_catalog_integrity`, the required external merchant/store
-snapshot identifiers, nullable child availability, and the Alpha/Beta partner
-adapters, HTTP client and local simulators.
+**PR #13** (partner timeout budget) merged as
+3d474eae4ae0a6de8b53382e7cf3739584ceeaa7. Exact-head CI
+[48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
+passed both configured jobs.
 
-**Partner timeout branch:** PR #13
-(https://github.com/sharanyasharma8/integration-hub/pull/13) adds best-effort
-total-request-budget checks to the one-shot partner HTTP client. Its CI run
-[48802582146](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802582146)
-passed 178 Python tests, 79% repository coverage and all 20 Java-worker tests.
+**PR #12** (catalog ingestion engine) merged as
+39868350158d1eb650e63e03ac2c0725edf20276. Its exact retargeted candidate
+passed CI
+[48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331):
+254 Python tests, 82% repository coverage, Ruff, PostgreSQL integration,
+Docker checks, 20 Java tests and Java runtime image build.
 
-**Catalog ingestion branch:** PR #12
-(https://github.com/sharanyasharma8/integration-hub/pull/12) is based on PR #13
-at `be5e2c0c03ca06ba742c5abba5895a57173beb25`. Current head:
-`e540f5e7993f959872b8daeccf7d5859e228b5ac`. It adds the synchronous
-ingestion API/service, record-level PostgreSQL persistence, retry/replay,
-completion outbox integration and catalog metrics. It remains unmerged.
-
-**Acceptance/documentation branch:** PR #9
-(https://github.com/sharanyasharma8/integration-hub/pull/9) is based on that
-exact PR #12 head. Its code/test head
-`66d9880de681ee04990748e94db1264557ba9679` passed integrated CI
-[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716):
-299 Python tests, 86% repository line coverage, no skipped tests, and all
-20 Java-worker tests; both jobs passed. This run executed the real Alpha/Beta
-adapter/service/API acceptance and Prometheus parser/database reconciliation
-tests. A later docs-only commit refreshes evidence on the current PR #9 head.
+**PR #9** contains the expanded end-to-end Alpha/Beta acceptance, API/webhook
+regressions, metrics/database reconciliation, demo setup security tests and
+documentation. Its historical integrated code/test run
+[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+passed 299 Python tests, 86% coverage, zero skips and 20 Java tests. The
+current retargeted PR #9 head is newer than that tested head; final exact-head
+CI and review/merge remain outstanding.
 
 Alpha and Beta are deterministic simulated partners. No live partner traffic,
-production merchant data or production deployment is claimed.
+production merchant data, production deployment or production load test is
+claimed.
 
 ## 2. Verified platform overview
 
@@ -124,8 +120,7 @@ product, and structured adapter errors so a later workflow can quarantine
 that record without discarding other valid records.
 
 These DTO semantics are consumed by the Account 2 Alpha/Beta adapters on
-`main` and by the Account 3 ingestion service on the integrated PR #12
-branch. The ingestion service is not yet merged into `main`; its integrated
+`main` and by the Account 3 ingestion service on the merged catalog ingestion implementation. The ingestion service is not yet merged into `main`; its integrated
 acceptance is being validated in PR #9.
 
 ## 5. Partner adapter boundary
@@ -150,7 +145,7 @@ deterministic fixtures are merged into `main` through PR #10.
 
 ## 6. Ingestion lifecycle
 
-The integrated PR #12 branch implements the following workflow:
+The merged catalog ingestion service implements the following workflow:
 
 1. An authenticated owner configures a catalog connection against an owned
    Merchant and Store. Partner endpoint URLs remain server-configured.
@@ -310,46 +305,47 @@ The database-derived gauges query PostgreSQL at scrape time. All labels are
 bounded partner/status/outcome/classification values. No product, merchant,
 store, integration or run IDs or raw error messages are used as labels.
 
-The custom metric formatter in PR #12 uses real newline delimiters and fixes
+The merged catalog metric formatter uses real newline delimiters and fixes
 the previously identified webhook exposition defect. PR #9 includes a
 Prometheus text parser regression and database reconciliation test. The
-test is present alongside the integrated route/partner stack on the PR #9
-branch and passed in integrated CI run 48802872716.
+test is present in PR #9's acceptance branch and passed in historical combined
+CI run 48802872716; the final retargeted PR #9 head still needs CI.
 
 ## 13. Limitations and next acceptance boundary
 
-The current implementation boundary is:
+The catalog domain, adapters and synchronous ingestion implementation are
+merged into main. The expanded Account 4 acceptance/documentation PR #9
+remains open and requires exact-head CI before it can be considered complete.
 
-- Current `main` (`c87bac887126ca00306c257a31c06d4565639bf1`) contains
-  catalog domain integrity, migrations 0006/0007, Alpha/Beta adapters,
-  bounded one-shot HTTP client and local development simulators.
-- PR #13 adds the partner HTTP client's best-effort total request budget.
-  Its exact CI run 48802582146 passed 178 Python tests, 79% repository
-  coverage, 20 Java tests and both workflow jobs.
-- PR #12 head `e540f5e7993f959872b8daeccf7d5859e228b5ac` is based on PR #13
-  and adds synchronous ingestion APIs/service, PostgreSQL audit and upsert
-  behaviour, retry/replay, outbox integration and catalog metrics.
-- PR #9 head `66d9880de681ee04990748e94db1264557ba9679` is based on PR #12.
-  Integrated CI run 48802872716 passed **299 Python tests**, **86% repository
-  coverage**, **0 skipped tests**, and all **20 Java-worker tests**; both jobs
-  passed. The combined run includes the actual Alpha/Beta adapter/service/API
-  acceptance and Prometheus parser/database reconciliation tests.
-- PRs #9, #12 and #13 remain unmerged. Their features are branch-verified,
-  not yet available on main.
-- No live partner endpoints, production merchant traffic, production load
-  test, Render deployment or manual recovery drill is claimed.
-- No automatic stale-processing reaper or background catalog worker exists.
-  A process crash after durable run reservation may require operator
-  investigation.
-- Products absent from a later partner response are not automatically
-  deleted or deactivated. The current ingestion contract is upsert/patch;
-  full-snapshot deletion requires an explicit completeness contract.
-- Category mapping is represented in the domain and unmapped categories are
-  observable, but automated canonical category mapping and an operator
-  mutation endpoint remain outside the current scope.
+The following operational/product limitations remain:
 
-The integrated code and acceptance suite are branch-verified. The remaining
-release gate is the ordered merge of PR #13, PR #12 and PR #9, followed by a
-fresh CI run on main and deployment/migration verification in the target
-environment.
+- **Abandoned processing runs:** reservation is committed before partner I/O.
+  A process crash in that window can leave a run in processing. There is no
+  catalog execution lease, fencing token, stale-run recovery command or
+  recovery worker yet. Replay accepts terminal runs only. This is the next
+  reliability implementation and must be backed by PostgreSQL crash and
+  concurrency tests.
+- **Partner timeout:** the HTTP client performs best-effort timeout detection
+  and constrains default HTTP/1.1 response-body reads by remaining budget.
+  Connect, request-write and response-header operations use inactivity
+  timeouts initially capped by the budget; a peer can trickle headers beyond
+  the nominal total budget before the overrun is detected. This is not hard
+  wall-clock cancellation.
+- **Snapshot semantics:** products absent from a later partner response are
+  not automatically deleted or deactivated. The contract is upsert/patch;
+  deletion requires an explicit partner completeness contract.
+- **Category management:** unmapped categories are observable, but canonical
+  mapping and operator mutation endpoints remain outside the implemented scope.
+- **Data retention:** raw partner envelopes and source records are persisted;
+  a retention/minimization policy still needs a product and operations decision.
+- **Provisioning:** the catalog connection workflow expects an existing
+  merchant/store; dedicated self-service provisioning routes are not included.
+- **Deployment/verification:** no live partner endpoint, production merchant
+  traffic, production load test, Render deployment or manual recovery drill is
+  claimed.
+
+The PR #9 combined CI run 48802872716 is historical branch evidence only. The
+exact retargeted PR #9 head must pass CI before merge. After code integration,
+the target environment still needs an actual deployment, migration check and
+controlled operational acceptance.
 
