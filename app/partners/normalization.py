@@ -568,8 +568,9 @@ def _normalize_modifier_groups(
             )
             continue
 
-        raw_options = group.get("options", [])
-        if not isinstance(raw_options, list):
+        has_options = "options" in group
+        raw_options = group.get("options")
+        if has_options and not isinstance(raw_options, list):
             _add_error(
                 errors,
                 "malformed_modifier_options",
@@ -625,76 +626,77 @@ def _normalize_modifier_groups(
             )
         group_required = bool(required_value) or minimum > 0
 
-        options: list[dict[str, Any]] = []
-        for option_index, option in enumerate(raw_options):
-            option_field = f"{field}.options[{option_index}]"
-            if not isinstance(option, Mapping):
-                _add_error(
-                    errors,
-                    "malformed_modifier_option",
-                    "Modifier option must be an object.",
-                    option_field,
-                )
-                continue
+        normalized_group: dict[str, Any] = {
+            "external_group_id": group_id,
+            "name": name,
+            "minimum_selections": minimum,
+            "maximum_selections": maximum,
+            "is_required": group_required,
+        }
 
-            option_id = _text(option.get("external_option_id"))
-            option_name = _text(option.get("name"))
-            if option_id is None or option_name is None:
-                _add_error(
-                    errors,
-                    "invalid_modifier_option_identity",
-                    "Modifier option requires a non-empty identifier and name.",
-                    option_field,
-                )
-                continue
-
-            option_value: dict[str, Any] = {
-                "external_option_id": option_id,
-                "name": option_name,
-            }
-            if "price_adjustment" in option:
-                adjustment = _decimal(
-                    option.get("price_adjustment"), allow_negative=True
-                )
-                if adjustment is None:
+        if has_options:
+            options: list[dict[str, Any]] = []
+            for option_index, option in enumerate(raw_options):
+                option_field = f"{field}.options[{option_index}]"
+                if not isinstance(option, Mapping):
                     _add_error(
                         errors,
-                        "invalid_modifier_price_adjustment",
-                        "Modifier price adjustment must be a finite decimal amount.",
-                        f"{option_field}.price_adjustment",
+                        "malformed_modifier_option",
+                        "Modifier option must be an object.",
+                        option_field,
                     )
-                else:
-                    option_value["price_adjustment"] = adjustment
+                    continue
 
-            if "_availability_value" in option:
-                raw_availability = option.get("_availability_value")
-                if raw_availability is None:
-                    option_value["availability"] = None
-                else:
-                    available = _availability_bool(
-                        raw_availability, availability_mapping
+                option_id = _text(option.get("external_option_id"))
+                option_name = _text(option.get("name"))
+                if option_id is None or option_name is None:
+                    _add_error(
+                        errors,
+                        "invalid_modifier_option_identity",
+                        "Modifier option requires a non-empty identifier and name.",
+                        option_field,
                     )
-                    if available is None and raw_availability not in {"unknown"}:
+                    continue
+
+                option_value: dict[str, Any] = {
+                    "external_option_id": option_id,
+                    "name": option_name,
+                }
+                if "price_adjustment" in option:
+                    adjustment = _decimal(
+                        option.get("price_adjustment"), allow_negative=True
+                    )
+                    if adjustment is None:
                         _add_error(
                             errors,
-                            "invalid_modifier_availability",
-                            "Modifier option availability is unsupported.",
-                            f"{option_field}.availability",
+                            "invalid_modifier_price_adjustment",
+                            "Modifier price adjustment must be a finite decimal amount.",
+                            f"{option_field}.price_adjustment",
                         )
                     else:
-                        option_value["availability"] = available
-            options.append(option_value)
+                        option_value["price_adjustment"] = adjustment
 
-        output.append(
-            {
-                "external_group_id": group_id,
-                "name": name,
-                "minimum_selections": minimum,
-                "maximum_selections": maximum,
-                "is_required": group_required,
-                "options": options,
-            }
-        )
+                if "_availability_value" in option:
+                    raw_availability = option.get("_availability_value")
+                    if raw_availability is None:
+                        option_value["availability"] = None
+                    else:
+                        available = _availability_bool(
+                            raw_availability, availability_mapping
+                        )
+                        if available is None and raw_availability not in {"unknown"}:
+                            _add_error(
+                                errors,
+                                "invalid_modifier_availability",
+                                "Modifier option availability is unsupported.",
+                                f"{option_field}.availability",
+                            )
+                        else:
+                            option_value["availability"] = available
+                options.append(option_value)
+            normalized_group["options"] = options
+
+        output.append(normalized_group)
 
     return output, errors
 
