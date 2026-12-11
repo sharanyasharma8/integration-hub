@@ -312,8 +312,9 @@ CI run 48802872716; the final retargeted PR #9 head still needs CI.
 ## 13. Limitations and next acceptance boundary
 
 The catalog domain, adapters and synchronous ingestion implementation are
-merged into main. The expanded Account 4 acceptance/documentation PR #9
-remains open and requires exact-head CI before it can be considered complete.
+merged into main. The Account 4 acceptance/documentation PR #9 is merged; its final exact-head
+CI run 48826983781 passed 303 Python tests, zero skips and 86% coverage, plus
+20 Java tests and the Docker/Ruff/PostgreSQL checks.
 
 The following operational/product limitations remain:
 
