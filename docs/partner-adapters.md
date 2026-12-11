@@ -20,14 +20,12 @@ model is defined in this package.
 - `CanonicalModifierOption(external_option_id, name, price_adjustment, availability)`
 - `CanonicalAdapterError(code, message, field)`
 
-**Stacked Account 1 dependency:** Account 1's PR #11
-(`fix/catalog-domain-integrity`) adds both non-empty string fields to
-`CanonicalCatalogSnapshot`. PR #10 is currently based on that branch so its
-tests and default adapter path run against the real updated Pydantic DTO without
-copying Account 1's schema/model/migration changes into the partner PR. The
-canonical bridge verifies that both fields exist and fails closed against an
-older DTO; it never drops partner identity or puts it into an adapter-only side
-channel. After PR #11 merges, retarget PR #10 to `main` and rerun CI.
+**Merged Account 1 contract:** PR #11 is merged into `main`. The required,
+non-empty `external_merchant_id` and `external_store_id` fields are part of
+the canonical snapshot DTO, and the partner branch is based on that updated
+mainline contract. The canonical bridge still fails closed if an older DTO is
+used; it never drops partner identity or moves it into an adapter-only side
+channel.
 
 The adapters already construct these fields in the snapshot data:
 
@@ -165,6 +163,7 @@ with PartnerHttpClient(
     write_timeout=settings.PARTNER_WRITE_TIMEOUT_SECONDS,
     pool_timeout=settings.PARTNER_POOL_TIMEOUT_SECONDS,
     max_response_bytes=settings.PARTNER_RESPONSE_MAX_BYTES,
+    total_timeout=30.0,
 ) as client:
     response = client.get_json()
 
@@ -176,7 +175,13 @@ configured server-side; `get_json()` accepts no URL or path argument. Remote
 partner endpoints must use HTTPS; HTTP is allowed only for loopback simulators.
 Redirects are not followed. The client uses explicit connect/read/write/pool
 timeouts, reads decoded response bytes in bounded chunks before JSON parsing,
-checks the content type and performs exactly one request. Credentials,
+checks the content type and performs exactly one request. When `total_timeout`
+is supplied, each phase timeout is capped by that budget and the client checks
+a monotonic deadline before/after response phases and between streamed chunks.
+This detects an overrun and rejects the response, but the synchronous client
+cannot forcibly interrupt a read already in progress. Treat this as a
+best-effort total budget, not a guaranteed hard wall-clock ceiling.
+Credentials,
 sensitive headers and response bodies are never logged.
 
 Success returns `PartnerHttpResult(status_code, payload, content_type,
