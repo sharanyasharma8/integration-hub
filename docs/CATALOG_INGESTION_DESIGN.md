@@ -177,14 +177,14 @@ The schema provides these constraints:
 - Category, variant, modifier-group and modifier-option external IDs are
   unique within their corresponding Integration/product/group scope.
 
-The integrated PR #12 branch consumes these constraints through a durable
+The merged PR #12 implementation consumes these constraints through a durable
 Idempotency-Key reservation and database upserts. A repeated key with the
 same connection identity returns the previously reserved logical run; reuse
 against a different connection identity conflicts. Identical duplicate source
 rows are no-ops after one accepted occurrence, while all records in a
 conflicting duplicate-ID group are quarantined. Repeated catalog content can
-be recorded as unchanged. These behaviours are tested on the integrated
-branch; they are not available from current `main` until PR #12 merges.
+be recorded as unchanged. These behaviours are present in main and were
+covered by the PostgreSQL-backed PR #12 candidate CI run 48825886331.
 
 ## 8. Out-of-order updates
 
@@ -193,11 +193,10 @@ branch; they are not available from current `main` until PR #12 merges.
 `last_sync_at` and `last_successful_sync_at`.
 
 These columns provide places to persist source and synchronization timestamps.
-Current `main` contains the timestamp columns but not the ingestion service.
-The integrated PR #12 branch compares effective source timestamps, prevents
-older updates from overwriting newer product state, treats equal timestamps
-with identical effective content as unchanged, and rejects equal-timestamp
-conflicts. PostgreSQL row locking serializes concurrent updates. A response
+The merged catalog ingestion service compares effective source timestamps,
+prevents older updates from overwriting newer product state, treats equal
+timestamps with identical effective content as unchanged, and rejects
+equal-timestamp conflicts. PostgreSQL row locking serializes concurrent updates. A response
 without a source timestamp uses the service's documented fallback timestamp;
 this behaviour should not be confused with a source-provided ordering signal.
 
@@ -214,13 +213,12 @@ Restrict database access and define retention/deletion controls before storing
 real partner or customer data. Application logs must never contain secrets,
 authorization headers or complete raw partner payloads.
 
-The integrated PR #12 branch populates per-record audit outcomes and exposes
-a paginated quarantine API. These writes are not part of current `main`
-until PR #12 merges.
+The merged PR #12 implementation populates per-record audit outcomes and
+exposes a paginated quarantine API.
 
 ## 10. Partner retry and replay
 
-The integrated PR #12 branch implements bounded synchronous partner fetches.
+The merged catalog ingestion service implements bounded synchronous partner fetches.
 Defaults in `app/core/config.py` are:
 - `CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS=30`
 - `CATALOG_SYNC_MAX_ATTEMPTS=3`
@@ -267,7 +265,7 @@ Repeated replay of the same original returns the already-reserved replay run.
 
 ## 11. Catalog persistence and outbound webhook outbox
 
-For each canonical source record, PR #12 opens a PostgreSQL nested transaction
+For each canonical source record, the ingestion service opens a PostgreSQL nested transaction
 (savepoint), applies product/category/variant/modifier changes, inserts the
 corresponding CatalogIngestionRecord and flushes. A product validation
 rejection or isolated database write error is audited and does not discard
