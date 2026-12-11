@@ -179,7 +179,12 @@ def delete_owner(owner_id: uuid.UUID | None) -> None:
 
 
 class _RateLimitRedis:
+    def __init__(self, results: list[tuple[int, int]] | None = None) -> None:
+        self.results = deque(results or [])
+
     def eval(self, *_args: Any) -> tuple[int, int]:
+        if self.results:
+            return self.results.popleft()
         return 1, 60
 
 
@@ -195,6 +200,8 @@ def catalog_api_client(
     partner_replies: PartnerReplyQueue,
     *,
     retry_delays: list[float] | None = None,
+    authenticated_user: Any | None = None,
+    rate_limit_results: list[tuple[int, int]] | None = None,
 ) -> Iterator[TestClient]:
     """Build the real app/service/adapters with only partner HTTP made deterministic."""
     import app.core.rate_limit as rate_limit
@@ -235,11 +242,13 @@ def catalog_api_client(
         )
 
     monkeypatch.setattr(catalog_routes, "CatalogIngestionService", service_factory)
-    monkeypatch.setattr(rate_limit, "get_redis_connection", lambda: _RateLimitRedis())
+    redis_stub = _RateLimitRedis(rate_limit_results)
+    monkeypatch.setattr(rate_limit, "get_redis_connection", lambda: redis_stub)
     monkeypatch.setattr(metrics_routes, "get_delivery_queue", lambda: _EmptyQueue())
 
     app = create_app()
-    app.dependency_overrides[get_current_user] = lambda: owner
+    request_user = authenticated_user if authenticated_user is not None else owner
+    app.dependency_overrides[get_current_user] = lambda: request_user
 
     def override_db() -> Iterator[Session]:
         yield db

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from copy import deepcopy
 from decimal import Decimal
 
 import pytest
@@ -15,7 +16,11 @@ from app.models.catalog import (
     ModifierOption,
     ProductVariant,
 )
-from app.models.catalog_ingestion import CatalogIngestionRun
+from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
+from app.models.catalog_connection import CatalogConnection
+from app.models.merchant import Merchant
+from app.models.store import Store
+from app.models.user import User
 from app.models.webhook import Webhook
 from app.models.webhook_delivery import WebhookDelivery
 from tests.catalog.integration.support import (
@@ -101,10 +106,17 @@ def test_partner_alpha_and_beta_api_sync_persist_full_catalog_and_reuse_idempote
                 assert first["rejected_record_count"] == 0
 
                 products = client.get(
-                    f"/api/v1/integrations/{context.integration.id}/catalog/products"
+                    f"/api/v1/integrations/{context.integration.id}/catalog/products?limit=1&offset=0"
                 )
                 assert products.status_code == 200
-                assert products.json()["meta"]["total"] == 3
+                assert len(products.json()["items"]) == 1
+                assert products.json()["meta"] == {
+                    "total": 3, "limit": 1, "offset": 0
+                }
+                oversized_page = client.get(
+                    f"/api/v1/integrations/{context.integration.id}/catalog/products?limit=101"
+                )
+                assert oversized_page.status_code == 422
 
                 stored_products = db.scalars(
                     select(CatalogProduct).where(
@@ -654,6 +666,7 @@ def test_catalog_products_and_completion_outbox_roll_back_together_on_commit_fai
             )
             assert run["status"] == "failed"
 
+            assert run["failed_record_count"] == 1
             assert db.scalar(
                 select(func.count()).select_from(CatalogProduct).where(
                     CatalogProduct.integration_id == context.integration.id
@@ -664,9 +677,37 @@ def test_catalog_products_and_completion_outbox_roll_back_together_on_commit_fai
                     WebhookDelivery.webhook_id == webhook.id
                 )
             ) == 0
-            persisted = db.get(CatalogIngestionRun, uuid.UUID(run["id"]))
-            assert persisted.status == "failed"
-            assert persisted.successful_record_count == 0
+
+            # The response and committed database state must agree after the
+            # failed catalog/outbox transaction has been rolled back.
+            fresh = SessionLocal()
+            try:
+                persisted = fresh.get(CatalogIngestionRun, uuid.UUID(run["id"]))
+                assert persisted is not None
+                failed_audits = fresh.scalars(
+                    select(CatalogIngestionRecord).where(
+                        CatalogIngestionRecord.run_id == persisted.id,
+                        CatalogIngestionRecord.outcome_status == "failed",
+                    )
+                ).all()
+                product_count = fresh.scalar(
+                    select(func.count()).select_from(CatalogProduct).where(
+                        CatalogProduct.integration_id == context.integration.id
+                    )
+                )
+                delivery_count = fresh.scalar(
+                    select(func.count()).select_from(WebhookDelivery).where(
+                        WebhookDelivery.webhook_id == webhook.id
+                    )
+                )
+                assert persisted.status == "failed"
+                assert persisted.successful_record_count == 0
+                assert persisted.failed_record_count == len(failed_audits) == 1
+                assert persisted.failed_record_count == run["failed_record_count"]
+                assert product_count == 0
+                assert delivery_count == 0
+            finally:
+                fresh.close()
     finally:
         try:
             sqlalchemy_event.remove(db, "before_commit", fail_catalog_commit)
@@ -703,3 +744,767 @@ def test_health_endpoint_returns_null_last_run_when_catalog_has_not_synced(monke
         db.rollback()
         db.close()
         delete_owner(owner_id)
+
+
+def _nested_partner_fixture(
+    partner_type: str,
+    *,
+    timestamp: str,
+    collection: str,
+    invalid_collection: object = None,
+) -> tuple[dict, str, str, str]:
+    """Return a real partner envelope with one product and requested nested collection state."""
+    fixture = deepcopy(
+        load_partner_fixture(
+            "alpha_catalog.json" if partner_type == "alpha" else "beta_catalog.json"
+        )
+    )
+    if partner_type == "alpha":
+        merchant_id = fixture["merchant_id"]
+        store_id = fixture["store_id"]
+        fixture["catalog_updated_at"] = timestamp
+        fixture["items"] = fixture["items"][:1]
+        product = fixture["items"][0]
+        product["updated_at"] = timestamp
+        group = product["modifier_groups"][0]
+        collection_key = "options"
+        product_id = product["product_id"]
+    else:
+        merchant_id = fixture["merchant"]["id"]
+        store_id = fixture["location"]["id"]
+        fixture["catalog"]["updated_at"] = timestamp
+        fixture["catalog"]["products"] = fixture["catalog"]["products"][:1]
+        product = fixture["catalog"]["products"][0]
+        product["updated"] = timestamp
+        group = product["modifier_sets"][0]
+        collection_key = "choices"
+        product_id = product["item"]["sku"]
+
+    if collection == "omit":
+        group.pop(collection_key, None)
+    elif collection == "empty":
+        group[collection_key] = []
+    elif collection == "populated":
+        if partner_type == "alpha":
+            group[collection_key] = [
+                {
+                    "option_id": "alpha-extra-bacon",
+                    "option_name": "Extra bacon",
+                    "price_adjustment": "35.00",
+                    "stock_status": "in_stock",
+                }
+            ]
+        else:
+            group[collection_key] = [
+                {
+                    "option": {"code": "BETA-EXTRA-CHILLI", "label": "Extra chilli"},
+                    "surcharge": {"value": "5.00", "currency": "INR"},
+                    "availability": {"state": "available"},
+                }
+            ]
+    elif collection == "invalid":
+        group[collection_key] = invalid_collection
+    elif collection != "source":
+        raise ValueError(f"Unsupported nested option state: {collection}")
+    return fixture, merchant_id, store_id, product_id
+
+
+def _stored_modifier_option_ids(db, integration_id):
+    product = db.scalar(
+        select(CatalogProduct).where(
+            CatalogProduct.integration_id == integration_id
+        )
+    )
+    assert product is not None
+    groups = list(product.modifier_groups)
+    assert len(groups) == 1
+    return sorted(option.external_option_id for option in groups[0].options)
+
+
+@pytest.mark.parametrize("partner_type", ["alpha", "beta"], ids=["alpha", "beta"])
+@pytest.mark.parametrize(
+    ("invalid_collection", "invalid_name"),
+    [
+        (None, "explicit-null"),
+        ("not-an-array", "wrong-type"),
+        (["not-an-option-object"], "malformed-entry"),
+    ],
+)
+def test_nested_modifier_options_omission_empty_populated_and_invalid_states_are_preserved(
+    monkeypatch,
+    partner_type,
+    invalid_collection,
+    invalid_name,
+):
+    """Exercise partner source keys through adapter, API, service and PostgreSQL."""
+    owner_id = None
+    db = SessionLocal()
+    try:
+        source_initial, merchant_id, store_id, _ = _nested_partner_fixture(
+            partner_type, timestamp="2026-12-11T10:00:00Z", collection="source"
+        )
+        source_omitted, _, _, _ = _nested_partner_fixture(
+            partner_type, timestamp="2026-12-11T10:05:00Z", collection="omit"
+        )
+        source_empty, _, _, _ = _nested_partner_fixture(
+            partner_type, timestamp="2026-12-11T10:06:00Z", collection="empty"
+        )
+        source_populated, _, _, _ = _nested_partner_fixture(
+            partner_type, timestamp="2026-12-11T10:07:00Z", collection="populated"
+        )
+        source_invalid, _, _, _ = _nested_partner_fixture(
+            partner_type,
+            timestamp="2026-12-11T10:08:00Z",
+            collection="invalid",
+            invalid_collection=invalid_collection,
+        )
+        context = create_catalog_context(
+            db,
+            external_merchant_id=merchant_id,
+            external_store_id=store_id,
+        )
+        owner_id = context.owner.id
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(payload=source_initial),
+                PartnerReply(payload=source_omitted),
+                PartnerReply(payload=source_empty),
+                PartnerReply(payload=source_populated),
+                PartnerReply(payload=source_invalid),
+            ]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, partner_type)
+
+            initial = trigger_catalog_sync(
+                client, context.integration.id, f"{partner_type}-options-initial"
+            )
+            assert initial["status"] == "completed"
+            initial_ids = _stored_modifier_option_ids(db, context.integration.id)
+            assert len(initial_ids) == 2
+
+            omitted = trigger_catalog_sync(
+                client, context.integration.id, f"{partner_type}-options-omitted"
+            )
+            assert omitted["status"] == "completed"
+            assert _stored_modifier_option_ids(db, context.integration.id) == initial_ids
+
+            empty = trigger_catalog_sync(
+                client, context.integration.id, f"{partner_type}-options-empty"
+            )
+            assert empty["status"] == "completed"
+            assert _stored_modifier_option_ids(db, context.integration.id) == []
+
+            populated = trigger_catalog_sync(
+                client, context.integration.id, f"{partner_type}-options-populated"
+            )
+            assert populated["status"] == "completed"
+            expected_option = (
+                "alpha-extra-bacon" if partner_type == "alpha" else "BETA-EXTRA-CHILLI"
+            )
+            assert _stored_modifier_option_ids(db, context.integration.id) == [expected_option]
+
+            invalid = trigger_catalog_sync(
+                client,
+                context.integration.id,
+                f"{partner_type}-options-{invalid_name}",
+            )
+            assert invalid["status"] == "completed_with_errors"
+            assert invalid["rejected_record_count"] == 1
+            assert _stored_modifier_option_ids(db, context.integration.id) == [expected_option]
+
+            audit = client.get(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{invalid['id']}"
+            )
+            assert audit.status_code == 200
+            assert audit.json()["records"][0]["outcome_status"] == "rejected"
+            assert not replies.replies
+            assert len(replies.requests) == 5
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected_status", "expected_successes", "expected_rejections", "expected_events"),
+    [
+        ("success", "completed", 1, 0, 1),
+        ("partial", "completed_with_errors", 1, 1, 1),
+        ("all-rejected", "completed_with_errors", 0, 1, 0),
+        ("empty", "completed", 0, 0, 0),
+    ],
+)
+def test_completion_outbox_event_is_eligible_only_when_at_least_one_record_succeeded(
+    monkeypatch,
+    scenario,
+    expected_status,
+    expected_successes,
+    expected_rejections,
+    expected_events,
+):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id=f"merchant-outbox-{scenario}",
+            external_store_id=f"store-outbox-{scenario}",
+        )
+        owner_id = context.owner.id
+        webhook = Webhook(
+            integration_id=context.integration.id,
+            target_url="https://receiver.example.test/catalog",
+            event_type="catalog.sync.completed",
+            signing_secret="test-encrypted-placeholder",
+            is_active=True,
+        )
+        db.add(webhook)
+        db.commit()
+
+        good = _alpha_item(
+            f"outbox-good-{scenario}", "Outbox good", price="15.00",
+            updated_at="2026-12-11T10:00:00Z",
+        )
+        bad = _alpha_item(
+            f"outbox-bad-{scenario}", "Outbox bad", price="NaN",
+            updated_at="2026-12-11T10:00:00Z",
+        )
+        items = {
+            "success": [good],
+            "partial": [good, bad],
+            "all-rejected": [bad],
+            "empty": [],
+        }[scenario]
+        payload = _alpha_payload(
+            f"merchant-outbox-{scenario}",
+            f"store-outbox-{scenario}",
+            items,
+        )
+        replies = PartnerReplyQueue([PartnerReply(payload=payload)])
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            run = trigger_catalog_sync(
+                client, context.integration.id, f"outbox-eligibility-{scenario}"
+            )
+            assert run["status"] == expected_status
+            assert run["successful_record_count"] == expected_successes
+            assert run["rejected_record_count"] == expected_rejections
+
+            deliveries = db.scalars(
+                select(WebhookDelivery).where(WebhookDelivery.webhook_id == webhook.id)
+            ).all()
+            assert len(deliveries) == expected_events
+            if expected_events:
+                assert deliveries[0].event_type == "catalog.sync.completed"
+                assert deliveries[0].payload["run_id"] == run["id"]
+                assert deliveries[0].payload["successful_record_count"] == expected_successes
+                assert "products" not in deliveries[0].payload
+                assert "raw_catalog_snapshot" not in deliveries[0].payload
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_partner_retry_after_longer_than_configured_maximum_is_capped(
+    monkeypatch,
+):
+    owner_id = None
+    db = SessionLocal()
+    delays: list[float] = []
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-retry-after-cap",
+            external_store_id="store-retry-after-cap",
+        )
+        owner_id = context.owner.id
+        payload = _alpha_payload(
+            "merchant-retry-after-cap",
+            "store-retry-after-cap",
+            [_alpha_item("retry-after-cap", "Retry after cap", price="22.00")],
+        )
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(
+                    status_code=429,
+                    payload={"error": "slow down"},
+                    headers={"Retry-After": "90"},
+                ),
+                PartnerReply(payload=payload),
+            ]
+        )
+        with catalog_api_client(
+            monkeypatch, db, context.owner, replies, retry_delays=delays
+        ) as client:
+            configure_catalog_connection(client, context, "alpha")
+            run = trigger_catalog_sync(
+                client, context.integration.id, "retry-after-cap-key"
+            )
+            assert run["status"] == "completed"
+            assert run["error_info"]["retry_count"] == 1
+            assert delays == [3.0]
+            assert len(replies.requests) == 2
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_manual_replay_cannot_bypass_partner_retry_after_still_in_force(monkeypatch):
+    """A 429 Retry-After is a shared partner restriction, not only a sleep hint."""
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-replay-retry-after",
+            external_store_id="store-replay-retry-after",
+        )
+        owner_id = context.owner.id
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(
+                    status_code=429,
+                    payload={"error": "rate limited"},
+                    headers={"Retry-After": "90"},
+                ),
+                PartnerReply(
+                    status_code=429,
+                    payload={"error": "still rate limited"},
+                    headers={"Retry-After": "90"},
+                ),
+                PartnerReply(
+                    status_code=429,
+                    payload={"error": "still rate limited"},
+                    headers={"Retry-After": "90"},
+                ),
+                PartnerReply(
+                    payload=_alpha_payload(
+                        "merchant-replay-retry-after",
+                        "store-replay-retry-after",
+                        [_alpha_item("must-not-fetch-yet", "Too early", price="10.00")],
+                    )
+                ),
+            ]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            failed = trigger_catalog_sync(
+                client, context.integration.id, "retry-after-original"
+            )
+            assert failed["status"] == "failed"
+            assert failed["error_info"]["retry_count"] == 2
+            assert len(replies.requests) == 3
+
+            replay = client.post(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{failed['id']}/replay"
+            )
+            assert replay.status_code == 429, replay.text
+            assert len(replies.requests) == 3
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_replay_route_has_an_independent_rate_limit(monkeypatch):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-replay-rate-limit",
+            external_store_id="store-replay-rate-limit",
+        )
+        owner_id = context.owner.id
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(status_code=401, payload={"error": "bad credentials"}),
+                PartnerReply(
+                    payload=_alpha_payload(
+                        "merchant-replay-rate-limit",
+                        "store-replay-rate-limit",
+                        [_alpha_item("replay-rate-limit", "Too soon", price="12.00")],
+                    )
+                ),
+            ]
+        )
+        with catalog_api_client(
+            monkeypatch,
+            db,
+            context.owner,
+            replies,
+            rate_limit_results=[(1, 60), (10000, 60)],
+        ) as client:
+            configure_catalog_connection(client, context, "alpha")
+            failed = trigger_catalog_sync(
+                client, context.integration.id, "replay-rate-limit-original"
+            )
+            assert failed["status"] == "failed"
+            replay = client.post(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{failed['id']}/replay"
+            )
+            assert replay.status_code == 429, replay.text
+            assert len(replies.requests) == 1
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_original_run_and_audit_records_remain_immutable_after_snapshot_replay(monkeypatch):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-immutable-replay",
+            external_store_id="store-immutable-replay",
+        )
+        owner_id = context.owner.id
+        payload = _alpha_payload(
+            "merchant-immutable-replay",
+            "store-immutable-replay",
+            [_alpha_item("immutable-product", "Immutable original", price="17.00")],
+        )
+        replies = PartnerReplyQueue([PartnerReply(payload=payload)])
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            original = trigger_catalog_sync(
+                client, context.integration.id, "immutable-original"
+            )
+            assert original["status"] == "completed"
+            original_rows = db.scalars(
+                select(CatalogIngestionRecord).where(
+                    CatalogIngestionRecord.run_id == uuid.UUID(original["id"])
+                )
+            ).all()
+            original_projection = [
+                (
+                    row.record_index,
+                    row.external_product_id,
+                    row.outcome_status,
+                    row.validation_errors,
+                    row.raw_record,
+                )
+                for row in original_rows
+            ]
+            original_run_projection = (
+                original["status"],
+                original["payload_hash"],
+                original["received_record_count"],
+                original["successful_record_count"],
+                original["rejected_record_count"],
+                original["skipped_record_count"],
+                original["failed_record_count"],
+            )
+
+            replay = client.post(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{original['id']}/replay"
+            )
+            assert replay.status_code == 200, replay.text
+            assert replay.json()["status"] == "completed"
+            assert replay.json()["replay_of_run_id"] == original["id"]
+            assert len(replies.requests) == 1
+
+            fresh = SessionLocal()
+            try:
+                persisted_original = fresh.get(
+                    CatalogIngestionRun, uuid.UUID(original["id"])
+                )
+                persisted_rows = fresh.scalars(
+                    select(CatalogIngestionRecord).where(
+                        CatalogIngestionRecord.run_id == uuid.UUID(original["id"])
+                    )
+                ).all()
+                assert (
+                    persisted_original.status,
+                    persisted_original.payload_hash,
+                    persisted_original.received_record_count,
+                    persisted_original.successful_record_count,
+                    persisted_original.rejected_record_count,
+                    persisted_original.skipped_record_count,
+                    persisted_original.failed_record_count,
+                ) == original_run_projection
+                assert [
+                    (
+                        row.record_index,
+                        row.external_product_id,
+                        row.outcome_status,
+                        row.validation_errors,
+                        row.raw_record,
+                    )
+                    for row in persisted_rows
+                ] == original_projection
+            finally:
+                fresh.close()
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_whitespace_only_idempotency_key_is_rejected_without_reserving_a_run(monkeypatch):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-whitespace-key",
+            external_store_id="store-whitespace-key",
+        )
+        owner_id = context.owner.id
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(
+                    payload=_alpha_payload(
+                        "merchant-whitespace-key",
+                        "store-whitespace-key",
+                        [_alpha_item("must-not-run", "No sync", price="10.00")],
+                    )
+                )
+            ]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            response = client.post(
+                f"/api/v1/integrations/{context.integration.id}/catalog/sync",
+                headers={"Idempotency-Key": "   "},
+            )
+            assert response.status_code in {400, 422}
+            assert db.scalar(
+                select(func.count()).select_from(CatalogIngestionRun).where(
+                    CatalogIngestionRun.integration_id == context.integration.id
+                )
+            ) == 0
+            assert len(replies.requests) == 0
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_catalog_product_absent_from_later_snapshot_is_not_deleted_or_deactivated(monkeypatch):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-absence",
+            external_store_id="store-absence",
+        )
+        owner_id = context.owner.id
+        first_payload = _alpha_payload(
+            "merchant-absence",
+            "store-absence",
+            [
+                _alpha_item("still-present", "Still present", price="10.00"),
+                _alpha_item("not-in-next-snapshot", "Must remain", price="20.00"),
+            ],
+        )
+        later_payload = _alpha_payload(
+            "merchant-absence",
+            "store-absence",
+            [_alpha_item(
+                "still-present", "Updated present", price="11.00",
+                updated_at="2026-12-11T10:05:00Z",
+            )],
+            "2026-12-11T10:05:00Z",
+        )
+        replies = PartnerReplyQueue(
+            [PartnerReply(payload=first_payload), PartnerReply(payload=later_payload)]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            first = trigger_catalog_sync(client, context.integration.id, "absence-first")
+            second = trigger_catalog_sync(client, context.integration.id, "absence-second")
+            assert first["status"] == second["status"] == "completed"
+            retained = db.scalar(
+                select(CatalogProduct).where(
+                    CatalogProduct.integration_id == context.integration.id,
+                    CatalogProduct.external_product_id == "not-in-next-snapshot",
+                )
+            )
+            assert retained is not None
+            assert retained.name == "Must remain"
+            assert retained.availability_status == "in_stock"
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_category_identifier_change_without_category_name_uses_new_identifier_fallback(monkeypatch):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-category-patch",
+            external_store_id="store-category-patch",
+        )
+        owner_id = context.owner.id
+        initial_item = _alpha_item(
+            "category-item", "Category item", price="30.00",
+            updated_at="2026-12-11T10:00:00Z",
+        )
+        initial_item["category_code"] = "old-category"
+        initial_item["category_name"] = "Old category"
+        updated_item = _alpha_item(
+            "category-item", "Category item", price="30.00",
+            updated_at="2026-12-11T10:05:00Z",
+        )
+        updated_item["category_code"] = "new-category"
+        updated_item.pop("category_name")
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(payload=_alpha_payload(
+                    "merchant-category-patch", "store-category-patch", [initial_item]
+                )),
+                PartnerReply(payload=_alpha_payload(
+                    "merchant-category-patch", "store-category-patch",
+                    [updated_item], "2026-12-11T10:05:00Z"
+                )),
+            ]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            trigger_catalog_sync(client, context.integration.id, "category-before")
+            changed = trigger_catalog_sync(
+                client, context.integration.id, "category-after"
+            )
+            assert changed["status"] == "completed"
+            product = db.scalar(
+                select(CatalogProduct).where(
+                    CatalogProduct.integration_id == context.integration.id,
+                    CatalogProduct.external_product_id == "category-item",
+                )
+            )
+            assert product.category.external_category_id == "new-category"
+            assert product.category.name == "new-category"
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_catalog_connection_store_cannot_be_reassigned_after_products_exist(monkeypatch):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-store-lock",
+            external_store_id="store-original",
+        )
+        owner_id = context.owner.id
+        second_store = Store(
+            merchant_id=context.merchant.id,
+            external_store_id="store-replacement",
+            name="Replacement store",
+            currency_code="INR",
+        )
+        db.add(second_store)
+        db.commit()
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(payload=_alpha_payload(
+                    "merchant-store-lock",
+                    "store-original",
+                    [_alpha_item("store-locked-product", "Locked product", price="9.00")],
+                ))
+            ]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            run = trigger_catalog_sync(
+                client, context.integration.id, "store-reassignment-product"
+            )
+            assert run["status"] == "completed"
+            response = client.put(
+                f"/api/v1/integrations/{context.integration.id}/catalog-connection",
+                json={
+                    "merchant_id": str(context.merchant.id),
+                    "store_id": str(second_store.id),
+                    "partner_type": "alpha",
+                    "is_enabled": True,
+                },
+            )
+            assert response.status_code == 409
+            # The current API has no connection-read route; verify the persisted
+            # connection and product linkage directly instead.
+            assert db.get(type(context.store), context.store.id) is not None
+            assert db.scalar(
+                select(CatalogConnection.store_id).where(
+                    CatalogConnection.integration_id == context.integration.id
+                )
+            ) == context.store.id
+            assert db.scalar(
+                select(CatalogProduct.store_id).where(
+                    CatalogProduct.integration_id == context.integration.id
+                )
+            ) == context.store.id
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_catalog_data_and_history_are_not_visible_to_a_different_owner(monkeypatch):
+    owner_id = None
+    other_owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-cross-owner",
+            external_store_id="store-cross-owner",
+        )
+        owner_id = context.owner.id
+        other = User(
+            email=f"{uuid.uuid4()}@example.test",
+            hashed_password="catalog-cross-owner-test",
+            full_name="Other owner",
+        )
+        db.add(other)
+        db.commit()
+        other_owner_id = other.id
+        replies = PartnerReplyQueue(
+            [PartnerReply(payload=_alpha_payload(
+                "merchant-cross-owner", "store-cross-owner",
+                [_alpha_item("private-product", "Private product", price="19.00")]
+            ))]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            run = trigger_catalog_sync(
+                client, context.integration.id, "cross-owner-original"
+            )
+            assert run["status"] == "completed"
+
+        with catalog_api_client(
+            monkeypatch,
+            db,
+            context.owner,
+            PartnerReplyQueue([]),
+            authenticated_user=other,
+        ) as other_client:
+            products = other_client.get(
+                f"/api/v1/integrations/{context.integration.id}/catalog/products"
+            )
+            history = other_client.get(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions"
+            )
+            detail = other_client.get(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{run['id']}"
+            )
+            assert products.status_code == 404
+            assert history.status_code == 404
+            assert detail.status_code == 404
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+        delete_owner(other_owner_id)
