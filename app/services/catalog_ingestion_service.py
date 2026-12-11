@@ -445,8 +445,8 @@ class CatalogIngestionService:
         store_external_id: str,
     ) -> None:
         partner_type = getattr(snapshot, "partner_type", None)
-        merchant_id = getattr(snapshot, "merchant_id", None)
-        store_id = getattr(snapshot, "store_id", None)
+        merchant_id = getattr(snapshot, "external_merchant_id", None)
+        store_id = getattr(snapshot, "external_store_id", None)
         schema_version = getattr(snapshot, "schema_version", None)
         if (
             not isinstance(partner_type, str)

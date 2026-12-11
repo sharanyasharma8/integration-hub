@@ -16,7 +16,13 @@ from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.catalog import CatalogProduct
+from app.models.catalog import (
+    CatalogCategory,
+    CatalogProduct,
+    ModifierGroup,
+    ModifierOption,
+    ProductVariant,
+)
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
 from app.models.integration import Integration
 from app.models.merchant import Merchant
@@ -162,8 +168,8 @@ def make_snapshot(
 ) -> SimpleNamespace:
     return SimpleNamespace(
         partner_type=partner_type,
-        merchant_id=merchant_id,
-        store_id=store_id,
+        external_merchant_id=merchant_id,
+        external_store_id=store_id,
         schema_version=schema_version or ("alpha-v1" if partner_type == "alpha" else "beta-v2"),
         catalog_updated_at=catalog_updated_at,
         records=records,
@@ -323,13 +329,13 @@ def test_snapshot_identity_mismatch_fails_entire_run(field: str, expected_code: 
         values = {
             "records": [canonical_record(0, canonical_product())],
             "partner_type": "alpha",
-            "merchant_id": merchant.external_merchant_id,
-            "store_id": store.external_store_id,
+            "external_merchant_id": merchant.external_merchant_id,
+            "external_store_id": store.external_store_id,
         }
         if field == "merchant_id":
-            values[field] = "another-merchant"
+            values["external_merchant_id"] = "another-merchant"
         elif field == "store_id":
-            values[field] = "another-store"
+            values["external_store_id"] = "another-store"
         else:
             values[field] = "beta"
         adapter = StubAdapter([SimpleNamespace(

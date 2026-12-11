@@ -76,8 +76,8 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
         )
         snapshot = SimpleNamespace(
             partner_type="alpha",
-            merchant_id="merchant-api-1",
-            store_id="store-api-1",
+            external_merchant_id="merchant-api-1",
+            external_store_id="store-api-1",
             schema_version="alpha-v1",
             catalog_updated_at=datetime(2026, 12, 11, tzinfo=timezone.utc),
             records=[record],
