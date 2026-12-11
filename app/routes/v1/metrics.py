@@ -102,6 +102,28 @@ def metrics(
         for partner_type, run_status, count in run_counts
     )
 
+    abandoned_recovered_count = db.execute(
+        select(func.count())
+        .select_from(CatalogIngestionRun)
+        .where(
+            CatalogIngestionRun.status == "failed",
+            CatalogIngestionRun.error_info["error"]["code"].astext
+            == "abandoned_run_recovered",
+        )
+    ).scalar_one()
+    lines.append(
+        "# HELP integrationhub_catalog_abandoned_runs_recovered_total "
+        "Catalog ingestion runs terminalized after their execution lease expired.\\n"
+    )
+    lines.append("# TYPE integrationhub_catalog_abandoned_runs_recovered_total gauge\\n")
+    lines.append(
+        _metric_line(
+            "integrationhub_catalog_abandoned_runs_recovered_total",
+            {},
+            int(abandoned_recovered_count or 0),
+        )
+    )
+
     record_counts = db.execute(
         select(
             run_partner_type,
