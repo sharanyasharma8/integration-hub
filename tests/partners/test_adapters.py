@@ -687,3 +687,18 @@ def test_presence_is_never_inferred_from_a_non_null_parsed_value():
             "modifier_groups",
         }
     ) == product["present_fields"] - {"product_name"}
+
+
+
+def test_explicit_null_beta_amount_currency_is_not_replaced_by_location_fallback():
+    payload = read_fixture("beta_equivalent.json")
+    payload["catalog"]["products"][0]["amount"]["currency"] = None
+
+    snapshot = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(payload)
+    record = snapshot["records"][0]
+
+    assert record["product"] is None
+    assert any(
+        error["code"] == "invalid_currency"
+        for error in record["adapter_errors"]
+    )
