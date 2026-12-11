@@ -243,18 +243,19 @@ def test_total_timeout_caps_each_network_read_by_the_remaining_budget() -> None:
             time.sleep(0.15)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Transfer-Encoding", "chunked")
+            body_length = len(b'{"items":[]}')
+            self.send_header("Content-Length", str(body_length))
             self.end_headers()
             self.wfile.flush()
 
-            # The first chunk arrives before the deadline, but the next socket
-            # read must be capped by the smaller remaining budget.
-            self.wfile.write(b"9\\r\\n{\"items\":\\r\\n")
+            # The first portion arrives before the deadline, but the next
+            # blocking socket read must use the smaller remaining budget.
+            self.wfile.write(b'{"items":')
             self.wfile.flush()
             time.sleep(0.12)
             try:
                 time.sleep(0.7)
-                self.wfile.write(b"3\\r\\n[]}\\r\\n0\\r\\n\\r\\n")
+                self.wfile.write(b'[]}')
                 self.wfile.flush()
             except OSError:
                 # The client should have timed out and closed its response.
