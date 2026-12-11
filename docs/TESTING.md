@@ -1,24 +1,98 @@
 # Testing
 
-IntegrationHub has an automated Python suite with isolated service/security tests and PostgreSQL/Redis integration tests.
+IntegrationHub uses pytest for the Python API/service/catalog persistence and
+integration suite, and Maven for the optional Java webhook-delivery worker.
+GitHub Actions provisions PostgreSQL 16 and Redis 7 as service containers.
+Tests that exercise partner or receiver HTTP should use deterministic
+transports or the local simulator, not public internet services.
 
 ## Run locally
 
-    pip install -r requirements-dev.txt
-    PYTHONPATH=. pytest -q
-    PYTHONPATH=. pytest --cov=app --cov-report=term-missing
-    ruff check app tests
+Requirements: Python 3.12, PostgreSQL 16, Redis 7, and (for Java tests) JDK 21
+with Maven.
 
-The full GitHub Actions workflow supplies PostgreSQL 16 and Redis 7, applies the repository's Alembic migrations, exercises the immutable payload backfill path, runs the Python suite and builds both runtime images.
+\`\`\`bash
+pip install -r requirements-dev.txt
+alembic upgrade head
+PYTHONPATH=. pytest -q
+PYTHONPATH=. pytest --cov=app --cov-report=term-missing
+ruff check app tests
+\`\`\`
 
-## Coverage boundaries
+Run the Java worker tests:
 
-- API-key tests exercise hashing, integration ownership, authentication binding, revoked-key rejection and disabled-integration rejection using fakes.
-- Webhook encryption tests exercise Fernet and AES-GCM envelopes, active/previous key rotation, webhook-bound authenticated data, malformed-envelope rejection and dual-read compatibility.
-- Webhook and payload integration tests exercise PostgreSQL idempotency, retries, immutable request bytes, lease fencing, and the exact bytes signed and sent by the Python worker.
-- PostgreSQL webhook-delivery tests cover both retryable 503 responses (atomic next-attempt creation) and permanent 400 responses (no automatic retry).
-- Redis integration tests exercise rate-limit and queue/dispatcher dependencies in CI service containers.
-- Java Maven tests exercise cross-language HMAC, AES-GCM and Fernet fixtures, PostgreSQL worker claims, retry transactions, URL safety and outbound HTTP handling.
+\`\`\`bash
+cd java-worker
+mvn --batch-mode --no-transfer-progress verify
+\`\`\`
 
-The CI suite does not by itself prove a live Render deployment, an external receiver's behaviour, a production rollback drill, operational recovery time, or penetration-test certification. Those require a controlled staging environment and recorded execution evidence.
-PR verification runs are recorded in GitHub Actions; a green run is required before merging this change.
+CI applies Alembic migrations, runs Ruff, validates Docker Compose and the
+Render Blueprint, builds the production image, runs Python tests with
+PostgreSQL/Redis integration dependencies, uploads coverage, applies the
+schema for the Java worker and runs Maven verification.
+
+## Current main evidence
+
+- Commit: \`5809138b84a2ae964751f12486328513cbecf6ae\`
+- CI run: [48777963070](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777963070)
+- Date: 11 December 2026
+- Python: **89 passed**, **76% line coverage**
+- Java: **20 passed**
+- Ruff and both CI jobs: passed
+- PostgreSQL migrations and live integration suite: passed
+- Docker/Compose and production image checks: passed
+
+These figures belong only to the exact main commit and run above.
+
+## Account 4 regression PR evidence
+
+Draft PR #9 adds three PostgreSQL-backed test scenarios:
+
+- \`tests/test_api_regressions.py\`: API-key lifecycle, integration ownership,
+  webhook lifecycle, secret non-disclosure, event idempotency, delivery
+  history, manual retry and cross-tenant access boundaries.
+- \`tests/test_webhook_exhaustion.py\`: controlled 503 responses through the
+  configured webhook retry limit, verifying \`EXHAUSTED\` and no extra attempt.
+
+The pre-refresh PR branch CI run
+[48777845914](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777845914)
+passed with **80 Python tests**, **81% coverage** and **20 Java tests**.
+A new CI run is required after updating this branch onto the current main
+commit.
+
+## Catalog domain and adapter test coverage
+
+The canonical catalog model and DTO tests are now on main:
+- \`tests/catalog/test_catalog_models.py\`: PostgreSQL model relationships,
+  uniqueness constraints, child cascades and database metadata alignment.
+- \`tests/catalog/test_catalog_schemas.py\`: DTO field-presence semantics,
+  explicit null/empty handling, record-level errors, whole-snapshot validation
+  and Decimal values.
+
+Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in draft
+PR #10, not current main. Its branch CI run
+[48777795287](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777795287)
+passed **123 Python tests**, **76% line coverage** and **20 Java tests**.
+
+## Catalog end-to-end test boundary
+
+Catalog integration tests belong in \`tests/catalog/integration/\` and
+operational metric reconciliation tests in \`tests/catalog/operations/\`.
+The catalog schema and canonical DTO are merged, but the ingestion
+orchestration, API/worker entrypoint, retry/replay workflow and catalog
+metrics are not yet on main. Do not add guessed imports, fake services or
+mock-only tests to make an unfinished workflow appear accepted.
+
+When Account 3 integrates the workflow, the acceptance suite must use the real
+FastAPI app, SQLAlchemy persistence and Alembic-created PostgreSQL schema.
+Partner responses should be supplied by the local simulators or deterministic
+HTTP transports. Tests must assert persisted catalog rows, per-record
+outcomes, run history and metric/database agreement.
+
+## Evidence boundaries
+
+A passing CI run proves only the checks run by that workflow. It does not
+prove live partner availability, production merchant traffic, Render
+deployment, production load behaviour, external receiver correctness, or a
+measured operational recovery time. Record controlled manual demonstrations
+separately with commit, environment and observed evidence.
