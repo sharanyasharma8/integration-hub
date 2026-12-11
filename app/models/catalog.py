@@ -248,8 +248,8 @@ class ModifierOption(Base):
     price_adjustment: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), default=Decimal("0.00"), server_default=text("0"), nullable=False
     )
-    is_available: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true"), nullable=False
+    is_available: Mapped[bool | None] = mapped_column(
+        Boolean, default=None, nullable=True
     )
 
     created_at: Mapped[datetime] = mapped_column(

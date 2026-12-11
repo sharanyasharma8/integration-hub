@@ -192,6 +192,23 @@ def test_external_identifiers_are_unique_only_within_their_parent_scope():
         db.add_all([store, other_store])
         db.flush()
         db.add_all([
+            CatalogConnection(
+                integration_id=integration.id,
+                merchant_id=merchant.id,
+                store_id=store.id,
+                partner_type="partner",
+                partner_schema_version="1",
+            ),
+            CatalogConnection(
+                integration_id=other_integration.id,
+                merchant_id=other_merchant.id,
+                store_id=other_store.id,
+                partner_type="partner",
+                partner_schema_version="1",
+            ),
+        ])
+        db.flush()
+        db.add_all([
             _new_product(integration, store, "same-product-id"),
             _new_product(other_integration, other_store, "same-product-id"),
         ])
@@ -312,6 +329,16 @@ def test_product_children_cascade_and_database_metadata_matches_models():
             merchant_id=merchant.id, external_store_id="s", name="Store", currency_code="USD"
         )
         db.add(store)
+        db.flush()
+        db.add(
+            CatalogConnection(
+                integration_id=integration.id,
+                merchant_id=merchant.id,
+                store_id=store.id,
+                partner_type="cascade_partner",
+                partner_schema_version="1",
+            )
+        )
         db.flush()
         product = _new_product(integration, store)
         product.variants.append(
