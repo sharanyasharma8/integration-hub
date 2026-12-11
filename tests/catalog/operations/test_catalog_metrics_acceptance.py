@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter
 
-import pytest
 from prometheus_client.parser import text_string_to_metric_families
 from sqlalchemy import select
 
@@ -24,12 +23,6 @@ from tests.catalog.integration.support import (
     delete_owner,
     trigger_catalog_sync,
 )
-
-
-@pytest.fixture(autouse=True)
-def require_integrated_catalog_stack():
-    pytest.importorskip("app.routes.v1.catalog")
-    pytest.importorskip("app.partners.client")
 
 
 def _sample_value(samples, name: str, labels: dict[str, str]) -> float:

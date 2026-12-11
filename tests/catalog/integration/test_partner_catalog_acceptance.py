@@ -37,12 +37,6 @@ from tests.catalog.integration.support import (
 )
 
 
-@pytest.fixture(autouse=True)
-def require_integrated_catalog_stack():
-    pytest.importorskip("app.routes.v1.catalog")
-    pytest.importorskip("app.partners.client")
-
-
 def _seed_children() -> tuple[list[dict], list[dict]]:
     return (
         [

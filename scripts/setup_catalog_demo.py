@@ -8,11 +8,13 @@ worker or migration lifecycle and refuses to run in production.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -44,6 +46,41 @@ PARTNER_IDENTITIES = {
         "store_name": "IntegrationHub Beta Demo Store",
     },
 }
+
+
+def _validate_local_api_url(api_url: str) -> str:
+    """Validate the local API origin before sending an owner's bearer token."""
+    if not isinstance(api_url, str) or not api_url.strip():
+        raise ValueError("A local IntegrationHub API URL is required.")
+    try:
+        parsed = urlsplit(api_url.strip())
+        hostname = parsed.hostname
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("The demo API URL is malformed.") from exc
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in {"", "/"}
+    ):
+        raise ValueError(
+            "The demo setup only accepts a loopback HTTP(S) origin without credentials, path, query or fragment."
+        )
+    normalized_host = hostname.lower().rstrip(".")
+    is_loopback_name = normalized_host == "localhost"
+    try:
+        is_loopback_ip = ipaddress.ip_address(normalized_host).is_loopback
+    except ValueError:
+        is_loopback_ip = False
+    if not (is_loopback_name or is_loopback_ip):
+        raise ValueError(
+            "The demo setup refuses non-loopback API hosts so the owner's bearer token cannot be sent to a remote server."
+        )
+    return parsed.geturl().rstrip("/")
 
 
 def _authenticated_user(
@@ -163,6 +200,8 @@ def setup_demo_catalog(
         raise RuntimeError(
             "Local catalog demo setup is disabled when ENVIRONMENT=production."
         )
+    if partner_type not in PARTNER_IDENTITIES:
+        raise ValueError("partner_type must be alpha or beta.")
     if not access_token or not access_token.strip():
         raise ValueError(
             "Supply an existing owner's access token with "
@@ -170,9 +209,14 @@ def setup_demo_catalog(
         )
 
     api_prefix = "/api/v1"
-    base_url = api_url.rstrip("/")
+    base_url = _validate_local_api_url(api_url)
     timeout = httpx.Timeout(10.0, connect=3.0)
-    with httpx.Client(base_url=base_url, timeout=timeout) as client:
+    with httpx.Client(
+        base_url=base_url,
+        timeout=timeout,
+        follow_redirects=False,
+        trust_env=False,
+    ) as client:
         user = _authenticated_user(client, api_prefix, access_token)
         integration = _get_or_create_integration(client, api_prefix, access_token)
 
