@@ -168,6 +168,14 @@ def synchronize_catalog(
     "/{integration_id}/catalog/ingestions/{run_id}/replay",
     response_model=CatalogSyncResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[
+        Depends(
+            rate_limit(
+                "catalog:replay",
+                settings.RATE_LIMIT_EVENT_PER_WINDOW,
+            )
+        )
+    ],
 )
 def replay_catalog_ingestion(
     integration_id: uuid.UUID,

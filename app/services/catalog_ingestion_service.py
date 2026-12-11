@@ -14,7 +14,7 @@ import logging
 import random
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Callable
 
@@ -69,6 +69,16 @@ SUCCESSFUL_OUTCOMES = frozenset({"created", "updated", "unchanged"})
 
 class CatalogTransactionCommitError(RuntimeError):
     """The outer catalog transaction failed and product/outbox writes rolled back."""
+
+
+class CatalogRetryDeferredError(TimeoutError):
+    """A partner Retry-After delay cannot fit inside the current sync budget."""
+
+    def __init__(self, retry_not_before: datetime) -> None:
+        super().__init__(
+            "Partner requested a later retry; the current synchronous budget cannot honour Retry-After."
+        )
+        self.retry_not_before = retry_not_before
 
 
 def _utcnow() -> datetime:
@@ -229,7 +239,20 @@ class CatalogIngestionService:
             )
 
         # Serialize configuration changes against the sync reservation lock.
-        self.repo.get_connection(integration_id, for_update=True)
+        existing_connection = self.repo.get_connection(integration_id, for_update=True)
+        if (
+            existing_connection is not None
+            and existing_connection.store_id != store_id
+            and self.repo.has_products_for_store(
+                integration_id=integration_id,
+                store_id=existing_connection.store_id,
+            )
+        ):
+            raise ConflictError(
+                "Catalog connection cannot be moved to another store while products still reference its current store. "
+                "Reconcile or migrate the existing catalog before changing the connection."
+            )
+
         active_run = self.db.execute(
             select(CatalogIngestionRun.id).where(
                 CatalogIngestionRun.integration_id == integration_id,
@@ -307,8 +330,8 @@ class CatalogIngestionService:
         owner_id: uuid.UUID,
         idempotency_key: str,
     ) -> tuple[CatalogIngestionRun, bool]:
-        if not idempotency_key or len(idempotency_key) > 255:
-            raise ValidationAppError("Idempotency-Key must contain 1 to 255 characters.")
+        if not idempotency_key or not idempotency_key.strip() or len(idempotency_key) > 255:
+            raise ValidationAppError("Idempotency-Key must contain 1 to 255 non-whitespace characters.")
 
         integration, connection = self.get_connection(
             integration_id=integration_id, owner_id=owner_id, for_update=True
@@ -389,6 +412,7 @@ class CatalogIngestionService:
                 transaction_failure=isinstance(exc, CatalogTransactionCommitError),
                 source_records=list(snapshot.records) if snapshot is not None else [],
                 record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
+                retry_not_before=getattr(exc, "retry_not_before", None),
             )
             CATALOG_INGESTION_DURATION.labels(
                 partner_type=connection.partner_type,
@@ -413,7 +437,7 @@ class CatalogIngestionService:
         for attempt in range(attempts):
             remaining = deadline - self.monotonic()
             if remaining <= 0:
-                raise TimeoutError("Catalog synchronization exceeded its overall time budget.")
+                raise TimeoutError("Catalog synchronization exceeded its partner-fetch time budget.")
             connect_timeout = min(float(partner_config.PARTNER_CONNECT_TIMEOUT_SECONDS), remaining)
             read_timeout = min(float(partner_config.PARTNER_READ_TIMEOUT_SECONDS), remaining)
             write_timeout = min(float(partner_config.PARTNER_WRITE_TIMEOUT_SECONDS), remaining)
@@ -426,6 +450,7 @@ class CatalogIngestionService:
                 write_timeout=write_timeout,
                 pool_timeout=pool_timeout,
                 max_response_bytes=int(partner_config.PARTNER_RESPONSE_MAX_BYTES),
+                total_timeout=remaining,
             ) as client:
                 started = self.monotonic()
                 try:
@@ -435,7 +460,7 @@ class CatalogIngestionService:
                     ).observe(max(0.0, self.monotonic() - started))
                     if self.monotonic() > deadline:
                         raise TimeoutError(
-                            "Catalog synchronization exceeded its overall time budget."
+                            "Catalog synchronization exceeded its partner-fetch time budget."
                         )
                     return result.payload, retry_count
                 except Exception as exc:
@@ -449,9 +474,10 @@ class CatalogIngestionService:
                         outcome=str(classification or "error"),
                     ).observe(max(0.0, self.monotonic() - started))
                     retryable = classification in {"transient", "rate_limited"}
-                    if not retryable or attempt + 1 >= attempts:
+                    if not retryable:
                         setattr(exc, "catalog_retry_count", retry_count)
                         raise
+
                     retry_count += 1
                     CATALOG_RETRIES.labels(
                         partner_type=partner_type,
@@ -462,16 +488,35 @@ class CatalogIngestionService:
                         float(settings.CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS) * (2 ** attempt),
                     )
                     jittered = self.random_fn() * base
-                    retry_after = getattr(exc, "retry_after_seconds", None)
-                    if retry_after is not None:
-                        jittered = max(jittered, min(float(retry_after), float(settings.CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS)))
-                    delay = min(jittered, float(settings.CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS))
+                    retry_after_value = getattr(exc, "retry_after_seconds", None)
+                    retry_after: float | None = None
+                    if retry_after_value is not None:
+                        try:
+                            candidate = float(retry_after_value)
+                        except (TypeError, ValueError, OverflowError):
+                            candidate = 0.0
+                        if candidate == candidate and candidate not in {float("inf"), float("-inf")}:
+                            retry_after = max(0.0, candidate)
+
+                    # Retry-After is a partner minimum, not a value that may be
+                    # clipped to our exponential-backoff cap.
+                    delay = max(jittered, retry_after or 0.0)
                     remaining = deadline - self.monotonic()
+                    attempts_exhausted = attempt + 1 >= attempts
+                    if retry_after is not None and (delay >= remaining or attempts_exhausted):
+                        deferred = CatalogRetryDeferredError(
+                            retry_not_before=self.clock() + timedelta(seconds=delay)
+                        )
+                        setattr(deferred, "catalog_retry_count", retry_count)
+                        raise deferred from exc
+                    if attempts_exhausted:
+                        setattr(exc, "catalog_retry_count", retry_count - 1)
+                        raise
                     if delay >= remaining:
                         timeout_error = TimeoutError(
                             "Catalog synchronization time budget expired during retry backoff."
                         )
-                        setattr(timeout_error, "catalog_retry_count", retry_count)
+                        setattr(timeout_error, "catalog_retry_count", retry_count - 1)
                         raise timeout_error from exc
                     self.sleep(delay)
 
@@ -546,6 +591,7 @@ class CatalogIngestionService:
         transaction_failure: bool = False,
         source_records: list[Any] | None = None,
         record_error: dict[str, Any] | None = None,
+        retry_not_before: datetime | None = None,
     ) -> CatalogIngestionRun:
         self.db.rollback()
         run = self.db.get(CatalogIngestionRun, run.id) or run
@@ -571,6 +617,8 @@ class CatalogIngestionService:
             "retry_count": retry_count,
             "error": {"code": error_code, "message": message},
         }
+        if retry_not_before is not None:
+            run.error_info["retry_not_before"] = _timestamp_string(retry_not_before)
         self._touch_connection(connection, successful=False)
         if transaction_failure:
             validation_errors = [{
@@ -609,6 +657,8 @@ class CatalogIngestionService:
 
     @staticmethod
     def _safe_error_code(exc: Exception) -> str:
+        if isinstance(exc, CatalogRetryDeferredError):
+            return "partner_retry_deferred"
         if isinstance(exc, CatalogRecordRejected):
             return exc.code
         if isinstance(exc, CatalogTransactionCommitError):
@@ -636,6 +686,8 @@ class CatalogIngestionService:
 
     @staticmethod
     def _safe_error_message(exc: Exception) -> str:
+        if isinstance(exc, CatalogRetryDeferredError):
+            return str(exc)
         if isinstance(exc, CatalogRecordRejected):
             return exc.message
         if isinstance(exc, CatalogTransactionCommitError):
@@ -862,7 +914,7 @@ class CatalogIngestionService:
             connection.last_successful_sync_at = run.completed_at
         self.db.add_all([run, connection])
 
-        if run.status in {"completed", "completed_with_errors"}:
+        if run.successful_record_count > 0:
             self._create_completion_outbox(run)
 
         try:
@@ -1073,12 +1125,14 @@ class CatalogIngestionService:
                 state[target_field] = value
 
         if "external_category_id" in present:
+            previous_category_id = state["external_category_id"]
             state["external_category_id"] = incoming.external_category_id
             if incoming.external_category_id is None:
                 state["category_name"] = None
             elif "category_name" in present:
                 state["category_name"] = incoming.category_name or incoming.external_category_id
-            elif existing is None:
+            elif existing is None or incoming.external_category_id != previous_category_id:
+                # A new partner category must not inherit the previous category's label.
                 state["category_name"] = incoming.external_category_id
         elif "category_name" in present and state["external_category_id"] is not None:
             state["category_name"] = incoming.category_name
@@ -1517,6 +1571,26 @@ class CatalogIngestionService:
             raise NotFoundError(f"Catalog ingestion run '{run_id}' was not found.")
         if original.status not in {"failed", "completed_with_errors", "completed"}:
             raise ConflictError("Only completed or failed runs can be replayed.")
+        retry_not_before_value = (original.error_info or {}).get("retry_not_before")
+        if isinstance(retry_not_before_value, str):
+            try:
+                retry_not_before = datetime.fromisoformat(
+                    retry_not_before_value.replace("Z", "+00:00")
+                )
+                if retry_not_before.tzinfo is None:
+                    retry_not_before = retry_not_before.replace(tzinfo=timezone.utc)
+            except ValueError as exc:
+                raise ConflictError(
+                    "The original run contains invalid partner retry deferral metadata; replay is blocked."
+                ) from exc
+            now = self.clock()
+            if now.tzinfo is None:
+                now = now.replace(tzinfo=timezone.utc)
+            if now.astimezone(timezone.utc) < retry_not_before.astimezone(timezone.utc):
+                raise ConflictError(
+                    "Partner requested that this run not be replayed before "
+                    f"{retry_not_before.astimezone(timezone.utc).isoformat()}."
+                )
         adapter = self._get_adapter(connection.partner_type)
         snapshot_json = original.raw_catalog_snapshot
         request_key = f"replay-{original.id}"
@@ -1580,6 +1654,7 @@ class CatalogIngestionService:
                     transaction_failure=isinstance(exc, CatalogTransactionCommitError),
                     source_records=list(snapshot.records) if snapshot is not None else [],
                     record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
+                    retry_not_before=getattr(exc, "retry_not_before", None),
                 )
                 return replay_run, False
 
@@ -1616,5 +1691,6 @@ class CatalogIngestionService:
                 transaction_failure=isinstance(exc, CatalogTransactionCommitError),
                 source_records=list(snapshot.records) if "snapshot" in locals() and snapshot is not None else [],
                 record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
+                retry_not_before=getattr(exc, "retry_not_before", None),
             )
             return replay_run, False

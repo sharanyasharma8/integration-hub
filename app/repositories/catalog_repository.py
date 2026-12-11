@@ -77,6 +77,22 @@ class CatalogRepository:
             ).limit(1)
         ).scalar_one_or_none()
 
+    def has_products_for_store(
+        self,
+        *,
+        integration_id: uuid.UUID,
+        store_id: uuid.UUID,
+    ) -> bool:
+        """Return whether existing catalog products still reference this store."""
+        return self.db.execute(
+            select(CatalogProduct.id)
+            .where(
+                CatalogProduct.integration_id == integration_id,
+                CatalogProduct.store_id == store_id,
+            )
+            .limit(1)
+        ).scalar_one_or_none() is not None
+
     def get_connection(
         self, integration_id: uuid.UUID, *, for_update: bool = False
     ) -> CatalogConnection | None:

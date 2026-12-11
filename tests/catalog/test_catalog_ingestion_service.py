@@ -1884,3 +1884,293 @@ def test_custom_catalog_metrics_are_valid_prometheus_exposition(monkeypatch):
         db.rollback()
         db.close()
         delete_owner(owner_id)
+
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected_status", "expected_successes", "expected_deliveries"),
+    [
+        ("partial", "completed_with_errors", 1, 1),
+        ("rejected", "completed_with_errors", 0, 0),
+        ("empty", "completed", 0, 0),
+    ],
+)
+def test_completion_outbox_requires_at_least_one_successful_record(
+    scenario, expected_status, expected_successes, expected_deliveries
+):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        webhook = Webhook(
+            integration_id=integration.id,
+            target_url="https://subscriber.example.test",
+            event_type="catalog.sync.completed",
+            signing_secret="test-encrypted-placeholder",
+            is_active=True,
+        )
+        db.add(webhook)
+        db.flush()
+
+        rejected = canonical_record(
+            0,
+            None,
+            errors=[
+                CanonicalAdapterError(
+                    code="invalid_price",
+                    message="Invalid partner price.",
+                    field="price_amount",
+                )
+            ],
+        )
+        valid = canonical_record(1, canonical_product("valid-item"))
+        records = (
+            [rejected, valid]
+            if scenario == "partial"
+            else [rejected]
+            if scenario == "rejected"
+            else []
+        )
+        service = make_service(db, StubAdapter([make_snapshot(records)]))
+        configure(db, service, integration, merchant, store)
+        run, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"outbox-eligibility-{scenario}-{uuid.uuid4()}",
+        )
+
+        deliveries = db.scalars(
+            select(WebhookDelivery).where(WebhookDelivery.webhook_id == webhook.id)
+        ).all()
+        assert run.status == expected_status
+        assert run.successful_record_count == expected_successes
+        assert len(deliveries) == expected_deliveries
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+@pytest.mark.parametrize("idempotency_key", ["", "   ", "\t \n"])
+def test_idempotency_key_rejects_empty_and_whitespace_only_values(idempotency_key):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, _merchant, _store = create_owner_context(db)
+        owner_id = owner.id
+        service = make_service(db, StubAdapter([]))
+        from app.exceptions.custom_exceptions import ValidationAppError
+
+        with pytest.raises(ValidationAppError):
+            service.sync(
+                integration_id=integration.id,
+                owner_id=owner.id,
+                idempotency_key=idempotency_key,
+            )
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_category_change_without_new_name_uses_new_external_identifier_as_fallback():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        initial = canonical_product()
+        changed_category = canonical_product(
+            updated_at=CATALOG_TIME + timedelta(minutes=1),
+            external_category_id="drinks",
+            present=["external_category_id", "source_updated_at"],
+        )
+        adapter = StubAdapter([
+            make_snapshot([canonical_record(0, initial)]),
+            make_snapshot([canonical_record(0, changed_category)]),
+        ])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+        service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"category-before-{uuid.uuid4()}",
+        )
+        run, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"category-after-{uuid.uuid4()}",
+        )
+        product = db.scalar(
+            select(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id,
+                CatalogProduct.external_product_id == "item-1",
+            )
+        )
+        assert run.status == "completed"
+        assert product.category.external_category_id == "drinks"
+        assert product.category.name == "drinks"
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_connection_cannot_change_store_while_products_reference_previous_store():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        adapter = StubAdapter([make_snapshot([canonical_record(0, canonical_product())])])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+        service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"store-current-{uuid.uuid4()}",
+        )
+
+        replacement_store = Store(
+            merchant_id=merchant.id,
+            external_store_id="replacement-store",
+            name="Replacement store",
+            currency_code="INR",
+        )
+        db.add(replacement_store)
+        db.flush()
+
+        from app.exceptions.custom_exceptions import ConflictError
+
+        with pytest.raises(ConflictError, match="products still reference"):
+            service.configure_connection(
+                integration_id=integration.id,
+                owner_id=owner.id,
+                merchant_id=merchant.id,
+                store_id=replacement_store.id,
+                partner_type="alpha",
+                is_enabled=True,
+            )
+        connection = service.repo.get_connection(integration.id)
+        assert connection.store_id == store.id
+        assert db.scalar(
+            select(func.count()).select_from(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id,
+                CatalogProduct.store_id == store.id,
+            )
+        ) == 1
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_products_absent_from_later_response_are_not_deleted_or_deactivated():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        adapter = StubAdapter([
+            make_snapshot([canonical_record(0, canonical_product())]),
+            make_snapshot([]),
+        ])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+        first, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"present-snapshot-{uuid.uuid4()}",
+        )
+        second, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"absent-snapshot-{uuid.uuid4()}",
+        )
+        stored = db.scalar(
+            select(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id,
+                CatalogProduct.external_product_id == "item-1",
+            )
+        )
+        assert first.status == second.status == "completed"
+        assert stored is not None
+        assert stored.availability_status == "in_stock"
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_retry_after_beyond_current_budget_defers_replay_without_retrying_early(monkeypatch):
+    from app.core.config import settings
+    from app.exceptions.custom_exceptions import ConflictError
+    from app.services.catalog_ingestion_service import CatalogRetryDeferredError
+
+    class RateLimitedError(Exception):
+        classification = "rate_limited"
+        retry_after_seconds = 5.0
+
+    monkeypatch.setattr(settings, "CATALOG_SYNC_MAX_ATTEMPTS", 3)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS", 0.02)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS", 0.1)
+
+    owner_id = None
+    db = SessionLocal()
+    delays = []
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        snapshot = make_snapshot([canonical_record(0, canonical_product())])
+        adapter = StubAdapter([snapshot])
+        factory = ClientFactory(failures=[RateLimitedError()])
+        service = make_service(
+            db,
+            adapter,
+            client_factory=factory,
+            sleep=delays.append,
+            random_fn=lambda: 0.0,
+        )
+        configure(db, service, integration, merchant, store)
+
+        run, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"defer-retry-after-{uuid.uuid4()}",
+        )
+        assert run.status == "failed"
+        assert run.error_info["error"]["code"] == "partner_retry_deferred"
+        assert run.error_info["retry_count"] == 1
+        due = datetime.fromisoformat(run.error_info["retry_not_before"])
+        assert due > datetime.now(timezone.utc)
+        assert factory.calls == 1
+        assert delays == []
+
+        with pytest.raises(ConflictError, match="not be replayed before"):
+            service.replay(
+                integration_id=integration.id,
+                owner_id=owner.id,
+                run_id=run.id,
+            )
+        assert db.scalar(
+            select(func.count()).select_from(CatalogIngestionRun).where(
+                CatalogIngestionRun.integration_id == integration.id
+            )
+        ) == 1
+
+        # Once the partner's minimum delay has elapsed, a manual replay is allowed.
+        service.clock = lambda: due + timedelta(seconds=1)
+        replayed, reused = service.replay(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            run_id=run.id,
+        )
+        assert reused is False
+        assert replayed.status == "completed"
+        assert replayed.replay_of_run_id == run.id
+        assert factory.calls == 2
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
