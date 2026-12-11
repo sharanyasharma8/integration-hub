@@ -8,6 +8,7 @@ request headers or response bodies.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -68,6 +69,7 @@ class PartnerHttpClient:
         write_timeout: float = 5.0,
         pool_timeout: float = 3.0,
         max_response_bytes: int = 1_048_576,
+        total_timeout: float | None = None,
         headers: Mapping[str, str] | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
@@ -85,10 +87,21 @@ class PartnerHttpClient:
             raise ValueError("HTTP is allowed only for loopback partner simulators.")
         if max_response_bytes < 1:
             raise ValueError("max_response_bytes must be positive.")
+        if total_timeout is not None and total_timeout <= 0:
+            raise ValueError("total_timeout must be positive when supplied.")
 
         self._endpoint_url = endpoint_url.rstrip("/")
         self._max_response_bytes = max_response_bytes
+        self._total_timeout = total_timeout
         self._headers = dict(headers or {})
+        # Keep every individual phase bounded by the overall request budget.
+        # The absolute deadline below additionally catches slow-drip responses
+        # whose individual reads each finish within the per-read timeout.
+        if total_timeout is not None:
+            connect_timeout = min(connect_timeout, total_timeout)
+            read_timeout = min(read_timeout, total_timeout)
+            write_timeout = min(write_timeout, total_timeout)
+            pool_timeout = min(pool_timeout, total_timeout)
         timeout = httpx.Timeout(
             connect=connect_timeout,
             read=read_timeout,
@@ -112,9 +125,24 @@ class PartnerHttpClient:
         self.close()
 
     def get_json(self) -> PartnerHttpResult:
-        """Make exactly one GET request and parse at most the configured body cap."""
+        """Make one bounded GET and parse at most the configured response body."""
+        deadline = (
+            None
+            if self._total_timeout is None
+            else time.monotonic() + self._total_timeout
+        )
+
+        def enforce_total_deadline() -> None:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise PartnerTransportError(
+                    "Partner request exceeded its total time budget.",
+                    PartnerFailureClassification.TRANSIENT,
+                )
+
         try:
+            enforce_total_deadline()
             with self._client.stream("GET", self._endpoint_url, headers=self._headers) as response:
+                enforce_total_deadline()
                 retry_after = parse_retry_after(response.headers.get("Retry-After"))
                 status = response.status_code
                 if status == 401:
@@ -161,6 +189,7 @@ class PartnerHttpClient:
                 chunks: list[bytes] = []
                 total = 0
                 for chunk in response.iter_bytes():
+                    enforce_total_deadline()
                     total += len(chunk)
                     if total > self._max_response_bytes:
                         raise PartnerMalformedResponseError(
@@ -170,6 +199,7 @@ class PartnerHttpClient:
                         )
                     chunks.append(chunk)
 
+                enforce_total_deadline()
                 try:
                     payload = json.loads(b"".join(chunks))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -179,6 +209,7 @@ class PartnerHttpClient:
                         status_code=status,
                     ) from exc
 
+                enforce_total_deadline()
                 return PartnerHttpResult(
                     status_code=status,
                     payload=payload,

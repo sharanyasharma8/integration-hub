@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import time
 from email.utils import format_datetime
 
 import httpx
@@ -17,10 +18,16 @@ from app.partners.errors import (
 BASE_URL = "https://partner.example.test/v1/catalog"
 
 
-def client_for(handler, *, max_bytes: int = 1024) -> PartnerHttpClient:
+def client_for(
+    handler,
+    *,
+    max_bytes: int = 1024,
+    total_timeout: float | None = None,
+) -> PartnerHttpClient:
     return PartnerHttpClient(
         BASE_URL,
         max_response_bytes=max_bytes,
+        total_timeout=total_timeout,
         transport=httpx.MockTransport(handler),
     )
 
@@ -160,3 +167,25 @@ def test_custom_headers_are_sent_without_being_exposed_in_errors() -> None:
             client.get_json()
 
     assert "secret-token" not in str(raised.value)
+
+
+
+def test_total_timeout_catches_slow_response_even_when_read_timeout_is_not_exceeded() -> None:
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        time.sleep(0.05)
+        return httpx.Response(
+            200,
+            json={"items": []},
+            headers={"Content-Type": "application/json"},
+        )
+
+    with client_for(handler, total_timeout=0.01) as client:
+        with pytest.raises(PartnerTransportError) as raised:
+            client.get_json()
+
+    assert raised.value.classification == PartnerFailureClassification.TRANSIENT
+    assert "total time budget" in str(raised.value)
+    assert len(calls) == 1
