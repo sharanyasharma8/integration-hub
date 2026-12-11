@@ -1,5 +1,8 @@
+"""Adapter tests exercise Account 1's canonical record contract."""
+
 from __future__ import annotations
 
+import importlib.util
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -23,6 +26,31 @@ def identity_factory(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def codes(snapshot: dict[str, Any]) -> set[str]:
+    return {
+        error["code"]
+        for record in snapshot["records"]
+        for error in record["adapter_errors"]
+    }
+
+
+def comparable_product(product: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "external_product_id": product["external_product_id"],
+        "product_name": product["product_name"],
+        "description": product.get("description"),
+        "price_amount": product.get("price_amount"),
+        "currency_code": product.get("currency_code"),
+        "availability_status": product.get("availability_status"),
+        "external_category_id": product.get("external_category_id"),
+        "category_name": product.get("category_name"),
+        "source_updated_at": product.get("source_updated_at"),
+        "variants": product.get("variants"),
+        "modifier_groups": product.get("modifier_groups"),
+        "present_fields": product["present_fields"],
+    }
+
+
 def normalized_pair() -> tuple[dict[str, Any], dict[str, Any]]:
     alpha = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
         read_fixture("alpha_equivalent.json")
@@ -33,123 +61,99 @@ def normalized_pair() -> tuple[dict[str, Any], dict[str, Any]]:
     return alpha, beta
 
 
-def comparable_product(product: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "partner_product_id": product["partner_product_id"],
-        "name": product["name"],
-        "description": product["description"],
-        "price": product["price"],
-        "currency": product["currency"],
-        "availability": product["availability"],
-        "category": product["category"],
-        "updated_at": product["updated_at"],
-        "variants": [
-            {
-                "partner_variant_id": item["partner_variant_id"],
-                "name": item["name"],
-                "price": item["price"],
-                "currency": item["currency"],
-                "availability": item["availability"],
-            }
-            for item in product["variants"]
-        ],
-        "modifier_groups": [
-            {
-                "partner_group_id": group["partner_group_id"],
-                "name": group["name"],
-                "required": group["required"],
-                "min_selections": group["min_selections"],
-                "max_selections": group["max_selections"],
-                "options": [
-                    {
-                        "partner_option_id": option["partner_option_id"],
-                        "name": option["name"],
-                        "price_adjustment": option["price_adjustment"],
-                        "currency": option["currency"],
-                    }
-                    for option in group["options"]
-                ],
-            }
-            for group in product["modifier_groups"]
-        ],
+def test_different_partner_contracts_produce_equivalent_canonical_products():
+    alpha, beta = normalized_pair()
+
+    assert alpha["schema_version"] == "alpha-v1"
+    assert beta["schema_version"] == "beta-v2"
+    alpha_product = alpha["records"][0]["product"]
+    beta_product = beta["records"][0]["product"]
+
+    assert comparable_product(alpha_product) == comparable_product(beta_product)
+    assert alpha_product["external_product_id"] == "logical-product-1"
+    assert alpha_product["price_amount"] == Decimal("199.00")
+    assert beta_product["price_amount"] == Decimal("199.00")
+    assert alpha_product["availability_status"] == "in_stock"
+
+
+def test_canonical_field_presence_and_original_partner_records_are_preserved():
+    alpha_payload = read_fixture("alpha_equivalent.json")
+    beta_payload = read_fixture("beta_equivalent.json")
+    alpha = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        alpha_payload
+    )
+    beta = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(
+        beta_payload
+    )
+
+    alpha_record = alpha["records"][0]
+    beta_record = beta["records"][0]
+    alpha_product = alpha_record["product"]
+    beta_product = beta_record["product"]
+
+    expected_presence = {
+        "product_name",
+        "description",
+        "price_amount",
+        "currency_code",
+        "availability_status",
+        "external_category_id",
+        "category_name",
+        "source_updated_at",
+        "variants",
+        "modifier_groups",
     }
+    assert alpha_product["present_fields"] == expected_presence
+    assert beta_product["present_fields"] == expected_presence
+    assert alpha_record["raw_payload"] == alpha_payload["items"][0]
+    assert beta_record["raw_payload"] == beta_payload["catalog"]["products"][0]
 
 
-def test_different_partner_contracts_normalize_to_equivalent_catalog_product() -> None:
+def test_decimal_values_and_timezone_aware_timestamps_are_preserved():
     alpha, beta = normalized_pair()
+    alpha_product = alpha["records"][0]["product"]
+    beta_product = beta["records"][0]["product"]
 
-    assert alpha["partner_type"] == "alpha"
-    assert beta["partner_type"] == "beta"
-    assert comparable_product(alpha["products"][0]) == comparable_product(beta["products"][0])
-    assert alpha["products"][0]["price"] == Decimal("199.00")
-    assert beta["products"][0]["price"] == Decimal("199.00")
-    assert alpha["products"][0]["variants"][0]["price"] == Decimal("199.00")
-    assert beta["products"][0]["modifier_groups"][0]["options"][0]["price_adjustment"] == Decimal("20.00")
+    assert alpha_product["price_amount"] == Decimal("199.00")
+    assert alpha_product["variants"][0]["price_override"] == Decimal("199.00")
+    assert alpha_product["source_updated_at"] == datetime(
+        2026, 12, 11, 9, 58, tzinfo=timezone.utc
+    )
+    assert beta_product["source_updated_at"] == datetime(
+        2026, 12, 11, 9, 58, tzinfo=timezone.utc
+    )
+    assert alpha["catalog_updated_at"] == datetime(
+        2026, 12, 11, 10, 0, tzinfo=timezone.utc
+    )
 
 
-def test_alpha_field_mapping_presence_and_raw_record_are_preserved() -> None:
+def test_modifier_selections_and_negative_adjustments_are_normalized():
+    payload = read_fixture("alpha_catalog.json")
+    payload["items"][1]["modifier_groups"][0]["options"][0][
+        "price_adjustment"
+    ] = "-5.00"
     snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
-        read_fixture("alpha_equivalent.json")
+        payload
     )
-    product = snapshot["products"][0]
+    fries = snapshot["records"][1]["product"]
+    group = fries["modifier_groups"][0]
 
-    assert snapshot["merchant_id"] == "merchant-test"
-    assert snapshot["store_id"] == "store-test"
-    assert snapshot["schema_version"] == "alpha-v1"
-    assert product["present_fields"] == sorted(read_fixture("alpha_equivalent.json")["items"][0])
-    assert product["raw_record"]["product_price"] == "199.00"
-    assert "description" in product["present_fields"]
-    assert product["price"] == Decimal("199.00")
-    assert product["category"] == {"code": "wraps", "name": "Wraps"}
+    assert group["is_required"] is True
+    assert group["minimum_selections"] == 1
+    assert group["maximum_selections"] == 1
+    assert group["options"][0]["price_adjustment"] == Decimal("-5.00")
 
 
-def test_beta_nested_mapping_and_missing_description_presence() -> None:
-    snapshot = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(
-        read_fixture("beta_equivalent.json")
+def test_unknown_categories_are_preserved_for_downstream_unmapped_handling():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0]["category_code"] = "unmapped-partner-taxonomy"
+    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
     )
-    product = snapshot["products"][0]
+    product = snapshot["records"][0]["product"]
 
-    assert product["name"] == "Paneer Wrap"
-    assert product["description"] == "Fresh paneer wrap"
-    assert product["modifier_groups"][0]["options"][0]["price_adjustment"] == Decimal("20.00")
-    assert product["raw_record"]["item"]["sku"] == "logical-product-1"
-
-    beta_payload = read_fixture("beta_edge_cases.json")
-    beta_payload["catalog"]["products"] = [
-        {
-            "item": {"sku": "no-description", "label": "Plain item"},
-            "amount": {"value": "5.00", "currency": "INR"},
-            "availability": {"state": "available"},
-        }
-    ]
-    partial = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(beta_payload)
-    assert "item.details" not in partial["products"][0]["present_fields"]
-    assert "item.label" in partial["products"][0]["present_fields"]
-    assert partial["products"][0]["description"] is None
-
-
-def test_timestamps_are_timezone_aware_and_normalized_to_utc() -> None:
-    alpha, beta = normalized_pair()
-    product_time = alpha["products"][0]["updated_at"]
-    beta_catalog_time = beta["catalog_updated_at"]
-
-    assert product_time == datetime(2026, 12, 11, 9, 58, tzinfo=timezone.utc)
-    assert beta_catalog_time == datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
-    assert product_time.utcoffset().total_seconds() == 0
-
-
-def test_adapter_preserves_variant_and_modifier_selection_rules() -> None:
-    snapshot = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(
-        read_fixture("beta_catalog.json")
-    )
-    product = snapshot["products"][0]
-    group = product["modifier_groups"][0]
-
-    assert len(product["variants"]) == 2
-    assert group["required"] is False
-    assert group["min_selections"] == 0
-    assert group["max_selections"] == 2
-    assert group["options"][1]["price_adjustment"] == Decimal("45.00")
+    assert product["external_category_id"] == "unmapped-partner-taxonomy"
+    assert product["category_name"] == "Wraps"
 
 
 @pytest.mark.parametrize(
@@ -159,120 +163,225 @@ def test_adapter_preserves_variant_and_modifier_selection_rules() -> None:
         (PartnerBetaAdapter, "beta_edge_cases.json"),
     ],
 )
-def test_record_level_failures_are_structured_and_raw_data_is_retained(
+def test_bad_source_records_are_retained_with_structured_canonical_errors(
     adapter: type[PartnerAlphaAdapter] | type[PartnerBetaAdapter],
     fixture: str,
-) -> None:
-    snapshot = adapter(snapshot_factory=identity_factory).normalize(read_fixture(fixture))
-    codes = {item["code"] for item in snapshot["errors"]}
+):
+    snapshot = adapter(snapshot_factory=identity_factory).normalize(
+        read_fixture(fixture)
+    )
+    all_codes = codes(snapshot)
 
-    assert "missing_product_identifier" in codes
-    assert "missing_product_name" in codes
-    assert "invalid_price" in codes
-    assert "invalid_availability" in codes
-    assert "unknown_category" in codes or fixture == "alpha_edge_cases.json"
-    assert any(item["raw_record"] is not None for item in snapshot["errors"])
-    assert all("message" in item and "field" in item for item in snapshot["errors"])
+    assert "missing_product_identifier" in all_codes
+    assert "missing_product_name" in all_codes
+    assert "invalid_price" in all_codes
+    assert "invalid_availability" in all_codes
+    assert any(record["product"] is None for record in snapshot["records"])
+    assert all(
+        "raw_payload" in record and "record_index" in record
+        for record in snapshot["records"]
+    )
+    assert all(
+        set(error).issubset({"code", "message", "field"})
+        for record in snapshot["records"]
+        for error in record["adapter_errors"]
+    )
 
 
-def test_duplicate_identical_products_are_ignored_and_conflicts_are_reported() -> None:
+def test_identical_and_conflicting_duplicate_identifiers_are_distinguished():
     snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
         read_fixture("alpha_edge_cases.json")
     )
-    product_ids = [item["partner_product_id"] for item in snapshot["products"]]
-    codes = [item["code"] for item in snapshot["errors"]]
+    records = snapshot["records"]
 
-    assert product_ids.count("dup-1") == 1
-    assert "duplicate_identical_product" in codes
-    assert "conflicting_duplicate_product" in codes
+    assert records[0]["product"] is not None
+    assert records[1]["product"] is None
+    assert records[1]["adapter_errors"][0]["code"] == "duplicate_identical_product"
+    assert records[2]["product"] is None
+    assert records[2]["adapter_errors"][0]["code"] == "conflicting_duplicate_product"
 
 
-def test_missing_descriptions_are_not_treated_as_missing_product_names() -> None:
-    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
-        read_fixture("alpha_edge_cases.json")
+def test_missing_description_is_omitted_but_explicit_null_is_a_clear():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0].pop("description")
+    omitted = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
+    )["records"][0]["product"]
+
+    payload["items"][0]["description"] = None
+    explicitly_cleared = PartnerAlphaAdapter(
+        snapshot_factory=identity_factory
+    ).normalize(payload)["records"][0]["product"]
+
+    assert "description" not in omitted
+    assert "description" not in omitted["present_fields"]
+    assert explicitly_cleared["description"] is None
+    assert "description" in explicitly_cleared["present_fields"]
+
+
+def test_explicit_empty_collections_are_distinct_from_absent_collections():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0].pop("variants")
+    absent = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
+    )["records"][0]["product"]
+
+    payload["items"][0]["variants"] = []
+    present_empty = PartnerAlphaAdapter(
+        snapshot_factory=identity_factory
+    ).normalize(payload)["records"][0]["product"]
+
+    assert "variants" not in absent
+    assert "variants" not in absent["present_fields"]
+    assert present_empty["variants"] == []
+    assert "variants" in present_empty["present_fields"]
+
+
+def test_missing_product_timestamp_is_optional_and_naive_timestamp_is_assumed_utc():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0].pop("updated_at")
+    no_timestamp = PartnerAlphaAdapter(
+        snapshot_factory=identity_factory
+    ).normalize(payload)
+    product = no_timestamp["records"][0]["product"]
+    assert "source_updated_at" not in product["present_fields"]
+
+    payload["items"][0]["updated_at"] = "2026-12-11T09:58:00"
+    naive = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
+    )["records"][0]["product"]
+    assert naive["source_updated_at"].tzinfo == timezone.utc
+
+
+def test_missing_snapshot_timestamp_is_supported_but_invalid_timestamp_is_rejected():
+    payload = read_fixture("beta_equivalent.json")
+    payload["catalog"].pop("updated_at")
+    snapshot = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
     )
-    product = next(item for item in snapshot["products"] if item["partner_product_id"] == "no-description")
-    assert product["description"] is None
+    assert snapshot["catalog_updated_at"] is None
+
+    payload["catalog"]["updated_at"] = "not-a-timestamp"
+    with pytest.raises(PartnerPayloadError, match="catalog update timestamp"):
+        PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(payload)
+
+
+def test_negative_base_price_and_invalid_modifier_limits_are_record_errors():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0]["product_price"] = "-2.00"
+    payload["items"][0]["modifier_groups"][0]["min_selections"] = 3
+    payload["items"][0]["modifier_groups"][0]["max_selections"] = 1
+
+    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
+    )
+    record = snapshot["records"][0]
+
+    assert record["product"] is None
+    assert "invalid_price" in {
+        error["code"] for error in record["adapter_errors"]
+    }
+    assert "invalid_modifier_selection_limits" in {
+        error["code"] for error in record["adapter_errors"]
+    }
+
+
+def test_non_ascii_currency_and_invalid_nested_structures_are_rejected():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0]["currency"] = "₹₹₹"
+    payload["items"][0]["variants"] = {"not": "an array"}
+
+    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
+    )
+    record = snapshot["records"][0]
+
+    assert record["product"] is None
+    assert "invalid_currency" in {
+        error["code"] for error in record["adapter_errors"]
+    }
+    assert "malformed_variants" in {
+        error["code"] for error in record["adapter_errors"]
+    }
 
 
 @pytest.mark.parametrize(
-    ("adapter", "fixture"),
+    ("adapter", "payload"),
     [
-        (PartnerAlphaAdapter, "alpha_unsupported_version.json"),
-        (PartnerBetaAdapter, "beta_unsupported_version.json"),
+        (
+            PartnerAlphaAdapter,
+            {
+                "merchant_id": "m",
+                "store_id": "s",
+                "schema_version": "alpha-v99",
+                "catalog_updated_at": None,
+                "items": [],
+            },
+        ),
+        (
+            PartnerBetaAdapter,
+            {
+                "merchant": {"id": "m"},
+                "location": {"id": "s"},
+                "catalog": {
+                    "version": "beta-v99",
+                    "updated_at": None,
+                    "products": [],
+                },
+            },
+        ),
     ],
 )
-def test_unsupported_schema_versions_are_permanent(adapter: Any, fixture: str) -> None:
+def test_unsupported_partner_schema_versions_are_permanent(adapter, payload):
     with pytest.raises(UnsupportedPartnerSchemaError):
-        adapter(snapshot_factory=identity_factory).normalize(read_fixture(fixture))
+        adapter(snapshot_factory=identity_factory).normalize(payload)
 
 
 @pytest.mark.parametrize(
     ("adapter", "payload"),
     [
         (PartnerAlphaAdapter, []),
-        (PartnerAlphaAdapter, {"merchant_id": "m", "store_id": "s", "schema_version": "alpha-v1", "items": "bad"}),
-        (PartnerBetaAdapter, {"merchant": {}, "location": {}, "catalog": {"version": "beta-v2"}}),
-        (PartnerBetaAdapter, {"merchant": [], "location": {}, "catalog": {"version": "beta-v2", "products": []}}),
+        (
+            PartnerAlphaAdapter,
+            {
+                "merchant_id": "m",
+                "store_id": "s",
+                "schema_version": "alpha-v1",
+                "catalog_updated_at": None,
+                "items": "not-an-array",
+            },
+        ),
+        (
+            PartnerBetaAdapter,
+            {
+                "merchant": {},
+                "location": {},
+                "catalog": {"version": "beta-v2", "products": []},
+            },
+        ),
+        (
+            PartnerBetaAdapter,
+            {
+                "merchant": [],
+                "location": {},
+                "catalog": {"version": "beta-v2", "products": []},
+            },
+        ),
     ],
 )
-def test_malformed_envelopes_are_rejected(adapter: Any, payload: object) -> None:
+def test_malformed_partner_envelopes_are_rejected(adapter, payload):
     with pytest.raises(PartnerPayloadError):
         adapter(snapshot_factory=identity_factory).normalize(payload)
 
 
-def test_missing_and_invalid_timestamps_are_reported_without_losing_products() -> None:
-    snapshot = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(
-        read_fixture("beta_edge_cases.json")
-    )
-    codes = {item["code"] for item in snapshot["errors"]}
+def test_default_adapter_path_uses_the_shared_canonical_dto_when_available():
+    if importlib.util.find_spec("app.schemas.catalog") is None:
+        pytest.skip("Account 1 canonical DTO is supplied by the stacked PR.")
 
-    assert snapshot["catalog_updated_at"] is None
-    assert "invalid_or_missing_catalog_timestamp" in codes
-    assert any(item["partner_product_id"] == "beta-dup" for item in snapshot["products"])
+    from app.schemas.catalog import CanonicalCatalogSnapshot
 
+    snapshot = PartnerAlphaAdapter().normalize(read_fixture("alpha_catalog.json"))
 
-
-def test_negative_product_price_is_reported_as_invalid():
-    payload = read_fixture("alpha_equivalent.json")
-    payload["items"][0]["product_price"] = "-1.00"
-
-    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
-
-    assert "invalid_price" in {item["code"] for item in snapshot["errors"]}
-    assert snapshot["products"][0]["price"] is None
-
-
-def test_modifier_selection_limits_and_required_flag_are_validated():
-    payload = read_fixture("alpha_equivalent.json")
-    group = payload["items"][0]["modifier_groups"][0]
-    group["required"] = "false"
-    group["min_selections"] = 3
-    group["max_selections"] = 1
-
-    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
-
-    codes = {item["code"] for item in snapshot["errors"]}
-    assert "invalid_modifier_required" in codes
-    assert "invalid_modifier_selection_limits" in codes
-    assert snapshot["products"][0]["modifier_groups"][0]["required"] is False
-    assert snapshot["products"][0]["modifier_groups"][0]["min_selections"] == 0
-    assert snapshot["products"][0]["modifier_groups"][0]["max_selections"] == 1
-
-
-def test_negative_modifier_adjustment_is_valid_and_preserved():
-    payload = read_fixture("alpha_equivalent.json")
-    payload["items"][0]["modifier_groups"][0]["options"][0]["price_adjustment"] = "-5.00"
-
-    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
-
-    assert snapshot["products"][0]["modifier_groups"][0]["options"][0]["price_adjustment"] == Decimal("-5.00")
-
-
-def test_non_ascii_currency_code_is_rejected():
-    payload = read_fixture("alpha_equivalent.json")
-    payload["items"][0]["currency"] = "₹₹₹"
-
-    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
-
-    assert "invalid_currency" in {item["code"] for item in snapshot["errors"]}
+    assert isinstance(snapshot, CanonicalCatalogSnapshot)
+    assert snapshot.records[0].product is not None
+    assert snapshot.records[0].product.price_amount == Decimal("249.00")
