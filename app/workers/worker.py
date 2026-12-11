@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.logging_config import configure_logging
 from app.core.metrics import QUEUE_DEPTH
 from app.workers.outbox_dispatcher import run_outbox_dispatcher
+from app.workers.catalog_recovery_scheduler import run_catalog_recovery_scheduler
 
 logger = logging.getLogger("integrationhub.worker")
 
@@ -31,6 +32,13 @@ def main() -> None:
         daemon=True,
     )
     dispatcher.start()
+    recovery_scheduler = threading.Thread(
+        target=run_catalog_recovery_scheduler,
+        args=(stop_event,),
+        name="catalog-abandoned-run-recovery",
+        daemon=True,
+    )
+    recovery_scheduler.start()
     worker = Worker([queue], connection=_redis_conn)
     logger.info("Starting IntegrationHub worker", extra={"extra_fields": {"queue": _QUEUE_NAME}})
     try:
@@ -38,6 +46,7 @@ def main() -> None:
     finally:
         stop_event.set()
         dispatcher.join(timeout=10)
+        recovery_scheduler.join(timeout=10)
         try:
             QUEUE_DEPTH.set(queue.count)
             _redis_conn.close()

@@ -33,49 +33,37 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Latest observed main commit: 39868350158d1eb650e63e03ac2c0725edf20276
-- PR #13 partner timeout follow-up is merged; exact-head CI
+- Latest integrated main commit: `f33354d356f9dafc502bbb72104fb7673952ff29`.
+- PR #13 timeout follow-up is merged; exact-head CI
   [48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
   passed both configured workflow jobs.
-- PR #12 catalog ingestion engine is merged; exact retargeted candidate CI
+- PR #12 ingestion engine is merged; exact retargeted candidate CI
   [48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331)
-  passed 254 Python tests, 82% repository coverage, Ruff,
-  PostgreSQL migrations/integration, Docker checks, 20 Java tests and
-  the Java runtime image build.
-- The main platform baseline CI 48794032806 passed 171 Python tests,
-  79% coverage and 20 Java tests before catalog ingestion was integrated.
+  passed 254 Python tests, 82% repository coverage, Ruff, PostgreSQL,
+  Docker checks, 20 Java tests and the Java runtime image build.
+- PR #9 acceptance and operations layer is merged; exact-head CI
+  [48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
+  passed 303 Python tests, 86% coverage, zero skips, Ruff, PostgreSQL,
+  Docker checks, 20 Java tests and the Java runtime image build.
 
-Main now contains catalog domain migrations 0006/0007, Alpha/Beta adapters,
-the best-effort partner timeout behaviour, catalog ingestion routes and
-orchestration, PostgreSQL persistence/audit, retry/replay, outbox integration
-and catalog metrics.
+Main contains the catalog domain/migrations 0006/0007, Alpha/Beta adapters,
+best-effort partner timeout support, catalog routes and orchestration,
+PostgreSQL persistence/audit, retry/replay, outbox integration, catalog
+metrics and end-to-end acceptance.
 
-## Integrated catalog implementation evidence
+## Abandoned-run recovery candidate
 
-PR #9 contains the expanded Account 4 acceptance, operational regressions,
-demo setup security tests and documentation. Its historical combined
-code/test head passed
-[CI run 48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716):
-299 Python tests, 86% repository coverage, zero skipped tests and
-20 Java-worker tests. Ruff, Python compilation, PostgreSQL integration,
-Docker validation and both workflow jobs passed.
+The separate branch `feat/catalog-abandoned-run-recovery` adds migration 0008,
+database-backed lease tokens/expiry, a heartbeat for live sync/replay requests,
+fencing on product/failure finalization, PostgreSQL SKIP LOCKED recovery, audit
+reconciliation, a controlled CLI, and a database-derived recovery metric.
 
-The branch has since been reconciled onto the post-PR-12 mainline. Its
-current retargeted candidate is newer than the historical tested code/test
-head, so the 299-test result is not validation of the exact candidate.
-Fresh exact-head CI remains required before PR #9 can be merged.
+Its PostgreSQL tests cover expiry, live heartbeat renewal, fencing after
+recovery, concurrent recovery workers, partial/missing audit reconciliation,
+idempotency reuse, false completion-outbox prevention, dry-run and transaction
+rollback. These are candidate tests only; exact-head CI is pending, so no
+passing result is claimed for this branch yet.
 
-The merged PR #12 implementation includes:
-- Real Alpha/Beta adapters, HTTP client, ingestion service and PostgreSQL persistence.
-- Nullable nested child availability and nested modifier-option presence.
-- Bounded retries, Retry-After deferral and replay.
-- Atomic catalog/outbox commit and failed-run audit handling.
-- Catalog Prometheus metrics and parser/database reconciliation acceptance.
-
-The separate catalog abandoned-run recovery mechanism is not yet implemented.
-A durable reservation can survive process death in processing; replay only
-accepts terminal runs. No PostgreSQL recovery/concurrency test or recovery
-command is claimed.
 ## Account 4 integrated acceptance
 
 PR #9 now contains an integrated branch with the PR #12 ingestion code,
@@ -83,7 +71,7 @@ merged PR #10 partner implementation, PostgreSQL acceptance support, metrics
 reconciliation, demo setup and API/webhook regressions.
 
 The catalog acceptance modules no longer use `pytest.importorskip` guards
-for required application modules. The combined PR #9 CI run 48802872716 has passed with no skipped tests. Its
+for required application modules. The merged PR #9 exact-head CI run 48826983781 passed with no skipped tests. Its
 new Alpha/Beta end-to-end, Retry-After, outbox, transaction-failure, no-run
 health and Prometheus/database-reconciliation tests are included in the 299
 passing Python tests.
