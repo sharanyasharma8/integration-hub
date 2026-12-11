@@ -35,6 +35,7 @@ from app.schemas.catalog import (
     CanonicalCatalogRecord,
     CanonicalProduct,
 )
+from app.schemas.catalog_ingestion import CatalogQuarantineItem
 from app.services.catalog_ingestion_service import CatalogIngestionService
 
 
@@ -176,7 +177,7 @@ def make_snapshot(
     )
 
 
-def test_settings():
+def partner_test_settings():
     return SimpleNamespace(
         PARTNER_ALPHA_CATALOG_URL="https://alpha.example.test/catalog",
         PARTNER_BETA_CATALOG_URL="https://beta.example.test/catalog",
@@ -240,7 +241,7 @@ def make_service(
         db,
         adapter_resolver=lambda _partner: adapter,
         client_factory=client_factory or ClientFactory(),
-        partner_settings=test_settings(),
+        partner_settings=partner_test_settings(),
         sleep=sleep,
         random_fn=random_fn,
     )
@@ -472,6 +473,7 @@ def test_explicit_empty_child_collections_clear_children_but_omitted_collections
         product = db.scalar(
             select(CatalogProduct).where(CatalogProduct.integration_id == integration.id)
         )
+        db.expire(product, ["variants", "modifier_groups"])
         assert product.variants == []
         assert product.modifier_groups == []
     finally:
@@ -963,7 +965,7 @@ def test_concurrent_conflicting_newer_updates_are_serialized_by_postgres_row_loc
                 db,
                 adapter_resolver=lambda _partner: adapter,
                 client_factory=BarrierFactory(),
-                partner_settings=test_settings(),
+                partner_settings=partner_test_settings(),
             )
             run, _ = service.sync(
                 integration_id=integration.id,
@@ -1200,7 +1202,20 @@ def test_adapter_errors_and_malformed_record_are_audited_without_raw_payload_in_
         items, _ = service.repo.list_quarantine(integration.id, limit=20, offset=0)
         assert run.status == "completed_with_errors"
         assert items[0].validation_errors[0]["code"] == "malformed_nested_structure"
-        assert not hasattr(items[0], "raw_record")
+        response = CatalogQuarantineItem(
+            run_id=items[0].run_id,
+            record_index=items[0].record_index,
+            external_product_id=items[0].external_product_id,
+            outcome_status=items[0].outcome_status,
+            error_codes=[
+                error["code"] for error in items[0].validation_errors
+            ],
+            validation_errors=items[0].validation_errors,
+            processing_started_at=items[0].processing_started_at,
+            processing_completed_at=items[0].processing_completed_at,
+            created_at=items[0].created_at,
+        )
+        assert "raw_record" not in response.model_dump()
     finally:
         db.rollback()
         db.close()

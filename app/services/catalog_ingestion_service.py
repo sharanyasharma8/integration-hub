@@ -1213,6 +1213,7 @@ class CatalogIngestionService:
         desired_ids = {item["external_variant_id"] for item in values}
         for external_id, row in existing.items():
             if external_id not in desired_ids:
+                product.variants.remove(row)
                 self.db.delete(row)
         for value in values:
             row = existing.get(value["external_variant_id"])
@@ -1235,6 +1236,7 @@ class CatalogIngestionService:
         desired_ids = {item["external_group_id"] for item in values}
         for external_id, row in existing.items():
             if external_id not in desired_ids:
+                product.modifier_groups.remove(row)
                 self.db.delete(row)
         for value in values:
             row = existing.get(value["external_group_id"])
@@ -1258,6 +1260,7 @@ class CatalogIngestionService:
         desired_ids = {item["external_option_id"] for item in values}
         for external_id, row in existing.items():
             if external_id not in desired_ids:
+                group.options.remove(row)
                 self.db.delete(row)
         for value in values:
             row = existing.get(value["external_option_id"])
