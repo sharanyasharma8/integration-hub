@@ -2,17 +2,17 @@
 
 ## Scope
 
-The partner package owns the two source API simulators, partner-specific mapping,
-a common adapter protocol/registry, configured HTTP transport and focused tests.
-It does not own ingestion orchestration, retry scheduling, catalog persistence,
-SQLAlchemy models, migrations, central route registration or webhook delivery.
+The partner package owns the simulated Alpha/Beta APIs, partner-specific mapping,
+the shared adapter protocol/registry, configured HTTP transport and focused
+tests. It does not own catalog persistence, ingestion orchestration, retry
+scheduling, SQLAlchemy models, migrations, route aggregation or webhook delivery.
 
 ## Canonical DTO contract (Account 1)
 
-Adapters return Account 1's DTOs from \`app.schemas.catalog\`. This package does
-not define a parallel catalog model.
+Adapters return Account 1's DTOs from \`app.schemas.catalog\`; no second catalog
+model is defined in this package.
 
-- \`CanonicalCatalogSnapshot(schema_version, catalog_updated_at, records)\`
+- \`CanonicalCatalogSnapshot(schema_version, external_merchant_id, external_store_id, catalog_updated_at, records)\`
 - \`CanonicalCatalogRecord(record_index, raw_payload, product, adapter_errors)\`
 - \`CanonicalProduct(external_product_id, product_name, description, price_amount, currency_code, availability_status, external_category_id, category_name, source_updated_at, variants, modifier_groups, present_fields)\`
 - \`CanonicalVariant(external_variant_id, name, sku, price_override, availability)\`
@@ -20,15 +20,28 @@ not define a parallel catalog model.
 - \`CanonicalModifierOption(external_option_id, name, price_adjustment, availability)\`
 - \`CanonicalAdapterError(code, message, field)\`
 
-The lazy bridge in \`app.partners.canonical\` imports
-\`CanonicalCatalogSnapshot\` and calls \`model_validate\`. Adapter tests inject an
-identity snapshot factory for source parsing. The default adapter path is
-validated against Account 1's actual Pydantic DTO when
-\`app.schemas.catalog\` is present.
+**Integration dependency:** the currently merged \`main\` DTO has not yet added
+\`external_merchant_id\` and \`external_store_id\`. PR #10 is kept in draft and
+\`app.partners.canonical.build_canonical_snapshot\` fails closed until those
+first-class fields exist. It never drops partner identity or puts it into an
+adapter-only side channel. Account 1 has been asked to add both required string
+fields to \`CanonicalCatalogSnapshot\`. Once that DTO change lands, the existing
+default-adapter integration test runs against the real Pydantic model.
+
+The adapters already construct these fields in the snapshot data:
+
+- Alpha: \`merchant_id\` → \`external_merchant_id\`; \`store_id\` → \`external_store_id\`.
+- Beta: \`merchant.id\` → \`external_merchant_id\`; \`location.id\` → \`external_store_id\`.
+
+Account 3 must compare both values against the configured \`CatalogConnection\`
+before writing any product. A mismatch must reject the snapshot before any
+product persistence. The complete original envelope should also be retained in
+\`CatalogIngestionRun.raw_catalog_snapshot\`; each canonical record preserves its
+untouched source product in \`raw_payload\`.
 
 ### Field mappings
 
-Alpha's flat source keys map to the canonical mutable fields as follows:
+Alpha's flat source keys map as follows:
 
 | Alpha source field | Canonical field |
 | --- | --- |
@@ -44,45 +57,61 @@ Alpha's flat source keys map to the canonical mutable fields as follows:
 | \`variants\` | \`variants\` |
 | \`modifier_groups\` | \`modifier_groups\` |
 
-Beta maps its nested \`item\`, \`amount\`, \`availability\`, \`taxonomy\`,
-\`updated\`, \`variants\` and \`modifier_sets\` blocks to the same canonical
-fields. Beta's \`location.currency\` is used as a fallback when
-\`amount.currency\` is omitted.
+Beta maps nested \`item\`, \`amount\`, \`availability\`, \`taxonomy\`, \`updated\`,
+\`variants\` and \`modifier_sets\` blocks to the same canonical fields. The
+\`location.currency\` envelope value is used as Beta's currency fallback and is
+treated as supplied source information.
 
-Product and child identifiers map to the canonical external identifier fields.
-Partner merchant/store identifiers are validated at the envelope boundary but
-are not duplicated in the canonical snapshot: Account 1's
-\`CatalogConnection\` supplies the internal merchant/store scope to Account 3.
-The partner type is also supplied by that connection. Account 3 should retain
-the complete original response in \`CatalogIngestionRun.raw_catalog_snapshot\`;
-each canonical record independently retains its untouched source product in
-\`raw_payload\`.
+### Partial updates and presence semantics
 
-### Presence and record validation
+\`CanonicalProduct.present_fields\` is derived strictly from partner source-key
+presence. It is not inferred from non-null parsed values.
 
-\`CanonicalProduct.present_fields\` is derived only from actual source-key
-presence and contains canonical field names. A missing source field is omitted
-from the product dictionary; explicit null is passed as null; an explicitly
-present empty list is passed as an empty list. This preserves Account 1's
-patch semantics. An absent description or timestamp is not treated as an
-explicit clear.
+- Source key absent: the canonical value key is omitted and the name is absent
+  from \`present_fields\`; no validation error is generated.
+- Source key supplied with invalid content: the product record is quarantined
+  with a structured \`CanonicalAdapterError\`.
+- Source key supplied with a valid nullable \`None\` or empty collection: that
+  value is included and declared in \`present_fields\`.
+- Non-nullable canonical fields (\`product_name\`, \`price_amount\`, \`currency_code\`,
+  \`availability_status\`) cannot be explicitly cleared under the current DTO.
+  Explicit \`None\` for them is therefore a record-level validation error.
 
-A malformed individual product is retained as a
-\`CanonicalCatalogRecord\` with its source \`raw_payload\`, \`product=None\` and
-one or more \`CanonicalAdapterError\` entries. Whole-response shape errors and
-invalid catalog timestamps raise \`PartnerPayloadError\`. Unsupported schema
-versions raise \`UnsupportedPartnerSchemaError\`. Invalid product identity,
-name, base price, currency, availability, nested variant/modifier structure or
-selection limits quarantine only that record. Unknown category identifiers
-are preserved in \`external_category_id\` for Account 3/Account 1's unmapped
-category handling; no demo-only taxonomy whitelist is applied.
+A partial product with an identifier and just \`product_name\`, or just
+\`availability_status\`, normalizes successfully without inventing price,
+currency, description or any other omitted field. Account 3 enforces mandatory
+creation fields when there is no existing product to patch.
 
-Base prices and variant price overrides must be finite, non-negative
-\`Decimal\` values. Modifier adjustments may be negative (for discounts).
-Timestamps are timezone-aware UTC; naive ISO timestamps are interpreted as UTC.
-Availability maps Alpha and Beta aliases to the shared database values
-\`in_stock\`, \`out_of_stock\`, \`preorder\` and \`discontinued\`.
-Canonical variant/option availability is represented as \`bool | None\`.
+### Duplicate batch outcomes (Account 3)
+
+Duplicate decisions are made over the full input batch before any record is
+accepted:
+
+| Situation | Canonical record outcome |
+| --- | --- |
+| First occurrence of identical source content | Normal product / normal record validation |
+| Additional identical JSON content with same external ID | \`product=None\`, adapter error code \`duplicate_identical_product\` (no-op) |
+| Two or more distinct source records with the same external ID | Every record for that ID has \`product=None\` and \`conflicting_duplicate_product\` |
+
+Conflict detection is independent of which row appeared first. No conflicting
+record is accepted; Account 3 can quarantine all conflict rows. The stable
+error codes are part of the adapter/ingestion handoff.
+
+### Variants and modifiers
+
+Missing variant availability and missing modifier-option availability are
+omitted from child DTO payloads, so their canonical \`availability\` remains
+\`None\`. Explicit booleans \`true\` and \`false\` remain \`True\` and \`False\`.
+Known partner strings map to booleans; an explicit \`"unknown"\` maps to \`None\`.
+Negative modifier price adjustments are preserved as \`Decimal\` discounts.
+Omitted collections remain omitted; explicit empty lists remain \`[]\`; explicit
+null collections remain \`None\`. Invalid nested records generate record-level
+adapter errors.
+
+Base prices and variant price overrides must be finite non-negative \`Decimal\`
+values. Modifier adjustments may be negative. Timestamps are timezone-aware
+UTC; naive ISO timestamps are interpreted as UTC. Unknown categories are
+preserved in \`external_category_id\` for downstream unmapped-category handling.
 
 ## Exported adapter interface
 
@@ -97,9 +126,9 @@ beta_adapter = get_partner_adapter("beta")
 beta_snapshot = beta_adapter.normalize(beta_payload)
 \`\`\`
 
-Supported registry keys are \`alpha\` and \`beta\`. Both adapters implement
-\`normalize(payload: object) -> CanonicalCatalogSnapshot\`. Unsupported
-partner types raise \`PartnerError\` with
+Supported registry keys are \`alpha\` and \`beta\`. Both implement
+\`normalize(payload: object) -> CanonicalCatalogSnapshot\`. Unsupported schema
+versions raise \`UnsupportedPartnerSchemaError\` with
 \`PartnerFailureClassification.PERMANENT_SCHEMA_ERROR\`.
 
 ## HTTP transport contract (Account 3)
@@ -118,37 +147,34 @@ with PartnerHttpClient(
     pool_timeout=settings.PARTNER_POOL_TIMEOUT_SECONDS,
     max_response_bytes=settings.PARTNER_RESPONSE_MAX_BYTES,
 ) as client:
-    result = client.get_json()
+    response = client.get_json()
 
-snapshot = get_partner_adapter("alpha").normalize(result.payload)
+snapshot = get_partner_adapter("alpha").normalize(response.payload)
 \`\`\`
 
 \`PartnerHttpClient\` is synchronous and context-managed. Its endpoint is
-constructed from trusted server-side configuration; \`get_json()\` accepts no
-URL or path argument. Remote partner endpoints must use HTTPS; HTTP is allowed
-only for loopback simulators. Redirects are not followed. The client uses
-explicit connect/read/write/pool timeouts, reads the decoded body in bounded
-chunks before JSON parsing, checks the response content type and performs
-exactly one request. It never logs credentials, request headers or response
-bodies.
+configured server-side; \`get_json()\` accepts no URL or path argument. Remote
+partner endpoints must use HTTPS; HTTP is allowed only for loopback simulators.
+Redirects are not followed. The client uses explicit connect/read/write/pool
+timeouts, reads decoded response bytes in bounded chunks before JSON parsing,
+checks the content type and performs exactly one request. Credentials,
+sensitive headers and response bodies are never logged.
 
-Success returns \`PartnerHttpResult\` with \`status_code\`, \`payload\`,
-\`content_type\` and \`retry_after_seconds\`. Retry-After supports delta-seconds
-and HTTP-date values. The client never sleeps or retries; Account 3 owns that
-policy.
+Success returns \`PartnerHttpResult(status_code, payload, content_type,
+retry_after_seconds)\`. Retry-After supports delta-seconds and HTTP-date values.
+The client does not sleep or retry; Account 3 owns retry orchestration.
 
 ### Exception contract
 
 | Exception | Classification | Retry guidance |
 | --- | --- | --- |
-| \`PartnerTransportError\` timeout/connection | \`TRANSIENT\` | Caller may retry |
+| \`PartnerTransportError\` timeout/connection or HTTP 5xx | \`TRANSIENT\` | Caller may retry |
 | \`PartnerTransportError\` HTTP 429 | \`RATE_LIMITED\` | Caller may defer using Retry-After |
-| \`PartnerTransportError\` HTTP 5xx | \`TRANSIENT\` | Caller may retry |
 | \`PartnerTransportError\` HTTP 401 | \`AUTHENTICATION_FAILURE\` | Fix credentials first |
 | \`PartnerTransportError\` HTTP 403 | \`AUTHORIZATION_FAILURE\` | Fix permissions first |
 | \`PartnerTransportError\` other non-2xx/redirect | \`HTTP_ERROR\` | Do not blindly retry |
 | \`PartnerMalformedResponseError\` | \`MALFORMED_RESPONSE\` | Do not blindly retry |
-| \`PartnerPayloadError\` | \`MALFORMED_RESPONSE\` | Quarantine or reject input |
+| \`PartnerPayloadError\` | \`MALFORMED_RESPONSE\` | Reject invalid envelope |
 | \`UnsupportedPartnerSchemaError\` | \`PERMANENT_SCHEMA_ERROR\` | Requires adapter update |
 
 Every \`PartnerError\` exposes \`message\`, \`classification\`, optional
@@ -158,7 +184,7 @@ sensitive response material in exception strings.
 ## Simulated APIs
 
 Account 3 imports the standalone router; the application route aggregator is
-not modified here.
+not modified by this PR.
 
 \`\`\`python
 from app.partners.simulator_api import router as partner_simulator_router
@@ -171,12 +197,11 @@ Routes:
 - \`GET /demo/partners/alpha/catalog\`
 - \`GET /demo/partners/beta/catalog\`
 
-The fixtures are deterministic. The simulator accepts only its configured
-demo merchant/store identifiers; it does not allow arbitrary merchant/store
-creation. Enumerated scenarios are \`normal\`, \`timeout\` (504),
-\`rate_limited\` (429 + Retry-After), \`unavailable\` (503),
-\`malformed_json\` and \`malformed_payload\`. There is no arbitrary
-status/body/URL injection route.
+The fixtures are deterministic. Merchant/store selectors accept only the
+configured demo merchant and store; they do not create arbitrary entities.
+Enumerated scenarios are \`normal\`, \`timeout\` (504), \`rate_limited\` (429 with
+Retry-After), \`unavailable\` (503), \`malformed_json\` and \`malformed_payload\`.
+There is no arbitrary status/body/URL injection route.
 
 Local development enables the simulator by default. Staging requires explicit
 \`PARTNER_SIMULATORS_ENABLED=true\` or \`PARTNER_DEMO_MODE=true\`. Production
@@ -184,7 +209,7 @@ settings reject either flag and return an empty simulator router.
 
 ## Partner settings
 
-- \`PARTNER_ALPHA_CATALOG_URL\` and \`PARTNER_BETA_CATALOG_URL\`: configured endpoints (loopback HTTP or remote HTTPS).
+- \`PARTNER_ALPHA_CATALOG_URL\` and \`PARTNER_BETA_CATALOG_URL\`: server-configured endpoints (loopback HTTP or remote HTTPS).
 - \`PARTNER_CONNECT_TIMEOUT_SECONDS\`: default 3.
 - \`PARTNER_READ_TIMEOUT_SECONDS\`: default 10.
 - \`PARTNER_WRITE_TIMEOUT_SECONDS\`: default 5.
@@ -197,4 +222,4 @@ settings reject either flag and return an empty simulator router.
 
 Run \`pytest -q tests/partners\`. Tests use committed JSON fixtures,
 \`httpx.MockTransport\` and FastAPI \`TestClient\`. No external merchant service,
-PostgreSQL or Redis is required for this test group.
+PostgreSQL or Redis is required for the focused partner test group.
