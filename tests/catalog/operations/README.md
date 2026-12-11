@@ -1,24 +1,29 @@
 # Catalog operational verification tests
 
-The current main branch has catalog persistence entities and run/record
-outcome columns, but catalog workflow/metrics instrumentation is not yet
-integrated. Account 3 owns the existing shared Prometheus integration point;
-do not add duplicate registries or alter that shared implementation in this
-test lane.
+`test_catalog_metrics_acceptance.py` scrapes the real
+`GET /api/v1/metrics` endpoint using a FastAPI TestClient, parses the complete
+Prometheus exposition with
+`prometheus_client.parser.text_string_to_metric_families`, then reconciles
+database-derived catalog and webhook samples to PostgreSQL rows created by
+controlled ingestion runs.
 
-After the workflow and metrics are merged, tests here must use controlled
-ingestion outcomes and compare Prometheus deltas with PostgreSQL facts:
-- partner HTTP request count, latency and outcome status class;
-- ingestion-run count and terminal outcome by partner;
-- created/updated/unchanged/rejected/failed/skipped product-record outcomes;
-- retry attempts, exhaustion and ingestion duration;
-- unmapped category observations where meaningful.
+It verifies:
+- Run counts by partner/status.
+- Per-record counts by partner/outcome.
+- Persisted partner retry totals and rejected-record counts.
+- Unmapped category counts.
+- Webhook delivery status, retry-attempt and average-duration series.
+- Metric labels do not contain high-cardinality IDs.
+- The exposition parses with database-derived series present.
 
-Labels must remain low-cardinality (partner type, status class, ingestion
-outcome). Never use product IDs, merchant IDs, store IDs, run IDs or raw error
-messages as labels. Keep existing HTTP, webhook queue and delivery metrics
-intact.
+Partner responses use deterministic HTTPX MockTransport responses. The test
+does not contact public partner endpoints and does not inject metric values
+from mocks; database-backed series are reconciled against persisted rows.
 
-These checks are blocked until Account 3's metric names, lifecycle hooks and
-ingestion transaction semantics are available. Do not assert invented metric
-names or derive counters from test mocks alone.
+**Current execution boundary:** the test is guarded while PR #9's main-based
+branch does not contain PR #12's metrics route/service and PR #10's adapters.
+It is one of the 13 skipped cases in PR #9 CI run 48787872314 and has not
+produced a parser/reconciliation pass. PR #12 contains the newline-format fix
+and low-cardinality metrics, but its latest CI is not green and it is not
+integrated with PR #10. Do not call operations accepted until the integrated
+test executes and passes.

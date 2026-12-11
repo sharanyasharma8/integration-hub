@@ -2,21 +2,26 @@
 
 ## 1. Current operational boundary
 
-This runbook reflects `main` commit
-`5809138b84a2ae964751f12486328513cbecf6ae` (11 December 2026).
+This runbook distinguishes deployed/main behaviour from the unmerged catalog
+integration. Verified main is
+\`5809138b84a2ae964751f12486328513cbecf6ae\`; it has the catalog domain,
+canonical DTOs and migration 0006, but no catalog sync route.
 
-The catalog persistence schema and shared DTO contracts are implemented.
-The schema includes partner configuration, canonical catalog entities,
-ingestion run history and per-record outcomes. The Alpha/Beta adapter
-implementation is in draft [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10).
-The service/API that calls a partner, persists a complete snapshot, retries
-partner failures, and replays an ingestion is not yet present on `main`.
-Catalog metrics are also pending Account 3.
+The operational routes and service below are implemented on draft PR #12:
+[PR #12](https://github.com/sharanyasharma8/integration-hub/pull/12).
+The partner adapters and deterministic HTTP client are in PR #10, and the
+identity/ownership correction is in PR #11. PR #12 currently targets main
+rather than PR #10 and has one failing Python CI assertion plus a known
+health-route defect. Do not use these routes as production runbook commands
+until the stack has merged and passed integrated acceptance.
 
-**Important:** the following SQL is read-only diagnostics for existing rows.
-Do not treat the presence of tables as proof that a sync has been executed.
-There is currently no catalog sync/replay API or scheduled ingestion command
-to invoke from this main commit.
+The current PR #9 branch contains the proposed runbook and acceptance tests.
+Its last green CI (run 48787872314) skipped the 13 catalog test cases because
+the required service/adapter modules are not in its main base.
+
+The SQL in this document is read-only unless explicitly labelled. Never write
+directly to catalog tables to repair an ingestion result. Use the authenticated
+API after the integrated routes are deployed.
 
 ## 2. Initial checks
 
@@ -44,7 +49,8 @@ environment can still differ, so verify its own revision.
 | Prometheus | `GET /api/v1/metrics` | Current HTTP and webhook metrics; production requires `X-Metrics-Token` |
 
 A ready response does not establish partner availability or catalog freshness.
-Current metrics do not yet expose catalog processing measurements.
+Main metrics do not expose catalog processing measurements. PR #12 adds the
+catalog series listed in Section 8, but they are not merged.
 
 ## 3. Integration and partner configuration
 
@@ -219,119 +225,193 @@ end-to-end tests.
 
 ## 6. Partner failure investigation
 
-The current main branch does not yet contain the partner HTTP adapter or
-catalog orchestration route, so there is no live catalog partner request path
-to diagnose through this main commit. When the adapter/workflow integration
-is merged, document the configured timeout, status classification, retry
-budget, backoff and persisted error fields from that implementation.
+The following API and classification apply to PR #12 only, until that PR is
+merged and its known failures are fixed.
 
-For the planned failure classes, use these distinctions:
+### Trigger and inspect
 
-| Symptom | What it means | Safe diagnostic boundary |
-|---|---|---|
-| Timeout / connection failure | No usable response was obtained; partner processing may be unknown | Correlate request/run IDs and transport error category; verify bounded retry state |
-| HTTP 429 | Partner rate limit | Honour the partner's valid Retry-After guidance within the configured cap |
-| HTTP 5xx | Partner/server-side transient response is possible | Check retry budget, scheduled next attempt and terminal failure state |
-| HTTP 401/403 | Credential or permission issue | Verify secret reference, partner account scope and rotation state; do not blindly retry |
-| Malformed JSON | Response body cannot be parsed as the expected representation | Treat as a response/schema failure; retain safe error metadata, not raw body logs |
-| Unsupported schema | Adapter does not support the reported schema version | Resolve adapter compatibility before reprocessing |
+Configure the connection with the owner-authenticated request:
 
-These are investigation categories, not a claim that the current catalog service
-implements these behaviours. Account 2's one-shot HTTP adapter client and
-status classifications are in draft PR #10; retry orchestration is separate
-and remains pending.
+\`\`\`http
+PUT /api/v1/integrations/{integration_id}/catalog-connection
+Content-Type: application/json
+\`\`\`
 
-Never log authorization headers, API keys, partner secrets or full raw partner
-payloads.
+\`\`\`json
+{
+  "merchant_id": "internal-merchant-uuid",
+  "store_id": "internal-store-uuid",
+  "partner_type": "alpha",
+  "is_enabled": true
+}
+\`\`\`
+
+Then trigger a bounded synchronous fetch:
+
+\`\`\`http
+POST /api/v1/integrations/{integration_id}/catalog/sync
+Idempotency-Key: unique-business-request-key
+\`\`\`
+
+There is no request body and no caller-supplied partner URL or credential.
+The caller must be an authenticated owner of the Integration. The response
+contains \`id\` (run ID), \`status\`, \`payload_hash\`, record counts,
+\`error_info\` and \`reused\`. Use:
+- \`GET /api/v1/integrations/{integration_id}/catalog/ingestions\` for recent
+  runs.
+- \`GET /api/v1/integrations/{integration_id}/catalog/ingestions/{run_id}\`
+  for run detail and record outcomes.
+- \`GET /api/v1/integrations/{integration_id}/catalog/quarantine\` for
+  rejected/failed record errors (raw records are not returned).
+- \`GET /api/v1/integrations/{integration_id}/catalog/products\` to verify
+  current canonical rows.
+- \`GET /api/v1/integrations/{integration_id}/catalog/health\` for connection
+  state and aggregate counts.
+
+**Known defect:** the PR #12 health handler mishandles the tuple returned by
+\`list_runs()\`. With zero run history it can index an empty list and return
+HTTP 500. This is reported to Account 3; use run history and read-only SQL
+until the fix is merged.
+
+### Retry defaults and classifications
+
+PR #12 defaults:
+- Overall sync deadline: 30 seconds.
+- Maximum partner attempts: 3 total (initial request plus at most two retries).
+- Base backoff: 0.25 seconds.
+- Maximum backoff / Retry-After: 3 seconds.
+- Connect/read/write/pool timeouts: 3/10/5/3 seconds.
+- Maximum partner response body: 1 MiB.
+
+| Partner condition | Run error code | Retry? | Operator action |
+|---|---|---|---|
+| Timeout/connect/read/write/pool error | \`partner_transient_failure\` or \`catalog_sync_timeout\` | Yes, within 3 attempts/deadline | Check network/TLS/partner availability; inspect \`error_info.retry_count\`; replay after endpoint restoration if no snapshot was saved |
+| HTTP 408/425/5xx | \`partner_transient_failure\` | Yes | Check partner status and retry count; do not send unbounded repeats |
+| HTTP 429 | \`partner_rate_limited\` | Yes; bounded Retry-After | Respect partner rate limit window; replay after the partner can respond |
+| HTTP 401 | \`partner_authentication_failure\` | No | Correct credentials out of band, then replay |
+| HTTP 403 | \`partner_authorization_failure\` | No | Correct account/store permissions before replay |
+| Other non-success 4xx | \`partner_http_error\` | No | Inspect partner request contract and account scope; do not retry blindly |
+| Invalid JSON/content type/body over 1 MiB | \`partner_malformed_response\` | No | Inspect partner response schema/transport; raw bodies are not application-log output |
+| Unsupported schema version | \`unsupported_partner_schema\` | No | Deploy compatible adapter/schema support before replay |
+| Merchant/store/partner/schema identity mismatch | \`merchant_identity_mismatch\`, \`store_identity_mismatch\`, \`partner_type_mismatch\`, \`partner_schema_version_mismatch\` | No | Verify CatalogConnection and partner envelope; do not bypass identity validation |
+
+### Correlation and cause
+
+Capture these values before any recovery action:
+- \`integration_id\` and \`run_id\` from the API.
+- Caller-supplied \`Idempotency-Key\` (do not reuse it for another logical sync).
+- \`partner_type\`, \`partner_schema_version\`, \`payload_hash\`.
+- Run \`status\`, \`error_info.error.code\`, safe message and \`retry_count\`.
+- For record errors: \`record_index\`, \`external_product_id\`,
+  \`outcome_status\` and structured \`validation_errors\`.
+- For completion webhooks: the \`catalog.sync.completed\` payload's
+  \`run_id\`, plus WebhookDelivery ID and event ID.
+
+Use run detail and SQL in Sections 4/5 to establish whether the failure
+happened before snapshot receipt, during per-record validation, during the
+database transaction or after the catalog/outbox transaction. Do not include
+raw catalog JSON, auth headers or partner secrets in incident tickets.
 
 ## 7. Recovery and replay
 
-The schema has a `replay_of_run_id` self-reference so a future workflow can
-record replay lineage. It does not implement replay.
+PR #12's replay route is:
 
-There is currently no catalog replay endpoint, CLI command, scheduler action
-or automatic partner retry loop on `main`. Do not manually insert or update
-catalog tables to simulate replay. Once the workflow is integrated, add its
-exact authorization boundary, route/command, source snapshot selection,
-retry policy and transaction semantics here.
+\`\`\`http
+POST /api/v1/integrations/{integration_id}/catalog/ingestions/{run_id}/replay
+\`\`\`
 
-After a real replay is available, verify:
-- The new run is correctly linked to the original through
-  `replay_of_run_id`.
-- The run status and aggregate counters agree with record-level outcomes.
-- Product rows use the same scoped external product keys and no duplicate rows
-  were introduced.
-- A replay of an older source snapshot has not overwritten newer product
-  data.
-- Metrics deltas agree with the committed run and record outcomes.
+It is owner-authenticated and accepts no request body. It creates a new run
+with \`replay_of_run_id\` pointing to the original and reserves the stable key
+\`replay-{original_run_id}\`. A repeated replay returns the existing replay
+run with \`reused=true\`.
 
-If replay fails again, preserve both run IDs and the safe error category,
-stop repeated attempts until the underlying cause is corrected, and follow
-the configured operator escalation policy once it exists.
+Source selection:
+- If the original run contains a non-empty \`raw_catalog_snapshot\`, replay
+  re-normalizes and applies that stored source envelope.
+- If the original has no snapshot (for example a transport failure before
+  response receipt), replay makes a new bounded partner request using the
+  currently configured endpoint.
 
-### Existing webhook outbox recovery is separate
+Replay is appropriate only after correcting the underlying cause. Correct
+credentials/configuration or partner availability first; then replay the
+original run. Do not replay a run in \`processing\`. When replaying a stored
+older source snapshot, source timestamp rules prevent it overwriting a newer
+product; older records are marked \`stale\` and equal-timestamp conflicting
+records are rejected.
 
-The existing outbound webhook outbox is implemented and is not a catalog
-replay mechanism. PostgreSQL is the durable source of truth; Redis/RQ is the
-delivery transport. The dispatcher re-enqueues due pending delivery rows and
-delivery leases fence stale workers.
+### Verify recovery
 
-Useful existing commands:
+1. Capture original and replay run IDs.
+2. Confirm replay detail has \`replay_of_run_id\` equal to the original ID.
+3. Confirm replay status and successful/rejected/skipped/failed counts.
+4. Query products by \`integration_id\` and \`external_product_id\`; confirm
+   one row per canonical identity.
+5. Compare replay per-record audit rows to aggregate counters.
+6. Compare database-derived metrics with persisted runs, outcomes and retry
+   counts.
+7. Confirm a \`catalog.sync.completed\` notification intent references the
+   terminal run, not a rolled-back transaction.
 
-```bash
-docker compose logs -f api worker
-alembic current
-PYTHONPATH=. pytest -q tests/test_outbox_integration.py tests/test_delivery_leases.py
-```
+### Limitations requiring operator awareness
 
-Do not use webhook retry or manual delivery-retry endpoints as a substitute
-for catalog ingestion replay.
+The sync is synchronous, not a background job. Run reservation commits before
+partner I/O; process termination between reservation and finalization can
+leave a \`processing\` run. PR #12 has no stale-processing reaper or automatic
+replay scheduler. Do not assume such a run self-recovers; preserve its ID and
+escalate for application-level recovery.
+
+The transaction-failure counter path currently fails Account 3 CI, and the
+no-run health route is defective. Both must be fixed and verified before
+using this as an accepted production recovery procedure.
+
+
 
 ## 8. Observability and logs
 
-### Existing Prometheus measurements
+### Catalog Prometheus measurements (PR #12; not on main)
 
-Current `GET /api/v1/metrics` includes:
-- HTTP request counters and duration histogram with bounded method/route/status
-  labels.
-- Webhook queue depth.
-- Database-derived webhook delivery counts by status.
-- Webhook retry-attempt count and average delivery duration.
+| Metric | Type | Labels / source |
+|---|---|---|
+| \`integrationhub_catalog_ingestion_duration_seconds\` | Histogram | \`partner_type,status\` |
+| \`integrationhub_catalog_partner_request_duration_seconds\` | Histogram | \`partner_type,outcome\` |
+| \`integrationhub_catalog_partner_retries_total\` | Counter | \`partner_type,classification\` |
+| \`integrationhub_catalog_ingestion_runs_total\` | DB-derived gauge | \`partner_type,status\` |
+| \`integrationhub_catalog_ingestion_records_total\` | DB-derived gauge | \`partner_type,outcome\` |
+| \`integrationhub_catalog_sync_retries_total\` | DB-derived gauge | \`partner_type\` |
+| \`integrationhub_catalog_rejected_records_total\` | DB-derived gauge | \`partner_type\` |
+| \`integrationhub_catalog_unmapped_categories_total\` | DB-derived gauge | \`partner_type\` |
 
-No catalog-specific partner request, ingestion run, record outcome,
-quarantine, retry, ingestion-duration or unmapped-category metric has been
-merged. Account 3 owns this metrics integration. When present, labels must
-remain low-cardinality (partner type, status class, ingestion outcome);
-never use product, merchant, store or run IDs or raw error messages.
+The DB-derived gauges query PostgreSQL at scrape time. Partner request/run
+duration histograms and the retry counter are process-local Prometheus
+instruments. Labels must remain bounded; never use integration, merchant,
+store, product, run or delivery IDs or raw error messages.
 
+Existing webhook measurements remain:
+- \`integrationhub_webhook_deliveries_by_status{status}\`
+- \`integrationhub_webhook_retry_attempts_total\`
+- \`integrationhub_webhook_delivery_duration_average_milliseconds\`
 
-**Existing exposition-format defect to fix before relying on these series:**
-`app/routes/v1/metrics.py` currently appends the database-derived webhook
-series using two literal backslashes before `n` at lines 38, 47 and 50. This
-emits the characters `\\n` rather than actual line terminators. The custom
-webhook series may therefore fail Prometheus text-format parsing. This was
-identified during the Account 4 audit and is delegated to the owner of the
-shared metrics integration. Add a parser-level regression test after the fix;
-this Account 4 branch does not alter that shared file.
+PR #12 corrects the custom database-derived metric line endings to actual
+newline characters. The Account 4 parser regression is in
+\`tests/catalog/operations/test_catalog_metrics_acceptance.py\`; it scrapes
+\`/api/v1/metrics\`, parses with
+\`prometheus_client.parser.text_string_to_metric_families\` and reconciles
+series with PostgreSQL. This test is currently skipped on the main-based
+PR #9 branch and has not yet produced a parser/reconciliation pass.
 
 ### Useful structured log fields
 
-The existing JSON request logs include timestamps, level, logger, message and
-request ID. Request completion records include method, route template, status
-code and duration. Use request ID and route template for API correlation.
-Worker delivery logs include safe delivery/event identifiers and status/duration
-metadata.
-
-Do not add credentials or full partner payloads to logs. Catalog snapshots and
-source records can be persisted as JSONB in the database; database retention,
-access controls and data minimisation must be treated separately from log
-redaction.
+Use request ID and route template to correlate API calls. Use the run ID,
+integration ID, partner type, payload hash and safe error code for catalog
+incidents. Use record index/external product ID for individual outcomes. Use
+WebhookDelivery ID/event ID for outbound notification correlation. Do not add
+credentials, tokens or full partner snapshots to logs.
 
 ### Existing webhook delivery SQL
 
 The following query inspects the outbound webhook path, not catalog runs:
 
-```sql
+\`\`\`sql
 SELECT
     id,
     event_id,
@@ -350,25 +430,28 @@ FROM webhook_deliveries
 WHERE created_at >= now() - interval '24 hours'
 ORDER BY created_at DESC
 LIMIT 100;
-```
+\`\`\`
 
-Review `error_message` before sharing it externally. Avoid selecting payload
+Review \`error_message\` before sharing it externally. Avoid selecting payload
 bytes or secrets in routine investigations.
+
+
 
 ## 9. Failure boundaries
 
 | Boundary | Meaning | Current evidence |
 |---|---|---|
-| Failed partner HTTP request | Partner call did not yield a usable response | Adapter client is in draft PR #10; workflow not merged |
-| Rejected individual product | One source record failed validation | DTO supports record-level errors; persistence workflow not merged |
-| Partially successful catalog run | Some accepted records plus some rejected/failed records | Run status/count schema exists; writer semantics not merged |
-| Fully failed ingestion | No accepted catalog result or terminal workflow failure | Status value exists; producer/transition logic not merged |
-| Exhausted catalog retry | Configured partner retry budget consumed | No catalog retry orchestration on main |
-| Successful replay | Reprocessing completed with expected persistent state | Replay link column exists; replay operation not merged |
+| Failed partner HTTP request | Partner call did not yield a usable response | PR #12 branch persists a failed run and safe classification; latest CI still has one failure |
+| Rejected individual product | One source record failed validation | PR #12 branch uses per-record audit rows and quarantine response |
+| Partially successful catalog run | Some accepted records plus rejected/failed records | PR #12 branch returns `completed_with_errors`; integrated E2E not run |
+| Fully failed ingestion | Transport, configuration, envelope or identity failure | PR #12 branch returns `failed`; verify run detail and no catalog writes |
+| Exhausted catalog retry | Configured partner retry budget consumed | Three attempts maximum by default; replay route exists on PR #12 |
+| Successful replay | Reprocessing completed with expected persistent state | New replay run links through `replay_of_run_id`; no manual production drill performed |
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running.
+is not proof that a sync is running. PR #12 remains unmerged and has open
+acceptance defects; use its route behaviour only in a branch test environment.
 
 ## 10. Release handoff checklist
 

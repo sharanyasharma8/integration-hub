@@ -45,12 +45,10 @@ schema for the Java worker and runs Maven verification.
 These figures belong only to the exact main commit and run above.
 
 
-A separate Account 4 source audit identified a Prometheus exposition formatting
-defect in the custom database-derived webhook metric lines in
-`app/routes/v1/metrics.py` (double-escaped newline delimiters). A parser-level
-regression is required after Account 3 corrects the shared metrics
-implementation. The current CI passing result does not include that missing
-format-parsing assertion.
+PR #12 corrects the custom metrics newline formatter and adds database-derived
+catalog series. Account 4 has added a Prometheus parser-level regression and
+PostgreSQL reconciliation test, but it is one of the 13 skipped catalog cases
+in PR #9's current main-based CI. It has not yet executed.
 
 ## Account 4 regression PR evidence
 
@@ -78,7 +76,7 @@ The canonical catalog model and DTO tests from migration 0006 are on main:
   explicit null/empty handling, record-level errors, whole-snapshot validation
   and Decimal values.
 
-Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in draft
+Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in open
 PR #10, not current main. Its source CI run
 [48782496379](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782496379)
 passed **153 Python tests** (one skipped), **79% coverage** and **20 Java
@@ -96,20 +94,37 @@ constraints and nullable child availability. Its latest CI run
 passed **93 Python tests**, **76% coverage** and **20 Java tests** on head
 `5ab27236e0420a37e49dbdf83c197a66d72713fa`. PR #11 is not merged into main.
 
-## Catalog end-to-end test boundary
+## Catalog end-to-end and operational acceptance
 
-Catalog integration tests belong in `tests/catalog/integration/` and
-operational metric reconciliation tests in `tests/catalog/operations/`.
-The catalog schema and canonical DTO are merged, but the ingestion
-orchestration, API/worker entrypoint, retry/replay workflow and catalog
-metrics are not yet on main. Do not add guessed imports, fake services or
-mock-only tests to make an unfinished workflow appear accepted.
+The real catalog acceptance implementation now exists in:
+- `tests/catalog/integration/support.py`: PostgreSQL fixture, authenticated
+  FastAPI TestClient, real CatalogIngestionService/adapter registry and
+  PartnerHttpClient wired to deterministic HTTPX MockTransport responses.
+- `tests/catalog/integration/test_partner_catalog_acceptance.py`: Alpha/Beta
+  sync, equivalent canonical entities, partial patch/null/empty, malformed
+  records, stale snapshots, timeout/429/503/401, retry exhaustion/replay,
+  identity rejection, transaction/outbox rollback and health no-run regression.
+- `tests/catalog/operations/test_catalog_metrics_acceptance.py`: Prometheus
+  text parser plus PostgreSQL reconciliation for webhook and catalog series.
 
-When Account 3 integrates the workflow, the acceptance suite must use the real
-FastAPI app, SQLAlchemy persistence and Alembic-created PostgreSQL schema.
-Partner responses should be supplied by the local simulators or deterministic
-HTTP transports. Tests must assert persisted catalog rows, per-record
-outcomes, run history and metric/database agreement.
+These modules use pytest `importorskip` guards while the main-based PR #9
+branch lacks the unmerged PR #10/12 routes and partner client. That is why all
+13 parameter-expanded catalog cases are skipped in run 48787872314. Do not
+treat the skips as passing E2E evidence. Once upstream PRs are rebased/merged
+into the PR #9 test base, the guards will resolve and tests will execute
+against PostgreSQL/Alembic and the real adapter/service code. No fake
+application implementation or public network dependency is used.
+
+### Upstream CI gates
+
+- PR #11: run 48782206991 passed 93 Python tests, 76% coverage and 20 Java.
+- PR #10 source: run 48782496379 passed 153 Python tests (one skipped), 79%
+  coverage and 20 Java. The current PR head adds docs only over that source.
+- PR #12 latest head: run 48786834343 failed one Python test (121 passed,
+  79% coverage); Java passed. The failed-run counter remains incorrect in the
+  returned result. The no-run health route is also defective.
+- PR #12 currently targets main, not PR #10. Rebase it onto PR #10 before
+  running the combined Alpha/Beta acceptance matrix.
 
 ## Evidence boundaries
 

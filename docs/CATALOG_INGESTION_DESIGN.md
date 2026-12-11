@@ -2,26 +2,39 @@
 
 ## 1. Scope and implementation status
 
-This document reflects `main` commit
-`5809138b84a2ae964751f12486328513cbecf6ae` (11 December 2026).
+This document distinguishes merged main from the open catalog integration PR
+stack. The verified main commit is
+\`5809138b84a2ae964751f12486328513cbecf6ae\`; it includes the catalog domain,
+migration 0006 and partner-neutral canonical DTOs.
 
-The catalog **domain and persistence contract are implemented**:
-- Merchant and store ownership entities.
-- One catalog connection per generic Integration.
-- Canonical category, product, variant and modifier entities.
-- Durable ingestion-run and per-record outcome entities.
-- Versioned, partner-neutral Pydantic DTOs.
-- Additive PostgreSQL migration `0006_catalog_domain`.
+The additional implementation is split across:
+- [PR #11](https://github.com/sharanyasharma8/integration-hub/pull/11):
+  migration \`0007_catalog_integrity\`, required external merchant/store
+  identity fields, product-to-connection/category composite constraints and
+  nullable variant/option availability. Its CI passed 93 Python tests.
+- [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10):
+  Alpha/Beta adapters, partner HTTP client, deterministic simulator routes and
+  fixture contracts. Its source CI passed 153 Python tests (one skipped).
+  PR #10 targets PR #11.
+- [PR #12](https://github.com/sharanyasharma8/integration-hub/pull/12):
+  synchronous ingestion service/API, record-level persistence, retry/replay,
+  outbox notification intents and catalog metrics. Its current head
+  \`3d0a45f59884a15fd0e6718317930ad52ac12df5\` has one failing Python test
+  (the returned transaction-failure run counter is stale); the health
+  endpoint's no-run path is also defective. PR #12 currently targets main,
+  not PR #10.
 
-The Partner Alpha/Beta adapters and deterministic simulator code are in draft
-[PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
-they are not yet part of `main`.
+Account 4's acceptance implementation is in draft [PR #9]
+(https://github.com/sharanyasharma8/integration-hub/pull/9). Its latest CI
+passed 92 Python tests, skipped 13 catalog acceptance cases because their
+upstream modules are not in main, reported 83% coverage and passed 20 Java
+tests. This is not end-to-end catalog acceptance.
 
-The partner-to-database ingestion service/API, retry/replay orchestration and
-catalog-specific operational metrics are not present on this `main` commit.
-Account 3 owns that integration. This distinction is important: the current
-database schema provides constraints and storage structures, but does not by
-itself execute ingestion, retries, replay, or emit catalog metrics.
+None of PRs #10, #11 or #12 is merged into main. The required dependency order
+is PR #11 -> PR #10 -> PR #12 -> PR #9. PR #12 still needs to be rebased onto
+PR #10, then its health and failed-run counter defects must be resolved before
+the Account 4 catalog acceptance tests can execute.
+
 
 ## 2. Verified platform overview
 
@@ -108,8 +121,9 @@ individual record can be represented with its `raw_payload`, no canonical
 product, and structured adapter errors so a later workflow can quarantine
 that record without discarding other valid records.
 
-These are DTO semantics. The service that applies these semantics to persisted
-rows is not yet present on `main`.
+These are DTO semantics. PR #12 contains the service that applies them to
+persisted rows, but it is not merged into main and its integration acceptance
+is still pending.
 
 ## 5. Partner adapter boundary
 
@@ -132,7 +146,8 @@ main OpenAPI contract.
 ## 6. Intended ingestion lifecycle
 
 The target responsibility flow is shown below. Only the domain and DTO layer
-are currently merged; the orchestration nodes are pending Account 3.
+are implemented on the unmerged PR #12 branch; the integrated stack remains
+pending because PR #12 is not yet rebased onto PR #10.
 
 ```mermaid
 flowchart TD
@@ -204,73 +219,123 @@ populates quarantine outcomes is not yet integrated on `main`.
 
 ## 10. Partner retry and replay
 
-The existing outbound webhook worker has its own bounded retry policy. It
-retries network/connect/read errors and HTTP 408, 425, 429 and 5xx with
-exponential delay and bounded jitter; non-retryable responses exhaust/fail
-without another automatic delivery attempt. This policy applies only to
-outbound webhook delivery.
+PR #12 implements bounded synchronous partner fetches. Defaults in
+\`app/core/config.py\` are:
+- \`CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS=30\`
+- \`CATALOG_SYNC_MAX_ATTEMPTS=3\`
+- \`CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS=0.25\`
+- \`CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS=3.0\`
 
-Catalog partner retry orchestration is not yet present on `main`. The
-Account 2 adapter client in PR #10 is a one-shot bounded HTTP request; its
-documentation explicitly leaves retry orchestration to Account 3. Therefore,
-no catalog retry count, backoff schedule, retry-after rule, exhaustion status
-or replay route/command is claimed here.
+Partner HTTP defaults are connect 3 seconds, read 10 seconds, write 5
+seconds, pool 3 seconds and a 1 MiB response body cap. One sync executes an
+initial request plus at most two retries within the overall deadline.
+Backoff uses exponential base delay, bounded random jitter and valid
+Retry-After guidance capped at 3 seconds.
 
-The `replay_of_run_id` foreign key records a possible run lineage. It does not
-implement replay. A replay workflow must specify which source snapshot is
-used, how new and original run IDs relate, and how duplicate product creation
-and stale data overwrite are prevented.
+Failure classification:
+- Network/connect/read/write/pool timeout, HTTP 408/425 and 5xx are transient.
+- HTTP 429 is \`rate_limited\`; a valid Retry-After is honoured within the cap.
+- HTTP 401 and 403 are authentication/authorization failures and are not
+  retried.
+- Other 4xx, malformed JSON/content type/oversize bodies and unsupported
+  schema versions are terminal.
+
+Run-level safe error codes include \`partner_transient_failure\`,
+\`partner_rate_limited\`, \`partner_authentication_failure\`,
+\`partner_authorization_failure\`, \`partner_malformed_response\`,
+\`unsupported_partner_schema\`, \`partner_http_error\`,
+\`catalog_sync_timeout\`, \`merchant_identity_mismatch\`,
+\`store_identity_mismatch\`, \`partner_type_mismatch\` and
+\`partner_schema_version_mismatch\`.
+
+The sync route requires an \`Idempotency-Key\`. The repository reserves the key
+before partner I/O; reuse with the same connection identity returns the
+existing run, while a different partner/schema/merchant/store fingerprint
+conflicts. The request is synchronous and bounded; PR #12 does not introduce
+a catalog background worker.
+
+Replay creates a new run linked with \`replay_of_run_id\` and a deterministic
+key \`replay-{original_run_id}\`. When the original run has a stored JSON
+snapshot, the selected adapter re-normalizes and applies that source envelope.
+Transport failures with no stored snapshot trigger a new bounded fetch from
+the current configured endpoint. Repeating replay of the same original returns
+the already-reserved replay run.
+
+Important recovery limit: run reservation commits before partner I/O. If the
+API process terminates after reservation and before finalization, a run can
+remain in \`processing\`. PR #12 has no stale-processing reaper or background
+recovery scheduler; operators must not assume that such a run self-heals.
+
+These are PR #12 branch semantics, not merged or fully accepted behaviour.
+Its latest CI still fails the transaction-failure counter assertion described
+in Section 13.
 
 ## 11. Catalog persistence and outbound webhook outbox
 
-The existing event API commits webhook delivery intent rows in PostgreSQL
-before the worker dispatcher enqueues jobs to Redis/RQ. The database is the
-durable source of truth for those pending delivery rows.
+For each canonical source record, PR #12 opens a PostgreSQL nested transaction
+(savepoint), applies product/category/variant/modifier changes, inserts the
+corresponding CatalogIngestionRecord and flushes. A product validation
+rejection or isolated database write error is audited and does not discard
+other independent records. Final run counts/status and accepted catalog
+writes are committed together.
 
-```mermaid
-flowchart LR
-    Client[Integration client] --> EventAPI[Existing event trigger API]
-    EventAPI -->|transaction commits delivery intent| Outbox[(webhook_deliveries)]
-    Outbox --> Dispatcher[Outbox dispatcher]
-    Dispatcher --> Redis[(Redis / RQ)]
-    Redis --> Worker[Python or Java delivery worker]
-    Worker --> Receiver[Webhook receiver]
-```
+The \`catalog.sync.completed\` notification intent is created through the
+existing WebhookDeliveryRepository only when at least one record outcome
+succeeded. Its bounded payload contains integration/run identifiers, status,
+aggregate counts and completion time, not product data or raw snapshots.
+The outbox row is added in the same SQLAlchemy session and final transaction
+as catalog products, record audit rows and the terminal run status.
 
-Catalog persistence is not yet connected to event creation on `main`. It is
-not established that product/run writes and an outbound catalog webhook
-delivery intent share one SQLAlchemy transaction. Do not claim atomic
-catalog-plus-outbox behaviour until the workflow creates both in the same
-session/transaction and rollback tests prove it.
+A successful notification intent must not survive rollback of that
+transaction. A transaction-level commit exception is caught and the service
+attempts to persist a failed run in a separate transaction after rolling back
+catalog/outbox writes. The current PR #12 CI fails the assertion that the
+returned failed run reports \`failed_record_count=1\`; this finalization path
+is not accepted yet.
 
 ## 12. Observability
 
-Current `main` exposes HTTP request counters/duration, webhook queue depth,
-and database-derived webhook delivery counts, retry attempts and average
-delivery duration through `GET /api/v1/metrics`. Production requires
-`X-Metrics-Token`.
+Main exposes HTTP and webhook metrics through \`GET /api/v1/metrics\`;
+production requires \`X-Metrics-Token\`. PR #12 adds:
+- \`integrationhub_catalog_ingestion_duration_seconds{partner_type,status}\` histogram.
+- \`integrationhub_catalog_partner_request_duration_seconds{partner_type,outcome}\` histogram.
+- \`integrationhub_catalog_partner_retries_total{partner_type,classification}\` counter.
+- \`integrationhub_catalog_ingestion_runs_total{partner_type,status}\` DB-derived gauge.
+- \`integrationhub_catalog_ingestion_records_total{partner_type,outcome}\` DB-derived gauge.
+- \`integrationhub_catalog_sync_retries_total{partner_type}\` DB-derived gauge.
+- \`integrationhub_catalog_rejected_records_total{partner_type}\` DB-derived gauge.
+- \`integrationhub_catalog_unmapped_categories_total{partner_type}\` DB-derived gauge.
 
-Catalog partner-request count/latency/outcomes, ingestion-run counts,
-product outcomes, rejected-record counts, retry attempts, ingestion duration
-and unmapped-category metrics are not yet present. Account 3 owns the shared
-metrics integration. New metrics must use low-cardinality labels only (for
-example partner type, status class and ingestion outcome), never product,
-merchant, store or run IDs or raw error messages.
+The database-derived gauges query PostgreSQL at scrape time. All labels are
+bounded partner/status/outcome/classification values. No product, merchant,
+store, integration or run IDs or raw error messages are used as labels.
+
+The custom metric formatter in PR #12 uses real newline delimiters and fixes
+the previously identified webhook exposition defect. PR #9 includes a
+Prometheus text parser regression and database reconciliation test, but that
+test is currently skipped on the main-based PR #9 branch until the upstream
+route/partner stack is integrated. It has not yet produced an acceptance pass.
 
 ## 13. Limitations and next acceptance boundary
 
-At current `main`:
-- Canonical catalog schema, migration and DTO contracts are implemented and
-  PostgreSQL-tested.
-- Account 2's simulated Alpha/Beta adapters are in draft PR #10 and have
-  passing branch CI, but are not merged.
-- Account 3's orchestration workflow, catalog routes, retry/replay controls and
-  catalog metrics are not yet integrated.
-- No end-to-end partner-to-database ingestion or catalog metric/database
-  reconciliation result is claimed.
-- No live partner, production merchant or production-traffic integration is
-  claimed.
+The source implementation is ahead of main, but final acceptance remains
+incomplete:
+- Main contains the catalog domain/DTO migration 0006 only.
+- PR #11 migration 0007 and external identity/composite ownership correction
+  passed branch CI but are unmerged.
+- PR #10 Alpha/Beta adapters passed branch CI but are unmerged.
+- PR #12 contains ingestion routes/service/metrics, but its latest CI fails
+  the failed-run counter assertion; its empty-history health route is also
+  defective.
+- PR #12 still targets main and does not include PR #10 as an ancestor.
+  Rebase/retarget it before testing the actual adapter/service combination.
+- PR #9 acceptance modules are present, but 13 catalog test cases were
+  skipped in its latest green main-based CI.
+- No live partner endpoints, production merchant traffic, production load
+  test or manual recovery drill is claimed.
 
-The design becomes an implemented end-to-end design once the adapter and
-workflow PRs merge, the diagrams are updated to actual classes/routes, and
-the acceptance tests prove persisted outcomes and recovery semantics.
+The implementation becomes an accepted end-to-end design only after the PRs
+merge in dependency order, the health and transaction-finalization defects
+are fixed, all 13 catalog acceptance cases execute against the integrated
+PostgreSQL schema, Prometheus output parses, and DB metrics reconcile to
+persisted facts.
