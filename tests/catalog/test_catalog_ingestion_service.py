@@ -2106,7 +2106,6 @@ def test_products_absent_from_later_response_are_not_deleted_or_deactivated():
 def test_retry_after_beyond_current_budget_defers_replay_without_retrying_early(monkeypatch):
     from app.core.config import settings
     from app.exceptions.custom_exceptions import ConflictError
-    from app.services.catalog_ingestion_service import CatalogRetryDeferredError
 
     class RateLimitedError(Exception):
         classification = "rate_limited"
@@ -2174,3 +2173,34 @@ def test_retry_after_beyond_current_budget_defers_replay_without_retrying_early(
         db.rollback()
         db.close()
         delete_owner(owner_id)
+
+
+
+def test_retry_after_above_backoff_cap_is_respected_before_next_request(monkeypatch):
+    from app.core.config import settings
+
+    class RateLimitedError(Exception):
+        classification = "rate_limited"
+        retry_after_seconds = 4.0
+
+    monkeypatch.setattr(settings, "CATALOG_SYNC_MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS", 0.1)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS", 0.1)
+
+    delays = []
+    db = SessionLocal()
+    try:
+        service = make_service(
+            db,
+            StubAdapter([]),
+            client_factory=ClientFactory(failures=[RateLimitedError()]),
+            sleep=delays.append,
+            random_fn=lambda: 0.0,
+        )
+        payload, retry_count = service._fetch_with_retries("alpha")
+
+        assert payload == {"catalog": "fixture"}
+        assert retry_count == 1
+        assert delays == [4.0]
+    finally:
+        db.close()

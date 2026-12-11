@@ -478,11 +478,6 @@ class CatalogIngestionService:
                         setattr(exc, "catalog_retry_count", retry_count)
                         raise
 
-                    retry_count += 1
-                    CATALOG_RETRIES.labels(
-                        partner_type=partner_type,
-                        classification=str(classification),
-                    ).inc()
                     base = min(
                         float(settings.CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS),
                         float(settings.CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS) * (2 ** attempt),
@@ -503,21 +498,33 @@ class CatalogIngestionService:
                     delay = max(jittered, retry_after or 0.0)
                     remaining = deadline - self.monotonic()
                     attempts_exhausted = attempt + 1 >= attempts
+
+                    if attempts_exhausted and retry_after is None:
+                        setattr(exc, "catalog_retry_count", retry_count)
+                        raise
                     if retry_after is not None and (delay >= remaining or attempts_exhausted):
+                        retry_count += 1
+                        CATALOG_RETRIES.labels(
+                            partner_type=partner_type,
+                            classification=str(classification),
+                        ).inc()
                         deferred = CatalogRetryDeferredError(
                             retry_not_before=self.clock() + timedelta(seconds=delay)
                         )
                         setattr(deferred, "catalog_retry_count", retry_count)
                         raise deferred from exc
-                    if attempts_exhausted:
-                        setattr(exc, "catalog_retry_count", retry_count - 1)
-                        raise
                     if delay >= remaining:
                         timeout_error = TimeoutError(
                             "Catalog synchronization time budget expired during retry backoff."
                         )
-                        setattr(timeout_error, "catalog_retry_count", retry_count - 1)
+                        setattr(timeout_error, "catalog_retry_count", retry_count)
                         raise timeout_error from exc
+
+                    retry_count += 1
+                    CATALOG_RETRIES.labels(
+                        partner_type=partner_type,
+                        classification=str(classification),
+                    ).inc()
                     self.sleep(delay)
 
         if last_error is not None:
