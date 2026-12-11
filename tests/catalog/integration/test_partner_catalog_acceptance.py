@@ -18,6 +18,7 @@ from app.models.catalog import (
 )
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
 from app.models.catalog_connection import CatalogConnection
+from app.models.merchant import Merchant
 from app.models.store import Store
 from app.models.user import User
 from app.models.webhook import Webhook
@@ -1094,7 +1095,9 @@ def test_manual_replay_cannot_bypass_partner_retry_after_still_in_force(monkeypa
             replay = client.post(
                 f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{failed['id']}/replay"
             )
-            assert replay.status_code == 429, replay.text
+            # The original run persists a partner not-before timestamp. A
+            # manual replay before that instant is rejected as a conflict.
+            assert replay.status_code == 409, replay.text
             assert len(replies.requests) == 3
     finally:
         db.rollback()
@@ -1501,3 +1504,150 @@ def test_catalog_data_and_history_are_not_visible_to_a_different_owner(monkeypat
         db.close()
         delete_owner(owner_id)
         delete_owner(other_owner_id)
+
+
+def test_conflicting_idempotency_key_reuse_after_connection_identity_change_is_rejected(
+    monkeypatch,
+):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-key-first",
+            external_store_id="store-key-first",
+        )
+        owner_id = context.owner.id
+        second_merchant = Merchant(
+            owner_id=context.owner.id,
+            external_merchant_id="merchant-key-second",
+            name="Second merchant",
+        )
+        db.add(second_merchant)
+        db.flush()
+        second_store = Store(
+            merchant_id=second_merchant.id,
+            external_store_id="store-key-second",
+            name="Second store",
+            currency_code="INR",
+        )
+        db.add(second_store)
+        db.commit()
+        second_context = type(context)(
+            owner=context.owner,
+            integration=context.integration,
+            merchant=second_merchant,
+            store=second_store,
+        )
+        first_snapshot = _alpha_payload(
+            "merchant-key-first", "store-key-first", []
+        )
+        replies = PartnerReplyQueue([PartnerReply(payload=first_snapshot)])
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            first = trigger_catalog_sync(
+                client, context.integration.id, "same-key-different-identity"
+            )
+            assert first["status"] == "completed"
+
+            configure_catalog_connection(client, second_context, "alpha")
+            conflict = client.post(
+                f"/api/v1/integrations/{context.integration.id}/catalog/sync",
+                headers={"Idempotency-Key": "same-key-different-identity"},
+            )
+            assert conflict.status_code == 409
+            assert len(replies.requests) == 1
+            history = client.get(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions"
+            )
+            assert history.status_code == 200
+            assert history.json()["meta"]["total"] == 1
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_equal_timestamp_identical_product_is_unchanged_and_conflicting_product_is_rejected(
+    monkeypatch,
+):
+    owner_id = None
+    db = SessionLocal()
+    try:
+        context = create_catalog_context(
+            db,
+            external_merchant_id="merchant-equal-time",
+            external_store_id="store-equal-time",
+        )
+        owner_id = context.owner.id
+        timestamp = "2026-12-11T10:00:00Z"
+        initial = _alpha_payload(
+            "merchant-equal-time",
+            "store-equal-time",
+            [
+                _alpha_item(
+                    "equal-time-product",
+                    "Original product",
+                    price="20.00",
+                    updated_at=timestamp,
+                )
+            ],
+            timestamp,
+        )
+        identical = deepcopy(initial)
+        conflicting = _alpha_payload(
+            "merchant-equal-time",
+            "store-equal-time",
+            [
+                _alpha_item(
+                    "equal-time-product",
+                    "Conflicting same-version product",
+                    price="21.00",
+                    updated_at=timestamp,
+                )
+            ],
+            timestamp,
+        )
+        replies = PartnerReplyQueue(
+            [
+                PartnerReply(payload=initial),
+                PartnerReply(payload=identical),
+                PartnerReply(payload=conflicting),
+            ]
+        )
+        with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
+            configure_catalog_connection(client, context, "alpha")
+            first = trigger_catalog_sync(
+                client, context.integration.id, "equal-timestamp-first"
+            )
+            same = trigger_catalog_sync(
+                client, context.integration.id, "equal-timestamp-same"
+            )
+            conflict = trigger_catalog_sync(
+                client, context.integration.id, "equal-timestamp-conflict"
+            )
+
+            assert first["status"] == "completed"
+            assert same["status"] == "completed"
+            assert same["skipped_record_count"] == 1
+            assert conflict["status"] == "completed_with_errors"
+            assert conflict["rejected_record_count"] == 1
+            detail = client.get(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{conflict['id']}"
+            )
+            assert detail.status_code == 200
+            assert "source_version_conflict" in detail.json()["records"][0]["validation_errors"][0]["code"]
+
+            product = db.scalar(
+                select(CatalogProduct).where(
+                    CatalogProduct.integration_id == context.integration.id,
+                    CatalogProduct.external_product_id == "equal-time-product",
+                )
+            )
+            assert product.name == "Original product"
+            assert product.price_amount == Decimal("20.00")
+            assert len(replies.requests) == 3
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
