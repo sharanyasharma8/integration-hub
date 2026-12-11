@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -24,16 +25,23 @@ def _mapping(value: object) -> Mapping[str, Any] | None:
     return value if isinstance(value, Mapping) else None
 
 
-def _decimal(value: object) -> Decimal | None:
+def _decimal(value: object, *, allow_negative: bool = False) -> Decimal | None:
     if value is None or isinstance(value, bool):
         return None
     try:
         amount = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError):
         return None
-    if not amount.is_finite():
+    if not amount.is_finite() or (amount < 0 and not allow_negative):
         return None
     return amount
+
+
+def _currency(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().upper()
+    return normalized if re.fullmatch(r"[A-Z]{3}", normalized) else None
 
 
 def _timestamp(value: object) -> datetime | None:
@@ -198,9 +206,8 @@ def normalize_snapshot(
                 raw_record=raw_copy,
             )
 
-        currency_value = parsed.get("currency")
-        currency = currency_value.upper() if isinstance(currency_value, str) else None
-        if not currency or len(currency) != 3 or not currency.isalpha():
+        currency = _currency(parsed.get("currency"))
+        if currency is None:
             _issue(
                 issues,
                 code="invalid_currency",
@@ -396,9 +403,8 @@ def _normalize_variants(
                 field=f"variants[{variant_index}].price",
                 raw_record=value.get("raw_record", value),
             )
-        currency_value = value.get("currency") or fallback_currency
-        currency = currency_value.upper() if isinstance(currency_value, str) else None
-        if not currency or len(currency) != 3 or not currency.isalpha():
+        currency = _currency(value.get("currency") or fallback_currency)
+        if currency is None:
             _issue(
                 issues,
                 code="invalid_variant_currency",
@@ -519,7 +525,11 @@ def _normalize_modifier_groups(
                 )
                 continue
             adjustment_value = option.get("price_adjustment_value")
-            adjustment = Decimal("0") if adjustment_value is None else _decimal(adjustment_value)
+            adjustment = (
+                Decimal("0")
+                if adjustment_value is None
+                else _decimal(adjustment_value, allow_negative=True)
+            )
             if adjustment is None:
                 _issue(
                     issues,
@@ -530,23 +540,71 @@ def _normalize_modifier_groups(
                     field=f"modifier_groups[{group_index}].options[{option_index}].price_adjustment",
                     raw_record=option.get("raw_record", option),
                 )
-            adjustment_currency = option.get("currency") or fallback_currency
+            adjustment_currency = _currency(option.get("currency") or fallback_currency)
+            if adjustment_currency is None:
+                _issue(
+                    issues,
+                    code="invalid_modifier_currency",
+                    message="Modifier currency must be a three-letter ISO currency code.",
+                    record_index=product_index,
+                    partner_record_id=product_id,
+                    field=f"modifier_groups[{group_index}].options[{option_index}].currency",
+                    raw_record=option.get("raw_record", option),
+                )
             options.append({
                 "partner_option_id": option_id.strip(),
                 "name": option_name.strip(),
                 "price_adjustment": adjustment,
-                "currency": adjustment_currency.upper() if isinstance(adjustment_currency, str) else None,
+                "currency": adjustment_currency,
                 "present_fields": sorted(set(option.get("present_fields") or [])),
                 "raw_record": option.get("raw_record", option),
             })
 
-        required = bool(group.get("required", False))
+        required_value = group.get("required", False)
+        if not isinstance(required_value, bool):
+            _issue(
+                issues,
+                code="invalid_modifier_required",
+                message="Modifier group required flag must be a boolean.",
+                record_index=product_index,
+                partner_record_id=product_id,
+                field=f"modifier_groups[{group_index}].required",
+                raw_record=group.get("raw_record", group),
+            )
+            required_value = False
+
         min_selections = group.get("min_selections")
         max_selections = group.get("max_selections")
-        if not isinstance(min_selections, int) or isinstance(min_selections, bool):
-            min_selections = 1 if required else 0
-        if not isinstance(max_selections, int) or isinstance(max_selections, bool):
-            max_selections = max(1, len(options)) if required else len(options)
+        if min_selections is None:
+            min_selections = 1 if required_value else 0
+        if max_selections is None:
+            max_selections = max(1, len(options)) if required_value else len(options)
+
+        invalid_limits = (
+            isinstance(min_selections, bool)
+            or not isinstance(min_selections, int)
+            or isinstance(max_selections, bool)
+            or not isinstance(max_selections, int)
+            or min_selections < 0
+            or max_selections < 0
+            or min_selections > max_selections
+            or max_selections > len(options)
+        )
+        if invalid_limits:
+            _issue(
+                issues,
+                code="invalid_modifier_selection_limits",
+                message="Modifier min/max selections must be non-negative integers, min must not exceed max, and max cannot exceed the option count.",
+                record_index=product_index,
+                partner_record_id=product_id,
+                field=f"modifier_groups[{group_index}].selection",
+                raw_record=group.get("raw_record", group),
+            )
+            # Keep the DTO payload internally consistent while retaining the
+            # original invalid values and error details in raw_record/issues.
+            min_selections = 1 if required_value and options else 0
+            max_selections = len(options)
+        required = min_selections > 0
         output.append({
             "partner_group_id": group_id.strip(),
             "name": group_name.strip(),
