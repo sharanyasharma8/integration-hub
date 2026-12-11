@@ -413,3 +413,42 @@ def test_recovery_rejects_invalid_batch_limits() -> None:
                 recover_abandoned_catalog_runs(db, limit=invalid)
     finally:
         db.close()
+
+def test_heartbeat_loses_fence_after_recovery_terminalizes_the_run() -> None:
+    owner_id = None
+    setup = SessionLocal()
+    try:
+        owner, integration = create_owner_context(setup)
+        owner_id = owner.id
+        run, token = create_run(
+            setup,
+            integration.id,
+            lease_offset_seconds=-60,
+            received_record_count=0,
+        )
+        run_id = run.id
+        setup.commit()
+
+        with SessionLocal() as recovery_db:
+            recovered = recover_abandoned_catalog_runs(recovery_db, limit=1)
+            assert len(recovered) == 1
+
+        with CatalogRunLeaseHeartbeat(
+            run_id=run_id,
+            lease_token=token,
+            lease_ttl_seconds=300,
+            heartbeat_interval_seconds=0.02,
+        ) as stale_heartbeat:
+            time.sleep(0.08)
+            assert stale_heartbeat.lost is True
+
+        with SessionLocal() as verify:
+            current = verify.get(CatalogIngestionRun, run_id)
+            assert current is not None
+            assert current.status == "failed"
+            assert current.lease_token is None
+            assert current.error_info["error"]["code"] == "abandoned_run_recovered"
+    finally:
+        setup.rollback()
+        setup.close()
+        delete_owner(owner_id)
