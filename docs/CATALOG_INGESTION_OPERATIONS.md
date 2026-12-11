@@ -48,11 +48,12 @@ git rev-parse HEAD
 alembic current
 ```
 
-Current main commit `c87bac887126ca00306c257a31c06d4565639bf1` passed CI
-run [48794032806](https://github.com/sharanyasharma8/integration-hub/actions/runs/48794032806):
-171 Python tests, 79% coverage, 20 Java tests, Ruff, PostgreSQL migration
-checks and Docker validation. A deployed environment can still differ, so
-verify its own revision.
+The pre-catalog main baseline commit c87bac887126ca00306c257a31c06d4565639bf1
+passed CI run 48794032806 (171 Python tests, 79% coverage and 20 Java tests).
+The merged catalog ingestion candidate passed exact-head CI run 48825886331
+(254 Python tests, 82% coverage and 20 Java tests), including Ruff,
+PostgreSQL migration/integration and Docker checks. A deployed environment can
+still differ, so verify its own revision.
 
 ### Check process, dependencies and existing metrics
 
@@ -60,7 +61,7 @@ verify its own revision.
 |---|---|---|
 | Liveness | `GET /api/v1/health/live` | Process responds; does not check dependencies |
 | Readiness | `GET /api/v1/health/ready` | PostgreSQL and Redis are reachable |
-| Prometheus | `GET /api/v1/metrics` | Current HTTP and webhook metrics; production requires `X-Metrics-Token` |
+| Prometheus | `GET /api/v1/metrics` | HTTP, webhook and catalog metrics; production requires `X-Metrics-Token` |
 
 A ready response does not establish partner availability or catalog freshness.
 Current main metrics expose HTTP, webhook and catalog measurements. The
@@ -421,7 +422,7 @@ newline characters. The Account 4 parser regression is in
 `prometheus_client.parser.text_string_to_metric_families` and reconciles
 series with PostgreSQL. The parser/reconciliation test is in PR #9's acceptance branch beside the
 actual ingestion service and adapters. It passed in historical combined CI
-run 48802872716; the final retargeted PR #9 head still needs CI.
+historical combined CI run 48802872716; the final retargeted PR #9 head still needs CI.
 
 ### Useful structured log fields
 
