@@ -84,7 +84,8 @@ class CatalogProduct(Base):
             ["category_id", "integration_id"],
             ["catalog_categories.id", "catalog_categories.integration_id"],
             name="fk_catalog_products_category_integration",
-            ondelete="SET NULL (category_id)",
+            deferrable=True,
+            initially="DEFERRED",
         ),
         CheckConstraint("price_amount >= 0", name="ck_catalog_products_price_nonnegative"),
         CheckConstraint("char_length(currency_code) = 3", name="ck_catalog_products_currency_code_length"),
@@ -116,7 +117,9 @@ class CatalogProduct(Base):
     currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
     availability_status: Mapped[str] = mapped_column(String(32), nullable=False)
     category_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True
+        UUID(as_uuid=True),
+        ForeignKey("catalog_categories.id", ondelete="SET NULL"),
+        nullable=True,
     )
     source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_ingested_at: Mapped[datetime] = mapped_column(

@@ -74,7 +74,8 @@ def upgrade() -> None:
         "catalog_categories",
         ["category_id", "integration_id"],
         ["id", "integration_id"],
-        ondelete="SET NULL (category_id)",
+        deferrable=True,
+        initially="DEFERRED",
     )
 
     # Existing TRUE/FALSE values are left untouched. Removing the old default

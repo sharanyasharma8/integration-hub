@@ -474,14 +474,14 @@ def test_product_store_and_category_foreign_keys_enforce_integration_ownership()
                 db.add(_new_product(integration_a, store_b, "wrong-store-product"))
                 db.flush()
 
+        invalid_category_product = _new_product(
+            integration_a, store_a, "wrong-category-product"
+        )
+        invalid_category_product.category_id = category_b.id
+        db.add(invalid_category_product)
         with pytest.raises(IntegrityError):
-            with db.begin_nested():
-                invalid_category_product = _new_product(
-                    integration_a, store_a, "wrong-category-product"
-                )
-                invalid_category_product.category_id = category_b.id
-                db.add(invalid_category_product)
-                db.flush()
+            db.commit()
+        db.rollback()
 
         # Deleting a category clears only the nullable category reference.
         db.execute(delete(CatalogCategory).where(CatalogCategory.id == category_a.id))
