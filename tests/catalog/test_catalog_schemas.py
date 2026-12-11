@@ -10,6 +10,7 @@ from app.schemas.catalog import (
     CanonicalCatalogRecord,
     CanonicalCatalogSnapshot,
     CanonicalProduct,
+    CanonicalModifierOption,
 )
 
 
@@ -37,6 +38,42 @@ def test_product_patch_presence_distinguishes_omitted_null_and_empty():
     assert "description" in explicitly_cleared.present_fields
     assert explicitly_empty.variants == []
     assert "variants" in explicitly_empty.present_fields
+
+
+def test_present_fields_must_match_actual_source_keys():
+    with pytest.raises(ValidationError, match="present_fields"):
+        CanonicalProduct.model_validate(
+            {"external_product_id": "sku-1", "present_fields": ["description"]}
+        )
+
+    with pytest.raises(ValidationError, match="present_fields"):
+        CanonicalProduct.model_validate(
+            {
+                "external_product_id": "sku-1",
+                "description": "New description",
+                "present_fields": [],
+            }
+        )
+
+
+def test_non_nullable_product_fields_cannot_be_explicitly_cleared():
+    with pytest.raises(ValidationError, match="cannot be cleared"):
+        CanonicalProduct.model_validate(
+            {
+                "external_product_id": "sku-1",
+                "price_amount": None,
+                "present_fields": ["price_amount"],
+            }
+        )
+
+
+def test_modifier_price_adjustments_support_negative_amounts():
+    option = CanonicalModifierOption(
+        external_option_id="discount",
+        name="Discount",
+        price_adjustment=Decimal("-1.25"),
+    )
+    assert option.price_adjustment == Decimal("-1.25")
 
 
 def test_explicit_null_collection_is_distinct_from_empty_collection():

@@ -37,7 +37,7 @@ class CanonicalVariant(CatalogContractModel):
 class CanonicalModifierOption(CatalogContractModel):
     external_option_id: str = Field(min_length=1, max_length=255)
     name: str = Field(min_length=1, max_length=255)
-    price_adjustment: Decimal = Field(default=Decimal("0.00"), ge=0)
+    price_adjustment: Decimal = Field(default=Decimal("0.00"))
     availability: bool | None = None
 
 
@@ -93,6 +93,36 @@ class CanonicalProduct(CatalogContractModel):
             names = ", ".join(sorted(unknown))
             raise ValueError(f"present_fields contains unsupported fields: {names}")
         return value
+
+    @model_validator(mode="after")
+    def validate_patch_presence(self) -> "CanonicalProduct":
+        provided_fields = self.model_fields_set & self._PATCHABLE_FIELDS
+        if provided_fields != self.present_fields:
+            missing = sorted(self.present_fields - provided_fields)
+            undeclared = sorted(provided_fields - self.present_fields)
+            details = []
+            if missing:
+                details.append(f"declared but not supplied: {', '.join(missing)}")
+            if undeclared:
+                details.append(f"supplied but not declared: {', '.join(undeclared)}")
+            raise ValueError("present_fields does not match supplied fields (" + "; ".join(details) + ")")
+
+        non_nullable_fields = {
+            "product_name",
+            "price_amount",
+            "currency_code",
+            "availability_status",
+        }
+        cleared_non_nullable = [
+            name for name in sorted(self.present_fields)
+            if name in non_nullable_fields and getattr(self, name) is None
+        ]
+        if cleared_non_nullable:
+            raise ValueError(
+                "these supplied fields cannot be cleared because their database "
+                f"columns are required: {', '.join(cleared_non_nullable)}"
+            )
+        return self
 
 
 class CanonicalAdapterError(CatalogContractModel):
