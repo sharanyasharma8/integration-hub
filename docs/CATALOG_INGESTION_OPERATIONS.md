@@ -3,7 +3,7 @@
 ## 1. Current operational boundary
 
 Current integrated main is
-cb5d09305632bacd5e5248deffd1b00a54d7b624. It includes migrations 0006/0007,
+f33354d356f9dafc502bbb72104fb7673952ff29. It includes migrations 0006/0007,
 canonical catalog entities, Alpha/Beta adapters, the partner timeout
 follow-up, authenticated catalog connection/sync/replay/query routes,
 PostgreSQL record auditing, retry/Retry-After handling, transactional outbox
@@ -11,7 +11,7 @@ integration and catalog metrics.
 
 PR #13 merged as 3d474eae4ae0a6de8b53382e7cf3739584ceeaa7; exact-head CI
 run 48825207876 passed. PR #12 merged as
-39868350158d1eb650e63e03ac2c0725edf20276; exact retargeted candidate CI
+f33354d356f9dafc502bbb72104fb7673952ff29; exact retargeted candidate CI
 run 48825886331 passed 254 Python tests, 82% coverage, Ruff, PostgreSQL and
 Docker checks, 20 Java tests and the Java runtime image build.
 
