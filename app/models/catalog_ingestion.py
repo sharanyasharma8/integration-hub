@@ -33,6 +33,11 @@ class CatalogIngestionRun(Base):
             name="ck_catalog_ingestion_runs_status",
         ),
         CheckConstraint("char_length(payload_hash) = 64", name="ck_catalog_ingestion_runs_payload_hash_length"),
+        CheckConstraint(
+            "(status = 'processing' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL) "
+            "OR (status <> 'processing' AND lease_token IS NULL AND lease_expires_at IS NULL)",
+            name="ck_catalog_ingestion_runs_processing_lease",
+        ),
         CheckConstraint("received_record_count >= 0", name="ck_catalog_ingestion_runs_received_nonnegative"),
         CheckConstraint("successful_record_count >= 0", name="ck_catalog_ingestion_runs_successful_nonnegative"),
         CheckConstraint("rejected_record_count >= 0", name="ck_catalog_ingestion_runs_rejected_nonnegative"),
@@ -40,6 +45,12 @@ class CatalogIngestionRun(Base):
         CheckConstraint("failed_record_count >= 0", name="ck_catalog_ingestion_runs_failed_nonnegative"),
         Index("ix_catalog_ingestion_runs_integration_started", "integration_id", "started_at"),
         Index("ix_catalog_ingestion_runs_status_started", "status", "started_at"),
+        Index(
+            "ix_catalog_ingestion_runs_status_lease_expires",
+            "status",
+            "lease_expires_at",
+            postgresql_where=text("status = 'processing'"),
+        ),
         Index("ix_catalog_ingestion_runs_replay_of", "replay_of_run_id"),
     )
 
@@ -57,6 +68,12 @@ class CatalogIngestionRun(Base):
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(
         String(32), default="pending", server_default=text("'pending'"), nullable=False
+    )
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
