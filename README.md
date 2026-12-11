@@ -32,8 +32,8 @@ transactional outbox integration, metrics and Account 4 acceptance layer.
 | Alpha/Beta adapters, canonical mapping and safe one-shot HTTP client | Merged |
 | Catalog ingestion API/service, PostgreSQL audit, retry/replay and metrics | Merged |
 | Integrated Alpha/Beta acceptance, operational regressions and documentation | Merged |
-| Abandoned catalog-run lease recovery | Implemented on `feat/catalog-abandoned-run-recovery`; PR/CI pending |
-| Scheduled recovery execution and manual production drill | Not deployed/performed |
+| Abandoned catalog-run lease recovery and worker scheduler | Implemented on `feat/catalog-abandoned-run-recovery`; PR/CI pending |
+| Production migration rollout and controlled recovery drill | Not deployed/performed |
 
 ### Verified release evidence
 
@@ -49,9 +49,10 @@ transactional outbox integration, metrics and Account 4 acceptance layer.
   [#48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
   passed 303 Python tests, 86% coverage, zero skips, Ruff, PostgreSQL, Docker,
   and 20 Java tests plus the runtime image build.
-- The recovery implementation is isolated on a new branch from that exact
-  main SHA. Its migration, service, heartbeat, CLI, metrics and PostgreSQL
-  tests still need fresh branch CI and review.
+- The recovery implementation is isolated on a feature branch from that exact
+  main SHA. It adds migration 0008, lease/fencing, an immediate-and-periodic
+  sweep in the existing RQ worker, operator CLI, metrics and PostgreSQL tests.
+  Exact final-head CI and merge remain outstanding.
 
 These results establish CI and merge-candidate verification, not live partner
 traffic or production deployment. Recovery is not production-operational until
