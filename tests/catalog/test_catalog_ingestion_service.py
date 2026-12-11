@@ -162,7 +162,6 @@ def make_snapshot(
     catalog_updated_at: datetime | None = CATALOG_TIME,
 ) -> SimpleNamespace:
     return SimpleNamespace(
-        partner_type=partner_type,
         external_merchant_id=merchant_id,
         external_store_id=store_id,
         schema_version=schema_version or ("alpha-v1" if partner_type == "alpha" else "beta-v2"),
@@ -312,7 +311,6 @@ def test_alpha_and_beta_catalogs_create_products_and_nested_children():
     [
         ("merchant_id", "merchant_identity_mismatch"),
         ("store_id", "store_identity_mismatch"),
-        ("partner_type", "partner_type_mismatch"),
     ],
 )
 def test_snapshot_identity_mismatch_fails_entire_run(field: str, expected_code: str):
@@ -323,16 +321,13 @@ def test_snapshot_identity_mismatch_fails_entire_run(field: str, expected_code: 
         owner_id = owner.id
         values = {
             "records": [canonical_record(0, canonical_product())],
-            "partner_type": "alpha",
             "external_merchant_id": merchant.external_merchant_id,
             "external_store_id": store.external_store_id,
         }
         if field == "merchant_id":
             values["external_merchant_id"] = "another-merchant"
-        elif field == "store_id":
-            values["external_store_id"] = "another-store"
         else:
-            values[field] = "beta"
+            values["external_store_id"] = "another-store"
         adapter = StubAdapter([SimpleNamespace(
             schema_version="alpha-v1",
             catalog_updated_at=CATALOG_TIME,
@@ -360,6 +355,40 @@ def test_snapshot_identity_mismatch_fails_entire_run(field: str, expected_code: 
         db.close()
         delete_owner(owner_id)
 
+
+
+
+def test_registered_adapter_partner_type_mismatch_fails_entire_run():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        adapter = StubAdapter(
+            [make_snapshot([canonical_record(0, canonical_product())])],
+            partner_type="alpha",
+        )
+        adapter.supported_schema_versions = {"alpha-v1"}
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store, "alpha")
+        adapter.partner_type = "beta"
+        run, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"identity-adapter-type-{uuid.uuid4()}",
+        )
+
+        assert run.status == "failed"
+        assert run.error_info["error"]["code"] == "partner_type_mismatch"
+        assert db.scalar(
+            select(func.count()).select_from(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id
+            )
+        ) == 0
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
 
 def test_partner_identity_metadata_is_required_not_inferred_from_connection():
     owner_id = None
@@ -649,11 +678,14 @@ def test_invalid_adapter_record_is_quarantined_without_blocking_valid_product():
         assert run.status == "completed_with_errors"
         assert run.rejected_record_count == 1
         assert run.successful_record_count == 1
-        rows = db.scalars(
-            select(CatalogIngestionRecord).where(CatalogIngestionRecord.run_id == run.id)
-        ).all()
-        assert rows[0].outcome_status == "rejected"
-        assert rows[0].validation_errors[0]["code"] == "invalid_price"
+        rejected_row = db.scalar(
+            select(CatalogIngestionRecord).where(
+                CatalogIngestionRecord.run_id == run.id,
+                CatalogIngestionRecord.record_index == 0,
+            )
+        )
+        assert rejected_row.outcome_status == "rejected"
+        assert rejected_row.validation_errors[0]["code"] == "invalid_price"
     finally:
         db.rollback()
         db.close()

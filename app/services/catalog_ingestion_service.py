@@ -323,6 +323,7 @@ class CatalogIngestionService:
             snapshot = adapter.normalize(raw_payload)
             self._validate_snapshot_identity(
                 snapshot=snapshot,
+                adapter_partner_type=getattr(adapter, "partner_type", None),
                 connection=connection,
                 merchant_external_id=merchant.external_merchant_id,
                 store_external_id=store.external_store_id,
@@ -440,27 +441,27 @@ class CatalogIngestionService:
     def _validate_snapshot_identity(
         *,
         snapshot: Any,
+        adapter_partner_type: object,
         connection: CatalogConnection,
         merchant_external_id: str,
         store_external_id: str,
     ) -> None:
-        partner_type = getattr(snapshot, "partner_type", None)
         merchant_id = getattr(snapshot, "external_merchant_id", None)
         store_id = getattr(snapshot, "external_store_id", None)
         schema_version = getattr(snapshot, "schema_version", None)
         if (
-            not isinstance(partner_type, str)
+            not isinstance(adapter_partner_type, str)
+            or not adapter_partner_type.strip()
             or not isinstance(merchant_id, str)
             or not isinstance(store_id, str)
-            or not partner_type.strip()
             or not merchant_id.strip()
             or not store_id.strip()
         ):
             raise CatalogRecordRejected(
                 "snapshot_identity_metadata_missing",
-                "Partner adapter snapshot must expose partner type and external merchant/store identifiers.",
+                "Partner adapter and snapshot must expose partner type and external merchant/store identifiers.",
             )
-        if partner_type != connection.partner_type:
+        if adapter_partner_type != connection.partner_type:
             raise CatalogRecordRejected(
                 "partner_type_mismatch", "Partner adapter returned a different partner identity."
             )
@@ -772,7 +773,7 @@ class CatalogIngestionService:
         connection.last_successful_sync_at = run.completed_at
         self.db.add_all([run, connection])
 
-        if run.successful_record_count > 0:
+        if run.status in {"completed", "completed_with_errors"}:
             self._create_completion_outbox(run)
 
         self.db.commit()
@@ -1356,6 +1357,7 @@ class CatalogIngestionService:
                 snapshot = adapter.normalize(raw_payload)
                 self._validate_snapshot_identity(
                     snapshot=snapshot,
+                    adapter_partner_type=getattr(adapter, "partner_type", None),
                     connection=connection,
                     merchant_external_id=merchant.external_merchant_id,
                     store_external_id=store.external_store_id,
@@ -1382,6 +1384,7 @@ class CatalogIngestionService:
             snapshot = adapter.normalize(snapshot_json)
             self._validate_snapshot_identity(
                 snapshot=snapshot,
+                adapter_partner_type=getattr(adapter, "partner_type", None),
                 connection=connection,
                 merchant_external_id=merchant.external_merchant_id,
                 store_external_id=store.external_store_id,

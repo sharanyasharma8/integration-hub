@@ -75,7 +75,6 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
             adapter_errors=[],
         )
         snapshot = SimpleNamespace(
-            partner_type="alpha",
             external_merchant_id="merchant-api-1",
             external_store_id="store-api-1",
             schema_version="alpha-v1",

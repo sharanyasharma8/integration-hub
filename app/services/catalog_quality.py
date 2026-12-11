@@ -131,6 +131,19 @@ def validate_product(
             "invalid_availability", "Product availability is not a supported catalog status.", "availability_status"
         )
 
+    if "variants" in product.present_fields and product.variants is None:
+        raise CatalogRecordRejected(
+            "null_variant_collection",
+            "A supplied variants collection must be an array; use an empty array to clear variants.",
+            "variants",
+        )
+    if "modifier_groups" in product.present_fields and product.modifier_groups is None:
+        raise CatalogRecordRejected(
+            "null_modifier_collection",
+            "A supplied modifier_groups collection must be an array; use an empty array to clear modifier groups.",
+            "modifier_groups",
+        )
+
     for field_name, value in (
         ("external_category_id", product.external_category_id),
         ("category_name", product.category_name),
