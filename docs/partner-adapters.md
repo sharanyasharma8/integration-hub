@@ -20,13 +20,14 @@ model is defined in this package.
 - \`CanonicalModifierOption(external_option_id, name, price_adjustment, availability)\`
 - \`CanonicalAdapterError(code, message, field)\`
 
-**Integration dependency:** the currently merged \`main\` DTO has not yet added
-\`external_merchant_id\` and \`external_store_id\`. PR #10 is kept in draft and
-\`app.partners.canonical.build_canonical_snapshot\` fails closed until those
-first-class fields exist. It never drops partner identity or puts it into an
-adapter-only side channel. Account 1 has been asked to add both required string
-fields to \`CanonicalCatalogSnapshot\`. Once that DTO change lands, the existing
-default-adapter integration test runs against the real Pydantic model.
+**Stacked Account 1 dependency:** Account 1's PR #11
+(\`fix/catalog-domain-integrity\`) adds both non-empty string fields to
+\`CanonicalCatalogSnapshot\`. PR #10 is currently based on that branch so its
+tests and default adapter path run against the real updated Pydantic DTO without
+copying Account 1's schema/model/migration changes into the partner PR. The
+canonical bridge verifies that both fields exist and fails closed against an
+older DTO; it never drops partner identity or puts it into an adapter-only side
+channel. After PR #11 merges, retarget PR #10 to \`main\` and rerun CI.
 
 The adapters already construct these fields in the snapshot data:
 
