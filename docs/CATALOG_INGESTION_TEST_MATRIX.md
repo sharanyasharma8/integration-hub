@@ -44,6 +44,7 @@ passes CI.
 | Outbox enqueue failure leaves delivery recoverable | `tests/test_outbox_integration.py` | PostgreSQL + fake queue | Main CI 48777963070 |
 | Lease ownership, takeover and stale-worker fencing | `tests/test_delivery_leases.py` | PostgreSQL concurrency integration | Main CI 48777963070 |
 | Liveness/readiness and metrics token boundary | `tests/test_health.py`, `tests/test_metrics_auth.py` | FastAPI test client | Main CI 48777963070 |
+| Prometheus text-format parsing for database-derived webhook series | Missing regression test | Metrics integration | Known issue: double-escaped newline in `app/routes/v1/metrics.py:38,47,50`; Account 3 fix/test pending |
 | Structured log credential redaction | `tests/test_logging_redaction.py` | Unit/security | Main CI 48777963070 |
 | Python/Java crypto contract | `tests/test_webhook_contracts.py`, Java `CryptoContractTest.java` | Unit/contract | Main CI 48777963070 |
 

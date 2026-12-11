@@ -44,6 +44,14 @@ schema for the Java worker and runs Maven verification.
 
 These figures belong only to the exact main commit and run above.
 
+
+A separate Account 4 source audit identified a Prometheus exposition formatting
+defect in the custom database-derived webhook metric lines in
+`app/routes/v1/metrics.py` (double-escaped newline delimiters). A parser-level
+regression is required after Account 3 corrects the shared metrics
+implementation. The current CI passing result does not include that missing
+format-parsing assertion.
+
 ## Account 4 regression PR evidence
 
 Draft PR #9 adds three PostgreSQL-backed test scenarios:

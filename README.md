@@ -286,6 +286,14 @@ They do not yet include catalog partner requests, catalog run outcomes,
 product outcomes, quarantined records, partner retries, ingestion duration or
 unmapped categories.
 
+
+**Known formatting issue:** the database-derived webhook metric lines in
+`app/routes/v1/metrics.py` currently use a double-escaped newline delimiter
+(two literal backslashes followed by `n`) rather than an actual line break.
+This may make the custom webhook series invalid Prometheus exposition. The
+issue is recorded for Account 3, owner of the shared metrics integration; it
+is not modified in Account 4's branch.
+
 For operational investigation, use the
 [Catalog ingestion operations runbook](docs/CATALOG_INGESTION_OPERATIONS.md).
 It includes read-only queries for catalog connections, run history,

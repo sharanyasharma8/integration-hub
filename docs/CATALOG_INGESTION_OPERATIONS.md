@@ -304,6 +304,16 @@ merged. Account 3 owns this metrics integration. When present, labels must
 remain low-cardinality (partner type, status class, ingestion outcome);
 never use product, merchant, store or run IDs or raw error messages.
 
+
+**Existing exposition-format defect to fix before relying on these series:**
+`app/routes/v1/metrics.py` currently appends the database-derived webhook
+series using two literal backslashes before `n` at lines 38, 47 and 50. This
+emits the characters `\\n` rather than actual line terminators. The custom
+webhook series may therefore fail Prometheus text-format parsing. This was
+identified during the Account 4 audit and is delegated to the owner of the
+shared metrics integration. Add a parser-level regression test after the fix;
+this Account 4 branch does not alter that shared file.
+
 ### Useful structured log fields
 
 The existing JSON request logs include timestamps, level, logger, message and
