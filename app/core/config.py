@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     WEBHOOK_RESPONSE_BODY_MAX_BYTES: int = Field(default=4096, ge=256, le=65536)
     WEBHOOK_PROCESSING_LEASE_SECONDS: int = Field(default=300, ge=120)
 
+    CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=180)
+    CATALOG_SYNC_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=5)
+    CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS: float = Field(default=0.25, gt=0, le=10)
+    CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS: float = Field(default=3.0, gt=0, le=30)
+
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
     RATE_LIMIT_AUTH_PER_WINDOW: int = Field(default=10, ge=1)
