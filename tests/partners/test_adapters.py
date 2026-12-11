@@ -735,3 +735,167 @@ def test_explicit_empty_description_is_preserved_as_a_supplied_value():
 
     assert product["description"] == ""
     assert "description" in product["present_fields"]
+
+
+def _modifier_source_case(adapter_type: type[Any], fixture_name: str):
+    payload = read_fixture(fixture_name)
+    if adapter_type is PartnerAlphaAdapter:
+        group = payload["items"][0]["modifier_groups"][0]
+        return adapter_type(), payload, group, "options"
+    group = payload["catalog"]["products"][0]["modifier_sets"][0]
+    return adapter_type(), payload, group, "choices"
+
+
+def _canonical_modifier_group(snapshot: Any):
+    product = snapshot.records[0].product
+    assert product is not None
+    assert product.modifier_groups is not None
+    return product.modifier_groups[0]
+
+
+@pytest.mark.parametrize(
+    ("adapter_type", "fixture_name"),
+    [
+        (PartnerAlphaAdapter, "alpha_equivalent.json"),
+        (PartnerBetaAdapter, "beta_equivalent.json"),
+    ],
+    ids=["alpha", "beta"],
+)
+def test_canonical_modifier_options_preserve_omitted_empty_and_populated_presence(
+    adapter_type: type[Any], fixture_name: str
+):
+    adapter, omitted_payload, omitted_group, source_key = _modifier_source_case(
+        adapter_type, fixture_name
+    )
+    omitted_group.pop(source_key)
+    omitted_snapshot = adapter.normalize(omitted_payload)
+    omitted_group_dto = _canonical_modifier_group(omitted_snapshot)
+
+    # Pydantic supplies the model's default [] value, but model_fields_set is
+    # authoritative: the adapter did not request a destructive clear.
+    assert omitted_group_dto.options == []
+    assert "options" not in omitted_group_dto.model_fields_set
+    assert "modifier_groups" in omitted_snapshot.records[0].product.model_fields_set
+
+    adapter, empty_payload, empty_group, source_key = _modifier_source_case(
+        adapter_type, fixture_name
+    )
+    empty_group[source_key] = []
+    empty_snapshot = adapter.normalize(empty_payload)
+    empty_group_dto = _canonical_modifier_group(empty_snapshot)
+
+    assert empty_group_dto.options == []
+    assert "options" in empty_group_dto.model_fields_set
+
+    adapter, populated_payload, populated_group, source_key = _modifier_source_case(
+        adapter_type, fixture_name
+    )
+    populated_snapshot = adapter.normalize(populated_payload)
+    populated_group_dto = _canonical_modifier_group(populated_snapshot)
+
+    assert len(populated_group_dto.options) == 1
+    assert populated_group_dto.options[0].external_option_id == "logical-option-1"
+    assert "options" in populated_group_dto.model_fields_set
+
+
+@pytest.mark.parametrize(
+    ("adapter_type", "fixture_name"),
+    [
+        (PartnerAlphaAdapter, "alpha_equivalent.json"),
+        (PartnerBetaAdapter, "beta_equivalent.json"),
+    ],
+    ids=["alpha", "beta"],
+)
+@pytest.mark.parametrize("invalid_collection", [None, "not-an-array", {"bad": "shape"}])
+def test_explicit_null_or_malformed_modifier_options_are_record_errors(
+    adapter_type: type[Any], fixture_name: str, invalid_collection: object
+):
+    adapter, payload, group, source_key = _modifier_source_case(
+        adapter_type, fixture_name
+    )
+    group[source_key] = invalid_collection
+
+    snapshot = adapter.normalize(payload)
+    record = snapshot.records[0]
+
+    assert record.product is None
+    assert any(
+        error.code == "malformed_modifier_options"
+        and error.field == "modifier_groups[0].options"
+        for error in record.adapter_errors
+    )
+
+
+@pytest.mark.parametrize(
+    ("adapter_type", "fixture_name"),
+    [
+        (PartnerAlphaAdapter, "alpha_equivalent.json"),
+        (PartnerBetaAdapter, "beta_equivalent.json"),
+    ],
+    ids=["alpha", "beta"],
+)
+def test_canonical_modifier_option_availability_preserves_presence(
+    adapter_type: type[Any], fixture_name: str
+):
+    adapter, omitted_payload, omitted_group, source_key = _modifier_source_case(
+        adapter_type, fixture_name
+    )
+    omitted_choice = (
+        omitted_group[source_key][0]
+        if source_key in omitted_group and omitted_group[source_key]
+        else None
+    )
+    if omitted_choice is None:
+        pytest.fail("Fixture must include a modifier option for this regression.")
+    if adapter_type is PartnerAlphaAdapter:
+        omitted_choice.pop("availability", None)
+    else:
+        omitted_choice.pop("availability", None)
+
+    omitted = _canonical_modifier_group(adapter.normalize(omitted_payload)).options[0]
+    assert omitted.availability is None
+    assert "availability" not in omitted.model_fields_set
+
+    adapter, explicit_payload, explicit_group, source_key = _modifier_source_case(
+        adapter_type, fixture_name
+    )
+    explicit_choice = explicit_group[source_key][0]
+    if adapter_type is PartnerAlphaAdapter:
+        explicit_choice["availability"] = False
+    else:
+        explicit_choice["availability"] = {"state": "unavailable"}
+
+    explicit = _canonical_modifier_group(adapter.normalize(explicit_payload)).options[0]
+    assert explicit.availability is False
+    assert "availability" in explicit.model_fields_set
+
+
+@pytest.mark.parametrize(
+    ("adapter_type", "fixture_name"),
+    [
+        (PartnerAlphaAdapter, "alpha_equivalent.json"),
+        (PartnerBetaAdapter, "beta_equivalent.json"),
+    ],
+    ids=["alpha", "beta"],
+)
+def test_malformed_nested_modifier_option_keeps_record_level_adapter_error(
+    adapter_type: type[Any], fixture_name: str
+):
+    adapter, payload, group, source_key = _modifier_source_case(
+        adapter_type, fixture_name
+    )
+    group[source_key] = ["not-an-option-object"]
+
+    record = adapter.normalize(payload).records[0]
+
+    assert record.product is None
+    assert any(
+        error.code == "malformed_modifier_option"
+        and error.field == "modifier_groups[0].options[0]"
+        for error in record.adapter_errors
+    )
+
+
+def test_partner_adapter_type_is_exposed_on_both_adapters():
+    assert PartnerAlphaAdapter.partner_type == "alpha"
+    assert PartnerBetaAdapter.partner_type == "beta"
