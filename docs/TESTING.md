@@ -60,9 +60,8 @@ CI run [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/
 passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
 and all **20 Java-worker tests**. Ruff, Python compilation, PostgreSQL
 migrations/integration, Docker validation and both workflow jobs passed.
-PR #9 has since advanced through four documentation-only commits to
-`d33af8bc9c38c2477fd111b15b35fe86497a8312`; the exact current head has not
-yet been rerun through CI.
+Documentation-only commits have since advanced PR #9 beyond that tested
+code/test head; the exact current head has not yet been rerun through CI.
 
 The integrated PR #12 branch includes:
 - Real Alpha/Beta adapter + HTTP-client + PostgreSQL ingestion tests.
