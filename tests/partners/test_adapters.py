@@ -598,6 +598,12 @@ def test_variant_and_modifier_option_unknown_availability_stays_none():
             "availability": True,
         }
     )
+    item["variants"].append(
+        {
+            "variant_id": "logical-variant-3",
+            "variant_name": "Unknown",
+        }
+    )
     item["modifier_groups"][0]["options"][0].pop("availability", None)
     item["modifier_groups"][0]["options"][1:2] = [
         {
@@ -613,9 +619,9 @@ def test_variant_and_modifier_option_unknown_availability_stays_none():
     variants = product["variants"]
     options = product["modifier_groups"][0]["options"]
 
-    assert "availability" not in variants[0]
-    assert variants[0].get("availability") is None
+    assert variants[0]["availability"] is False
     assert variants[1]["availability"] is True
+    assert variants[2].get("availability") is None
     assert options[0].get("availability") is None
     assert options[1]["availability"] is False
     assert options[1]["price_adjustment"] == Decimal("-5.00")
