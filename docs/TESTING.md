@@ -49,10 +49,12 @@ Catalog ingestion routes and orchestration remain in PR #12 until merged.
 
 ## Integrated catalog implementation evidence
 
-Account 3's current head
-`e540f5e7993f959872b8daeccf7d5859e228b5ac` is based on PR #13. PR #13 CI
-run 48802582146 passed 178 Python tests, 79% coverage, 20 Java tests, Ruff
-and both workflow jobs.
+PR #13's current head is
+`b907b47714464c8cf5db79832b0ecdb711d19942`. Its latest-head CI run
+[48813946549](https://github.com/sharanyasharma8/integration-hub/actions/runs/48813946549)
+passed both jobs: 181 Python tests, 79% coverage, and 20 Java tests. PR #13
+remains open pending independent approval. PR #12 is based on an earlier
+PR #13 head and still needs dependency alignment.
 
 The integrated Account 4 PR #9 code/test head
 `66d9880de681ee04990748e94db1264557ba9679` is based on that PR #12 head.
