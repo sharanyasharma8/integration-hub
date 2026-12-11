@@ -184,29 +184,30 @@ def _map_modifier_groups(value: object) -> object:
         if "max" in selection:
             mapped["maximum_selections"] = selection.get("max")
 
-        choices = group.get("choices", [])
-        if choices is None or not isinstance(choices, list):
-            mapped["options"] = choices
-        else:
-            options: list[Any] = []
-            for choice in choices:
-                if not isinstance(choice, Mapping):
-                    options.append(choice)
-                    continue
-                option = _mapping_or_empty(choice.get("option"))
-                surcharge = _mapping_or_empty(choice.get("surcharge"))
-                availability = _mapping_or_empty(choice.get("availability"))
-                option_data: dict[str, Any] = {
-                    "external_option_id": option.get("code"),
-                    "name": option.get("label"),
-                }
-                if "value" in surcharge:
-                    option_data["price_adjustment"] = surcharge.get("value")
-                if "state" in availability:
-                    option_data["_availability_value"] = availability.get(
-                        "state"
-                    )
-                options.append(option_data)
-            mapped["options"] = options
+        if "choices" in group:
+            choices = group["choices"]
+            if choices is None or not isinstance(choices, list):
+                mapped["options"] = choices
+            else:
+                options: list[Any] = []
+                for choice in choices:
+                    if not isinstance(choice, Mapping):
+                        options.append(choice)
+                        continue
+                    option = _mapping_or_empty(choice.get("option"))
+                    surcharge = _mapping_or_empty(choice.get("surcharge"))
+                    availability = _mapping_or_empty(choice.get("availability"))
+                    option_data: dict[str, Any] = {
+                        "external_option_id": option.get("code"),
+                        "name": option.get("label"),
+                    }
+                    if "value" in surcharge:
+                        option_data["price_adjustment"] = surcharge.get("value")
+                    if "state" in availability:
+                        option_data["_availability_value"] = availability.get(
+                            "state"
+                        )
+                    options.append(option_data)
+                mapped["options"] = options
         output.append(mapped)
     return output
