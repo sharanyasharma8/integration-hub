@@ -245,13 +245,14 @@ flowchart TD
     Runs --> Metrics[Catalog operational metrics]
 ```
 
-The integrated PR #12 branch implements the synchronous ingestion service/API,
-savepoint record processing, retry/replay, outbox notification intents and
-catalog metrics. Its current head is the base of PR #9 and is covered by the
-green integrated CI run 48802872716: 299 Python tests passed, repository
-coverage was 86%, no tests were skipped, and the Java worker passed 20 tests.
-PR #12 is merged. No live partner traffic or production deployment is
-claimed.
+The synchronous ingestion service/API, savepoint record processing,
+retry/replay, outbox notification intents and catalog metrics are merged into
+main through PR #12. Its exact retargeted candidate passed CI run 48825886331
+with 254 Python tests, 82% coverage and 20 Java tests. The broader PR #9
+acceptance layer has historical combined-branch evidence from CI run
+48802872716 (299 Python tests, 86% coverage, zero skips), but its final
+retargeted head still requires its own exact-head CI. No live partner traffic
+or production deployment is claimed.
 
 ### Code organization
 
