@@ -56,7 +56,7 @@ class CatalogConnection(Base):
     )
 
     integration: Mapped["Integration"] = relationship("Integration")  # noqa: F821
-    store: Mapped["Store"] = relationship("Store", back_populates="catalog_connections")
+    store: Mapped["Store"] = relationship("Store", back_populates="catalog_connections")  # noqa: F821
 
     def __repr__(self) -> str:
         return f"<CatalogConnection id={self.id} integration_id={self.integration_id}>"

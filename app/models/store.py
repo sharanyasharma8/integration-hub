@@ -43,9 +43,9 @@ class Store(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    merchant: Mapped["Merchant"] = relationship("Merchant", back_populates="stores")
+    merchant: Mapped["Merchant"] = relationship("Merchant", back_populates="stores")  # noqa: F821
     catalog_connections: Mapped[list["CatalogConnection"]] = relationship(  # noqa: F821
-        "CatalogConnection", back_populates="store", passive_deletes=True
+        "CatalogConnection", back_populates="store", cascade="all, delete-orphan", passive_deletes=True
     )
     catalog_products: Mapped[list["CatalogProduct"]] = relationship(  # noqa: F821
         "CatalogProduct", back_populates="store", cascade="all, delete-orphan", passive_deletes=True
