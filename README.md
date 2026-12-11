@@ -1,172 +1,434 @@
 # IntegrationHub
 
-**IntegrationHub is a backend integration platform for managing third-party integrations, scoped API keys, and signed webhook delivery.** It is a portfolio project focused on backend reliability, security boundaries, persistence, observability, and deployable operations.
+**IntegrationHub is a backend integration platform with a canonical catalog
+data model and an expanding partner catalog-ingestion workflow.** It is a
+portfolio engineering project focused on reliable external integrations,
+secure boundaries, data-quality controls, durable persistence, failure
+recovery, observability and deployable operations.
 
-A user creates an integration, issues an API key scoped to it, and registers webhook subscriptions. A machine client triggers an event with an idempotency key. IntegrationHub records each delivery intent in PostgreSQL, dispatches work asynchronously through Redis/RQ, signs the canonical payload with HMAC-SHA256, and preserves an audit trail for every attempt.
+The existing platform supports authenticated integrations, scoped API keys,
+signed webhook delivery and a PostgreSQL transactional outbox. The catalog
+domain, integrity corrections, Alpha/Beta adapters and synchronous catalog
+ingestion workflow are now merged into main. PR #9 adds the integrated
+acceptance, operations regression and documentation layer. Alpha/Beta are
+deterministic simulated partners, not live providers. No production
+merchant/customer data, live partner traffic or production deployment is claimed.
 
-## Current status
+## Current implementation status
 
-- FastAPI application and RQ worker are containerized.
-- PostgreSQL migrations are managed by Alembic.
-- GitHub Actions runs unit and live PostgreSQL/Redis integration tests.
-- \`render.yaml\` defines a Render web service, background worker, Key Value instance, and Postgres database.
-- Render deployment has **not** been run from this repository change. The Blueprint must be reviewed and applied in the Render dashboard, with the required secrets supplied.
+The latest observed `main` commit is
+`39868350158d1eb650e63e03ac2c0725edf20276` (11 December 2026). It contains
+the complete synchronous catalog ingestion implementation, including
+partner adapters, authenticated routes, PostgreSQL persistence, retries/replay,
+transactional outbox integration and catalog metrics.
 
-**Cost warning:** the checked-in Render Blueprint uses paid compute plans for the web service, worker, Redis Key Value, and Postgres. This is deliberate: the full durable webhook pipeline needs a continuously available worker and persistent services. Render Free has no free background-worker plan; Free Key Value is in-memory and loses state on restart, while Free Postgres expires after 30 days. Do not apply this Blueprint without reviewing the current [Render compute plans](https://render.com/docs/compute-plans) and [Free service limits](https://render.com/docs/free).
+| Capability | Status |
+|---|---|
+| FastAPI integration platform, auth, API keys and webhooks | Merged |
+| PostgreSQL, SQLAlchemy and Alembic | Merged |
+| Redis/RQ outbound webhook worker and transactional outbox | Merged |
+| Health checks, structured logs, request IDs and Prometheus metrics | Merged |
+| Catalog domain, ownership constraints and migrations 0006/0007 | Merged |
+| Alpha/Beta adapters, canonical mapping and safe one-shot HTTP client | Merged |
+| Catalog ingestion API/service, PostgreSQL audit, retry/replay and metrics | Merged in PR #12 |
+| PR #9 acceptance, operational regression and documentation layer | Open draft PR; final-head CI/review/merge outstanding |
+| Abandoned catalog-run recovery | Not implemented; separate reliability follow-up |
 
-## Capabilities
+### Verified release evidence
+
+- PR #13 merged as `3d474eae4ae0a6de8b53382e7cf3739584ceeaa7`. Exact-head CI
+  [#48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
+  passed both Python/PostgreSQL/Ruff/Docker and Java worker jobs.
+- PR #12 merged as `39868350158d1eb650e63e03ac2c0725edf20276`. Exact retargeted
+  candidate CI
+  [#48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331)
+  passed **254 Python tests**, **82% repository coverage**, Ruff and Docker
+  checks, plus **20 Java tests** and the Java runtime image build.
+- PR #9's earlier integrated code/test head passed
+  [#48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+  with **299 Python tests**, **86% coverage**, **zero skips** and **20 Java
+  tests**. That historical run does not validate PR #9's new retargeted head;
+  exact-candidate CI is still required.
+- The catalog recovery gap remains explicit: a process crash after the
+  durable run reservation can leave a run in `processing`. No lease-backed
+  recovery command/worker or PostgreSQL crash/concurrency tests exist yet.
+
+The merge sequence for PRs #13 and #12 is complete. PR #9 remains the final
+acceptance/documentation PR. These results establish branch/merge-candidate
+CI, not live partner traffic or production deployment.
+
+## Why the system exists
+
+Integration systems fail at boundaries: credentials expire, partners rate
+limit clients, schemas evolve, records are incomplete, workers restart and
+network requests can time out after a receiver has already acted. A credible
+integration platform needs durable identity, explicit data validation,
+idempotency, bounded retries, observable state and a recovery path that can be
+verified from stored data.
+
+IntegrationHub provides the existing authentication and webhook-delivery
+foundation and the canonical catalog persistence contract. The remaining
+ingestion orchestration is being built against that contract.
+
+## Existing platform capabilities
 
 ### Identity and access
+
 - Email/password registration and login with bcrypt password hashing.
-- Short-lived JWT access tokens and revocable, rotating refresh tokens stored as SHA-256 hashes.
-- API keys scoped to an Integration, stored as SHA-256 hashes, displayed only once, and individually revocable/rotatable.
-- Ownership-scoped queries prevent one user from reading or mutating another user's integrations, keys, or webhooks.
+- Short-lived JWT access tokens and revocable, rotating refresh tokens stored
+  as SHA-256 hashes.
+- API keys scoped to an Integration, stored as SHA-256 hashes, displayed only
+  once and individually revocable/rotatable.
+- Ownership-scoped queries for integrations, credentials and webhooks.
 
-### Integrations and webhooks
-- Create, list, read, update, enable, disable, and delete integrations.
-- Register, list, and deactivate webhook subscriptions.
-- HMAC-SHA256 signature over canonical JSON bytes, sent in \`X-IntegrationHub-Signature\`.
-- Stable \`X-IntegrationHub-Event-ID\` across subscribers and retries; unique \`X-IntegrationHub-Delivery-Id\` for each attempt.
-- Required \`Idempotency-Key\` on event triggers; reuse with a different payload returns a conflict.
-- Attempt-level audit history with status, response code, bounded response snippet, latency, retry scheduling, and manual retry.
+### Integrations and outbound webhooks
 
-### Operations
-- Redis-backed atomic fixed-window rate limits; production fails closed if Redis is unavailable.
-- PostgreSQL transactional outbox so an event intent is durable before it is published to RQ.
-- Recovery leases let the dispatcher re-enqueue pending work after a worker or Redis interruption.
-- DNS A/AAAA validation plus connection-level IP pinning prevents a second DNS lookup between validation and the outbound socket connection.
-- Redirects and ambient proxy settings are not followed for webhook deliveries.
-- HTTPS is required for webhook destinations in production.
-- Versioned Fernet/AES-256-GCM encryption for webhook signing secrets; Fernet remains the default writer, while Python/Java support dual reads and verified key rotation.
-- Request IDs, JSON logs with credential redaction, health/readiness routes, and token-protected Prometheus metrics.
+- Create, list, read, update, enable, disable and delete integrations.
+- Register, list and deactivate webhook subscriptions.
+- HMAC-SHA256 signatures over canonical request bytes.
+- Stable event IDs across subscribers/retries and unique delivery IDs per
+  attempt.
+- Required `Idempotency-Key` on event triggers; reuse with a different
+  payload returns a conflict.
+- Attempt-level history, retry scheduling and manual delivery retry.
+
+### Reliability and operations
+
+- PostgreSQL transactional outbox: delivery intent is committed before RQ
+  publication.
+- Redis/RQ transports delivery work; pending PostgreSQL rows remain the
+  durable source of truth.
+- Recovery leases and fencing prevent a stale worker from overwriting a
+  replacement worker's result.
+- Bounded webhook retries for network/connect/read failures and HTTP 408, 425,
+  429 and 5xx, with exponential delay and bounded jitter.
+- DNS A/AAAA validation, connection-level IP pinning, no redirects/proxies for
+  webhook deliveries and HTTPS-only production destinations.
+- Encrypted webhook signing secrets with versioned Fernet/AES-256-GCM support.
+- JSON logs, request IDs, liveness/readiness routes and token-protected
+  Prometheus metrics.
+
+Webhook delivery is **at least once**, not exactly once. A receiver may have
+processed a request before the sender lost the response. Receivers should
+deduplicate by `X-IntegrationHub-Event-ID`.
+
+## Catalog domain and canonical data contract
+
+The canonical catalog domain was merged in migration
+`0006_catalog_domain`:
+
+| Entity | Purpose |
+|---|---|
+| `Merchant` | User-owned merchant identity, unique by owner and external merchant ID |
+| `Store` | Merchant store, unique by merchant and external store ID |
+| `CatalogConnection` | One partner/store/merchant binding per Integration, with partner schema version and sync timestamp fields |
+| `CatalogCategory` | Partner category identity plus optional canonical mapping |
+| `CatalogProduct` | Integration-scoped product identity, price, currency, availability, category and source timestamp |
+| `ProductVariant` | Product variants with SKU and optional price override |
+| `ModifierGroup` / `ModifierOption` | Product customisation groups and selectable options |
+| `CatalogIngestionRun` | Run idempotency key, schema version, payload hash, state, counts and replay lineage |
+| `CatalogIngestionRecord` | Per-record outcome, raw record and structured validation errors |
+
+Database unique constraints scope external IDs to their owning integration,
+merchant, product or modifier group. Money uses fixed-precision Numeric/
+Decimal fields, and the migration adds checks for currency length,
+non-negative product prices, availability values and consistent modifier
+selection bounds.
+
+The shared `app.schemas.catalog` DTO contract uses
+`CanonicalProduct.present_fields` to distinguish:
+- An omitted field (leave existing data unchanged).
+- An explicitly supplied null (clear a nullable field).
+- An explicitly supplied empty collection (clear that collection).
+
+Invalid individual source records can be represented with structured adapter
+errors and a missing canonical product; a malformed whole snapshot fails DTO
+validation. See [Catalog ingestion design](docs/CATALOG_INGESTION_DESIGN.md).
+
+**Scope note:** main now contains the catalog domain, migration 0007 and the
+Alpha/Beta adapter layer. The ingestion orchestration and catalog APIs remain
+The catalog routes are merged into main through PR #12. Do not treat them
+as deployed until the application and required Alembic migrations are applied.
+
+## Simulated partner systems
+
+Partner Alpha and Partner Beta are simulated partner systems, not live
+providers. Their adapter code, fixture payloads and opt-in local simulator
+routes are merged into main through PR #10. Both adapters emit the required
+external merchant/store snapshot identity and preserve the difference between
+omitted and explicitly empty nested modifier options.
+
+The proposed contracts are intentionally different:
+- **Alpha:** flat `alpha-v1` catalog payload.
+- **Beta:** nested `beta-v2` catalog payload.
+
+
+**Alpha fixture excerpt (flat `alpha-v1` shape):**
+
+```json
+{
+  "merchant_id": "merchant-alpha-01",
+  "store_id": "store-alpha-01",
+  "schema_version": "alpha-v1",
+  "catalog_updated_at": "2026-12-11T10:00:00Z",
+  "items": [{
+    "product_id": "alpha-100",
+    "product_name": "Classic Burger",
+    "product_price": "249.00",
+    "currency": "INR",
+    "stock_status": "in_stock",
+    "category_code": "burgers",
+    "variants": [{"variant_id": "alpha-100-single", "variant_name": "Single patty"}],
+    "modifier_groups": [{"group_id": "alpha-100-addons", "group_name": "Add-ons"}]
+  }]
+}
+```
+
+**Beta fixture excerpt (nested `beta-v2` shape):**
+
+```json
+{
+  "merchant": {"id": "merchant-beta-01"},
+  "location": {"id": "store-beta-01", "currency": "INR"},
+  "catalog": {
+    "version": "beta-v2",
+    "updated_at": "2026-12-11T10:00:00Z",
+    "products": [{
+      "item": {"sku": "BETA-200", "label": "Paneer Wrap"},
+      "amount": {"value": "199.00", "currency": "INR"},
+      "availability": {"state": "available"},
+      "taxonomy": {"code": "wraps", "label": "Wraps"},
+      "variants": [{"variant": {"sku": "BETA-200-REG", "label": "Regular"}}],
+      "modifier_sets": [{"selection": {"code": "BETA-200-EXTRAS", "label": "Extras"}}]
+    }]
+  }
+}
+```
+
+These abbreviated payloads are copied from deterministic fixture examples in
+draft [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
+their identifiers and prices are simulated. The complete mapping and failure
+scenarios are documented in the pending
+[partner adapter contract](https://github.com/sharanyasharma8/integration-hub/blob/feature/partner-adapters/docs/partner-adapters.md).
+The adapters normalize both into the shared canonical DTO while preserving
+field-presence information, source IDs, decimal prices, product variants,
+modifier groups, availability and timestamps. Do not configure them as real
+external partner endpoints.
 
 ## Architecture
 
-### Event and delivery flow
+### Existing webhook delivery flow
 
-\`\`\`mermaid
+```mermaid
 flowchart LR
     Client[Integration client] -->|API key + Idempotency-Key| API[FastAPI]
-    API -->|insert delivery intent| DB[(PostgreSQL)]
+    API -->|commit delivery intent| DB[(PostgreSQL)]
     DB -->|pending outbox rows| Dispatcher[Outbox dispatcher]
     Dispatcher -->|enqueue job| Redis[(Redis / RQ)]
-    Redis --> Worker[RQ worker]
-    Worker -->|claim + persist attempt| DB
-    Worker -->|resolve, validate, pin IP, sign| Receiver[Webhook receiver]
-    Worker -->|record result / next attempt| DB
-    DB -->|delivery history| API
-\`\`\`
+    Redis --> Worker[Python or Java worker]
+    Worker -->|claim lease + persist attempt| DB
+    Worker -->|validate, pin IP, sign| Receiver[Webhook receiver]
+```
+
+### Intended catalog flow
+
+```mermaid
+flowchart TD
+    Alpha[Simulated Partner Alpha] --> Adapter[Partner adapter boundary]
+    Beta[Simulated Partner Beta] --> Adapter
+    Adapter --> DTO[Canonical catalog DTO]
+    DTO --> Validation[Whole-snapshot and record validation]
+    Validation -->|accepted records| CatalogDB[(Canonical catalog tables)]
+    Validation -->|invalid records| Rejected[(Ingestion record errors)]
+    CatalogDB --> Runs[Run history and outcome counts]
+    Rejected --> Runs
+    Runs --> Metrics[Catalog operational metrics]
+```
+
+The synchronous ingestion service/API, savepoint record processing,
+retry/replay, outbox notification intents and catalog metrics are merged into
+main through PR #12. Its exact retargeted candidate passed CI run 48825886331
+with 254 Python tests, 82% coverage and 20 Java tests. The broader PR #9
+acceptance layer has historical combined-branch evidence from CI run
+48802872716 (299 Python tests, 86% coverage, zero skips), but its final
+retargeted head still requires its own exact-head CI. No live partner traffic
+or production deployment is claimed.
 
 ### Code organization
 
-\`\`\`
+```text
 app/
   core/          settings, database, Redis, auth dependencies, rate limits, metrics
   exceptions/    typed domain exceptions
   middleware/    request correlation, structured logs, safe error responses
-  models/        SQLAlchemy entities
-  repositories/  persistence queries and transactional operations
-  routes/v1/     HTTP endpoints
-  schemas/       Pydantic API contracts
-  services/      auth, integration, API-key and webhook business logic
-  utils/         HMAC, SSRF validation/pinned HTTP, secret encryption
-  workers/       RQ worker, outbox dispatcher, webhook delivery job
-alembic/         versioned database migrations
+  models/        SQLAlchemy entities, including canonical catalog domain
+  partners/      Alpha/Beta adapters and bounded HTTP client
+  repositories/  persistence operations
+  routes/v1/     auth, integrations, API keys, webhooks, health and metrics
+  schemas/       API and canonical catalog DTO contracts
+  services/      auth and integration business rules
+  utils/         HMAC, URL safety/pinned HTTP and secret encryption
+  workers/       RQ worker, outbox dispatcher and webhook delivery
+alembic/         versioned PostgreSQL migrations
+java-worker/     optional Java webhook-delivery worker
 tests/           unit and PostgreSQL/Redis integration tests
-render.yaml      Render deployment Blueprint
-\`\`\`
+docs/            design, operations, security and test traceability
+```
 
-## Delivery semantics: at-least-once, not exactly-once
+## API endpoints
 
-A network timeout does not prove that a receiver failed to process a request. The receiver might have committed its work and lost the response. Retrying can therefore produce a duplicate. IntegrationHub does not claim exactly-once HTTP delivery.
+The current main OpenAPI schema is served at `/openapi.json`; Swagger UI is at
+`/docs`. The catalog routes below are merged into main through PR #12.
 
-Instead:
-1. A caller sends an \`Idempotency-Key\`. The key is unique per webhook subscription and prevents duplicate event creation on repeated trigger requests.
-2. All subscribers in one accepted event fan-out share one \`event_id\`.
-3. Each delivery attempt has its own row and \`delivery_id\`, while retries retain the original \`event_id\`.
-4. The receiver should persist processed \`X-IntegrationHub-Event-ID\` values and treat repeats as already handled.
-
-Automatic retry policy:
-- Network/connect/read errors: retry.
-- HTTP 408, 425, 429 and 5xx: retry with exponential delay and bounded jitter.
-- Other 4xx and redirects: do not retry automatically.
-- Retry count, base delay, maximum delay, request timeout and response-body cap are configurable.
-
-The database is the source of truth for pending delivery work. Redis/RQ is the execution transport; a Redis outage does not undo a committed delivery intent.
-
-## Security model
-
-| Surface | Control |
+| Area | Existing route examples |
 |---|---|
-| Passwords | bcrypt; request schemas reject unsupported over-72-byte passwords |
-| JWTs | HMAC algorithms only; type, subject, expiry and refresh JTI validation |
-| Refresh sessions | SHA-256 token hashes, row-locked rotation, revocation |
-| API keys | High-entropy values, SHA-256 lookup hash, prefix-only listing |
-| Webhook signing secrets | Versioned Fernet/AES-GCM envelopes; authenticated dual reads and active/previous key rings |
-| Webhook SSRF | HTTP(S) only, reject credentials/local/reserved IPs, inspect all DNS answers, pin connect IP, disable redirects and proxies |
-| Production webhook transport | HTTPS-only |
-| Request abuse | Redis Lua fixed-window rate limiting; fail closed in production |
-| Observability | Request IDs and redacted logs; metrics endpoint requires a separate token |
-| Browser origin policy | Explicit non-local CORS allowlist in production |
+| Auth | `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout`; `GET /api/v1/auth/me` |
+| Integrations | `POST/GET /api/v1/integrations`; `GET/PATCH/DELETE /api/v1/integrations/{id}`; enable/disable actions |
+| API keys | `POST/GET /api/v1/integrations/{id}/api-keys`; rotate and revoke actions |
+| Webhooks | `POST/GET /api/v1/integrations/{id}/webhooks`; deactivate; delivery history and manual retry |
+| Event trigger | `POST /api/v1/events/trigger` |
+| Health | `GET /api/v1/health/live`, `GET /api/v1/health/ready` |
+| Metrics | `GET /api/v1/metrics` (production requires `X-Metrics-Token`) |
 
-See [Security and threat model](docs/SECURITY.md) for threat boundaries and remaining risks.
+Use `/docs` or `/openapi.json` for the exact request and response schemas
+for the deployed revision. No catalog endpoint is listed until it exists in
+the current OpenAPI contract.
 
+### Catalog routes
 
-## Cross-language delivery contract
+All catalog routes require an authenticated user and enforce Integration
+ownership. Partner endpoint URLs and credentials are server configuration,
+not caller-provided request fields.
 
-Each delivery stores its queryable JSONB payload alongside immutable `payload_body` bytes and a `payload_format_version`. New FastAPI writes use format version 1; a database compatibility trigger assigns version 2 to legacy application inserts during a rolling deployment. Both versions are treated as opaque bytes by the worker. Retries and fan-out subscribers reuse the same bytes, and HMAC-SHA256 signs the exact bytes sent by HTTP. Deploy migrations sequentially: commit `0004_payload_body_v1` first, then run `alembic upgrade head` for the historical backfill. Old and new delivery workers must not run concurrently; drain the old RQ workers before enabling the byte-aware worker.
+| Method | Route | Purpose |
+|---|---|---|
+| PUT | `/api/v1/integrations/{integration_id}/catalog-connection` | Configure merchant/store and Alpha/Beta adapter |
+| POST | `/api/v1/integrations/{integration_id}/catalog/sync` | Bounded synchronous sync; requires `Idempotency-Key` |
+| POST | `/api/v1/integrations/{integration_id}/catalog/ingestions/{run_id}/replay` | Replay stored snapshot or fresh-fetch a transport-failed run |
+| GET | `/api/v1/integrations/{integration_id}/catalog/products` | Paginated product/variant/modifier view |
+| GET | `/api/v1/integrations/{integration_id}/catalog/ingestions` | Paginated run history |
+| GET | `/api/v1/integrations/{integration_id}/catalog/ingestions/{run_id}` | Run detail and per-record outcomes |
+| GET | `/api/v1/integrations/{integration_id}/catalog/quarantine` | Rejected/failed record metadata and error codes |
+| GET | `/api/v1/integrations/{integration_id}/catalog/health` | Connection state and aggregate counts |
 
-The shared HMAC and AES-256-GCM golden vectors live in `contracts/fixtures/`. Python and Java now share Fernet/AES-GCM dual-read support. Python continues to write Fernet by default; AES-GCM writes are opt-in through WEBHOOK_SECRET_ENCRYPTION_FORMAT=aes256gcm and require a configured active key ID/keyring. Existing rows are converted only with the verified rotation utility after staging checks.
+Connection request example:
 
-See [Webhook cross-language contracts](docs/WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md) for the byte-level formats, key/AAD rules and Java acceptance gates.
+```json
+{
+  "merchant_id": "00000000-0000-0000-0000-000000000001",
+  "store_id": "00000000-0000-0000-0000-000000000002",
+  "partner_type": "alpha",
+  "is_enabled": true
+}
+```
 
+Sync requests have no JSON body. They must send
+`Idempotency-Key: <1-to-255-character-key>`. A response contains the run ID,
+integration ID, partner schema version, status, payload hash, start/completion
+timestamps, received/successful/rejected/skipped/failed counts, optional
+`replay_of_run_id`, `error_info` and `reused`. Repeating a key with the same
+connection fingerprint returns the same run with `reused=true`; reusing it
+with another partner/schema/merchant/store fingerprint conflicts.
 
-## Optional Java delivery worker
+### Retry, failure and transaction contract in PR #12
 
-A standalone Spring Boot worker is available as an opt-in alternative to the existing Python/RQ delivery engine. It remains disabled by default and is not selected by the current Render Blueprint. The Java process uses the same PostgreSQL claim tokens, payload-byte and cryptographic contracts. It has passed the shared crypto and PostgreSQL integration tests in CI; it has not been staged or deployed. See [Java worker operations](docs/JAVA_WORKER.md) before attempting a staging cutover.
+Default settings:
+- `CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS=30`
+- `CATALOG_SYNC_MAX_ATTEMPTS=3` (initial attempt plus at most two retries)
+- `CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS=0.25`
+- `CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS=3.0`
+- Partner HTTP defaults: connect 3 s, read 10 s, write 5 s, pool 3 s,
+  response cap 1,048,576 bytes.
 
-## Technology stack
+Timeouts, connection errors, HTTP 408/425/5xx are transient; HTTP 429 is
+rate-limited and treats a valid `Retry-After` as a partner-specified minimum;
+it is not clipped to the exponential-backoff maximum. If that minimum cannot
+fit in the remaining synchronous fetch budget, the run records
+`partner_retry_deferred` and `retry_not_before`. Manual replay is blocked
+until that time. HTTP 401/403 are authentication/authorization failures and
+are not retried.
+Other non-success 4xx, malformed JSON/content type/oversize responses and
+unsupported schema versions are terminal.
 
-| Area | Technology |
-|---|---|
-| API | Python 3.12, FastAPI, Pydantic v2 |
-| Persistence | PostgreSQL 16, SQLAlchemy 2.0, Alembic |
-| Queue / rate limiting | Redis 7, RQ, Redis Lua |
-| Authentication | PyJWT, bcrypt, Passlib |
-| Secret encryption | Cryptography Fernet and AES-256-GCM |
-| Outbound delivery | Pinned stdlib HTTP/TLS socket, canonical HMAC-SHA256 |
-| Observability | Prometheus client, structured JSON logs |
-| Runtime | Docker multi-stage image, Docker Compose |
-| Tests | pytest, pytest-cov, Ruff, PostgreSQL and Redis service containers |
-| Deployment | Render Blueprint |
+Stable run error codes include `partner_transient_failure`,
+`partner_rate_limited`, `partner_authentication_failure`,
+`partner_authorization_failure`, `partner_malformed_response`,
+`unsupported_partner_schema`, `partner_http_error`,
+`catalog_sync_timeout`, `merchant_identity_mismatch`,
+`store_identity_mismatch`, `partner_type_mismatch` and
+`partner_schema_version_mismatch`. Record-level errors include
+`invalid_price`, `database_write_failed` and
+`source_version_conflict`.
+
+The run idempotency reservation is committed before partner HTTP. Each source
+record is applied in a PostgreSQL savepoint; an invalid record can be
+quarantined while independent valid records continue. Final catalog rows,
+record audit rows, completed run status and `catalog.sync.completed`
+WebhookDelivery outbox rows are committed in one final SQLAlchemy transaction.
+The event is created only when at least one record succeeded and contains
+aggregate counts/IDs, not raw catalog data. A transaction-level failure is
+intended to roll those writes back and persist a failed run separately, but
+The integrated PR #9 CI run 48802872716 passed the transaction-failure
+audit/counter regression together with the actual Alpha/Beta adapter tests.
+The CI suite also executes the no-run health and Prometheus parser/database
+reconciliation regressions.
+
+Replay creates a new run with `replay_of_run_id` and a stable key
+`replay-{original_run_id}`. When the original run has a stored raw snapshot,
+the adapter re-normalizes and processes that envelope; a transport-failed run
+without a snapshot performs a new bounded partner fetch. Replaying the same
+original again returns the existing replay run.
+
+### Catalog Prometheus names
+
+- `integrationhub_catalog_ingestion_duration_seconds{partner_type,status}` (histogram)
+- `integrationhub_catalog_partner_request_duration_seconds{partner_type,outcome}` (histogram)
+- `integrationhub_catalog_partner_retries_total{partner_type,classification}` (counter)
+- `integrationhub_catalog_ingestion_runs_total{partner_type,status}` (DB-derived gauge)
+- `integrationhub_catalog_ingestion_records_total{partner_type,outcome}` (DB-derived gauge)
+- `integrationhub_catalog_sync_retries_total{partner_type}` (DB-derived gauge)
+- `integrationhub_catalog_rejected_records_total{partner_type}` (DB-derived gauge)
+- `integrationhub_catalog_unmapped_categories_total{partner_type}` (DB-derived gauge)
+
+Database-derived metric labels are bounded partner/status/outcome values; they
+must not include product, merchant, store, integration or run IDs. PR #12
+corrects the metrics route's newline formatting. The Prometheus parser and PostgreSQL reconciliation test is present in the
+integrated PR #9 branch and passed in CI run 48802872716.
+
+## Observability
+
+Main currently exposes HTTP and webhook metrics only. PR #12 adds
+the catalog series listed above and fixes the custom metric newline formatter.
+PR #9 contains a Prometheus parser/database reconciliation test on top of the
+integrated PR #12 code. The exact combined PR #9 CI run 48802872716 passed
+with no skipped tests.
+
+For operational investigation, use the
+[Catalog ingestion operations runbook](docs/CATALOG_INGESTION_OPERATIONS.md).
+It includes read-only queries for catalog connections, run history,
+record-level validation outcomes and unmapped categories. These queries
+inspect persisted rows; they are not an ingestion or replay interface.
 
 ## Run locally
 
-### Requirements
-- Python 3.12
-- Docker Engine and Docker Compose plugin (recommended)
-- Or local PostgreSQL 16 and Redis 7 if running without Docker
+Requirements: Python 3.12 and Docker Engine with the Docker Compose plugin.
+For non-Docker execution, use PostgreSQL 16 and Redis 7.
 
-### Docker Compose
-
-\`\`\`bash
+```bash
 cp .env.example .env
-\`\`\`
-
-Generate a JWT secret and Fernet key:
-
-\`\`\`bash
 python -c "import secrets; print(secrets.token_urlsafe(64))"
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-\`\`\`
+```
 
-Paste the outputs into \`.env\` as \`JWT_SECRET_KEY\` and \`WEBHOOK_ENCRYPTION_KEY\`. The example file deliberately leaves the encryption key blank. Then start the stack:
+Set the generated values as `JWT_SECRET_KEY` and
+`WEBHOOK_ENCRYPTION_KEY` in `.env`, then start the services:
 
-\`\`\`bash
+```bash
 docker compose up --build
-\`\`\`
+```
 
-The API container runs \`alembic upgrade head\` before starting Uvicorn. The worker starts separately.
+The API applies Alembic migrations before Uvicorn starts; the webhook worker
+runs as a separate service.
 
 - API: [http://localhost:8000](http://localhost:8000)
 - Swagger UI: [http://localhost:8000/docs](http://localhost:8000/docs)
@@ -174,123 +436,61 @@ The API container runs \`alembic upgrade head\` before starting Uvicorn. The wor
 - Liveness: [http://localhost:8000/api/v1/health/live](http://localhost:8000/api/v1/health/live)
 - Readiness: [http://localhost:8000/api/v1/health/ready](http://localhost:8000/api/v1/health/ready)
 
-Stop services with \`docker compose down\`. Add \`--volumes\` only when you intentionally want to delete the local Postgres data volume.
+Use `docker compose down` to stop services. Add `--volumes` only when
+local PostgreSQL data should intentionally be deleted.
 
-### Without Docker
+For a local non-Docker run:
 
-Create and activate a virtual environment, install dependencies, and set the same environment variables in \`.env\`:
-
-\`\`\`bash
+```bash
 python -m venv .venv
-# Linux/macOS:
-source .venv/bin/activate
-# Windows PowerShell:
-# .venv\\Scripts\\Activate.ps1
-
+# Linux/macOS: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 alembic upgrade head
 uvicorn app.main:app --reload
-\`\`\`
+```
 
-In a second terminal, start the worker:
+In another terminal, run `python -m app.workers.worker`.
 
-\`\`\`bash
-python -m app.workers.worker
-\`\`\`
+## Tests
 
-## API summary
-
-The complete OpenAPI document is generated at \`/openapi.json\` and the interactive docs are at \`/docs\`.
-
-| Area | Endpoints |
-|---|---|
-| Auth | \`POST /api/v1/auth/register\`, \`/login\`, \`/refresh\`, \`/logout\`; \`GET /auth/me\` |
-| Integrations | \`POST/GET /api/v1/integrations\`, \`GET/PATCH/DELETE /integrations/{id}\`, \`POST /integrations/{id}/enable\`, \`/disable\` |
-| API keys | \`POST/GET /api/v1/integrations/{id}/api-keys\`, \`POST .../{key_id}/rotate\`, \`DELETE .../{key_id}\` |
-| Webhooks | \`POST/GET /api/v1/integrations/{id}/webhooks\`, \`DELETE .../{webhook_id}\`, \`GET .../{webhook_id}/deliveries\`, \`POST .../{delivery_id}/retry\` |
-| Event trigger | \`POST /api/v1/events/trigger\` (API key + required \`Idempotency-Key\`) |
-| Health | \`GET /api/v1/health/live\`, \`GET /api/v1/health/ready\` |
-| Metrics | \`GET /api/v1/metrics\` (production requires \`X-Metrics-Token\`) |
-
-### Example: trigger an event
-
-\`\`\`bash
-curl -X POST http://localhost:8000/api/v1/events/trigger \\
-  -H "Content-Type: application/json" \\
-  -H "X-API-Key: ihub_your_raw_key" \\
-  -H "Idempotency-Key: order-2026-000123-created" \\
-  -d '{"event_type":"order.created","payload":{"order_id":"2026-000123"}}'
-\`\`\`
-
-The raw API key is returned only when it is created or rotated. Do not paste real keys into logs, issue descriptions, or source control.
-
-## Tests and CI
-
-Install development dependencies:
-
-\`\`\`bash
+```bash
 pip install -r requirements-dev.txt
-\`\`\`
-
-Run the local suite:
-
-\`\`\`bash
 PYTHONPATH=. pytest -q
-\`\`\`
-
-Run coverage:
-
-\`\`\`bash
 PYTHONPATH=. pytest --cov=app --cov-report=term-missing
-\`\`\`
+ruff check app tests
+```
 
-The full CI workflow starts disposable PostgreSQL 16 and Redis 7 services, compiles the code, runs Ruff, validates the Render Blueprint and Docker Compose config, builds the production image, applies migrations, and runs unit plus integration tests. The integration suite exercises database idempotency/outbox behavior and Redis-backed atomic rate limits; it does not send real outbound webhooks.
+Run the Java worker tests:
 
-### Latest verified run
+```bash
+cd java-worker
+mvn --batch-mode --no-transfer-progress verify
+```
 
-[GitHub Actions run #46679018660](https://github.com/sharanyasharma8/integration-hub/actions/runs/46679018660) passed on commit `4d1fa8b9b610de3eb86f0ac26472433b4b6cd0e9` on 1 December 2026:
-
-- Ruff and Python compilation passed.
-- Render Blueprint structure and Docker Compose validation passed.
-- Production Docker image build passed.
-- Alembic migration from the initial schema to the current head passed.
-- **45 tests passed** against the CI PostgreSQL 16 and Redis 7 services.
-- Reported line coverage: **69%**.
-
-This verifies the automated checks in CI. It is not a penetration test, formal security certification, production load test, or a deployed Render smoke test.
-
-## Deploy on Render
-
-The repository-root [\`render.yaml\`](render.yaml) defines:
-- A Docker-based FastAPI web service.
-- A separate Docker-based RQ background worker.
-- A private Render Key Value instance for Redis.
-- A private Render Postgres database.
-- Pre-deploy Alembic migrations and a readiness health check.
-
-Before applying the Blueprint:
-1. Review the paid plans in \`render.yaml\`; this topology is **not a free-tier deployment**.
-2. Set \`WEBHOOK_ENCRYPTION_KEY\` to a valid key from \`Fernet.generate_key()\`.
-3. Set \`METRICS_TOKEN\` to a unique random value of at least 32 bytes.
-4. Set \`CORS_ALLOWED_ORIGINS\` to a JSON array of exact origins allowed to call the API, e.g. \`["https://your-dashboard.example"]\`. Do not use \`*\`.
-5. Confirm that the web and worker services receive the same encryption key and database/Redis URLs.
-6. Apply the Blueprint and wait for both services and the managed data services to become healthy.
-
-Detailed steps, secret rotation and rollback notes are in [the Render deployment runbook](docs/RENDER_DEPLOYMENT.md). Do not deploy production secrets through a committed \`.env\` file.
-
-## Research and design references
-
-The implementation uses established distributed-systems principles; the papers below are design references, not claims that the project reproduces their results.
-
-1. **J. H. Saltzer, D. P. Reed, D. D. Clark (1984), “End-to-End Arguments in System Design,” ACM Transactions on Computer Systems 2(4), 277–288.** DOI: [10.1145/357401.357402](https://doi.org/10.1145/357401.357402). The paper discusses why duplicate suppression, crash recovery and delivery acknowledgements need end-to-end support. IntegrationHub therefore persists event identity and deduplication state in PostgreSQL rather than relying on the queue alone.
-2. **Butler W. Lampson (1993), “Reliable Messages and Connection Establishment,” in *Distributed Systems*, pp. 251–281.** [Chapter PDF](https://6826.csail.mit.edu/2017/papers/reliablemsg.pdf). It explains why true exactly-once processing requires durable receiver state. IntegrationHub documents at-least-once delivery and supplies a stable event ID so receivers can deduplicate.
-3. **Jeffrey Dean and Luiz André Barroso (2013), “The Tail at Scale,” Communications of the ACM 56(2), 74–80.** DOI: [10.1145/2408776.2408794](https://doi.org/10.1145/2408776.2408794). The work studies latency variation in large distributed services. IntegrationHub uses explicit outbound timeouts, bounded response reads and asynchronous delivery so a slow receiver does not block the event-triggering request.
-4. **Nah-Oak Song, Byung-Jae Kwak and Leonard E. Miller (2003), “On the Stability of Exponential Backoff,” Journal of Research of the National Institute of Standards and Technology 108(4), 289–297.** DOI: [10.6028/jres.108.027](https://doi.org/10.6028/jres.108.027). This analyzes randomized exponential backoff in shared-channel contention. It is relevant background for randomized retry timing, though its model is not HTTP webhook delivery.
-5. **Chris Richardson, “Transactional outbox,” Microservices.io pattern catalog.** [Pattern description](https://microservices.io/patterns/data/transactional-outbox.html). This practical pattern motivates writing the delivery intent in the same PostgreSQL transaction before relaying it to Redis/RQ.
+GitHub Actions provisions PostgreSQL 16 and Redis 7, applies Alembic
+migrations, runs Python and Java tests, lints, validates Docker/Render
+configuration and builds runtime images. See
+[Testing and CI evidence](docs/TESTING.md) and the
+[Catalog test matrix](docs/CATALOG_INGESTION_TEST_MATRIX.md).
 
 ## Further documentation
 
+- [Catalog ingestion design](docs/CATALOG_INGESTION_DESIGN.md)
+- [Catalog ingestion operations runbook](docs/CATALOG_INGESTION_OPERATIONS.md)
+- [Catalog ingestion test matrix](docs/CATALOG_INGESTION_TEST_MATRIX.md)
+- [Platform operations](docs/OPERATIONS.md)
 - [Security and threat model](docs/SECURITY.md)
-- [Operations and troubleshooting](docs/OPERATIONS.md)
-- [Render deployment runbook](docs/RENDER_DEPLOYMENT.md)
-- [Migration history](alembic/versions/)
+- [Webhook cross-language contracts](docs/WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md)
+- [Java worker operations](docs/JAVA_WORKER.md)
+- [Render deployment](docs/RENDER_DEPLOYMENT.md)
+
+## Deployment cost note
+
+The checked-in Render Blueprint uses paid compute plans for the web service,
+background worker, Redis Key Value and PostgreSQL. Render Free has no free
+background-worker plan; Free Key Value is in-memory and loses state on
+restart, while Free Postgres has a limited lifetime. Review the current
+[Render compute plans](https://render.com/docs/compute-plans) and
+[Free service limits](https://render.com/docs/free) before applying the
+Blueprint. No Render deployment is claimed by this documentation.
