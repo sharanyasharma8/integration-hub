@@ -1,17 +1,18 @@
 # Catalog acceptance integration tests
 
-This directory now contains executable acceptance tests and shared support.
-They target the actual Account 3 PR #12 route/service contracts and Account 2
-PR #10 Alpha/Beta adapters, not a mock application.
+This directory contains executable acceptance tests and shared support for
+the catalog ingestion workflow. The tests target the actual PR #12
+FastAPI routes and `CatalogIngestionService`, together with the merged PR
+#10 Alpha/Beta adapters. They do not substitute a fake application service.
 
-`support.py` builds the actual FastAPI application and
-`CatalogIngestionService`, leaves the default Alpha/Beta adapter registry in
-place, and injects a real `PartnerHttpClient` with HTTPX `MockTransport`.
-Partner replies are deterministic; no internet services are contacted.
-PostgreSQL rows use the repository's SQLAlchemy models and the Alembic schema
-provisioned by CI.
+`support.py` builds the real FastAPI application, leaves the default
+Alpha/Beta adapter registry in place, and injects a real
+`PartnerHttpClient` using HTTPX `MockTransport`. Only partner HTTP replies
+are deterministic; the tests use PostgreSQL rows and the Alembic-provisioned
+schema. No public partner endpoint is contacted.
 
 Acceptance cases in `test_partner_catalog_acceptance.py` cover:
+
 - Alpha flat `alpha-v1` and Beta nested `beta-v2` full syncs, nested
   variants/modifiers, API history/detail and idempotency.
 - Equivalent Alpha/Beta fixture records creating equivalent canonical fields.
@@ -22,11 +23,18 @@ Acceptance cases in `test_partner_catalog_acceptance.py` cover:
 - Product/run/outbox rollback on final transaction failure.
 - The no-run catalog health route regression.
 
-**Current execution boundary:** PR #9 is based on main, which does not contain
-Account 3's catalog routes or Account 2's partner client. The module uses
-`pytest.importorskip` for those dependencies; it skips rather than
-substituting a fake service. In PR #9 CI run 48787872314 these cases account
-for 12 of the 13 skipped cases (the remaining case is the metrics parser
-test). They must execute after PR #11 -> PR #10 -> PR #12 are in the same
-merged/test base. The health regression is expected to fail until Account 3
-fixes its empty-history `get_catalog_health` path.
+## Execution evidence and boundary
+
+The required application imports are direct imports. These acceptance tests
+do not use `pytest.importorskip` to hide missing application modules.
+The integrated PR #9 run
+[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+passed the integrated suite with 299 Python tests, zero skips and 86%
+repository coverage; both CI jobs passed, including all 20 Java-worker tests.
+
+That run validated code/test head
+`66d9880de681ee04990748e94db1264557ba9679`. The current PR #9 head is
+`565007510cac94f1f67d2aa2ba6efb5a09a7d906`, with documentation-only commits
+after the tested code/test head. The current exact head still requires a fresh
+CI run. PR #12 and PR #13 also remain unmerged, so this evidence is for the
+integrated feature branch, not current `main` or a production deployment.
