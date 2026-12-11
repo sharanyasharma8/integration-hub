@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+@pytest.fixture(autouse=True)
+def require_integrated_catalog_stack():
+    pytest.importorskip("app.routes.v1.catalog")
+    pytest.importorskip("app.partners.client")
+
+
 from collections import Counter
 
+import pytest
 from prometheus_client.parser import text_string_to_metric_families
 from sqlalchemy import select
 

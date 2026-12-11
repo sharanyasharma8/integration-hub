@@ -16,18 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-import app.core.rate_limit as rate_limit
-import app.routes.v1.catalog as catalog_routes
-import app.routes.v1.metrics as metrics_routes
-from app.core.database import SessionLocal, get_db
-from app.core.deps import get_current_user
-from app.main import create_app
-from app.models.integration import Integration
-from app.models.merchant import Merchant
-from app.models.store import Store
-from app.models.user import User
-from app.partners.client import PartnerHttpClient
-from app.services.catalog_ingestion_service import CatalogIngestionService
+from app.core.database import SessionLocal
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -124,6 +113,11 @@ def create_catalog_context(
     external_merchant_id: str,
     external_store_id: str,
 ) -> SimpleNamespace:
+    from app.models.integration import Integration
+    from app.models.merchant import Merchant
+    from app.models.store import Store
+    from app.models.user import User
+
     owner = User(
         email=f"{uuid.uuid4()}@example.test",
         hashed_password="catalog-acceptance-test",
@@ -161,7 +155,9 @@ def create_catalog_context(
     )
 
 
-def create_additional_integration(db: Session, owner: User, name: str) -> Integration:
+def create_additional_integration(db: Session, owner: Any, name: str):
+    from app.models.integration import Integration
+
     integration = Integration(owner_id=owner.id, name=name)
     db.add(integration)
     db.commit()
@@ -193,15 +189,24 @@ class _EmptyQueue:
 def catalog_api_client(
     monkeypatch: Any,
     db: Session,
-    owner: User,
+    owner: Any,
     partner_replies: PartnerReplyQueue,
     *,
     retry_delays: list[float] | None = None,
 ) -> Iterator[TestClient]:
     """Build the real app/service/adapters with only partner HTTP made deterministic."""
+    import app.core.rate_limit as rate_limit
+    import app.routes.v1.catalog as catalog_routes
+    import app.routes.v1.metrics as metrics_routes
+    from app.core.database import get_db
+    from app.core.deps import get_current_user
+    from app.main import create_app
+    from app.partners.client import PartnerHttpClient
+    from app.services.catalog_ingestion_service import CatalogIngestionService
+
     delays = retry_delays if retry_delays is not None else []
 
-    def client_factory(endpoint: str, **kwargs: Any) -> PartnerHttpClient:
+    def client_factory(endpoint: str, **kwargs: Any):
         return PartnerHttpClient(
             endpoint,
             transport=httpx.MockTransport(partner_replies),

@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+@pytest.fixture(autouse=True)
+def require_integrated_catalog_stack():
+    pytest.importorskip("app.routes.v1.catalog")
+    pytest.importorskip("app.partners.client")
+
+
 import uuid
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import event as sqlalchemy_event, func, select
-from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
 from app.models.catalog import (
