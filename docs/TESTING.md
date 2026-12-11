@@ -82,19 +82,19 @@ Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in draft
 PR #10, not current main. Its source CI run
 [48782496379](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782496379)
 passed **153 Python tests** (one skipped), **79% coverage** and **20 Java
-tests** on source head \`a9f2e3dd197498866fdb88b17beb24d81789c29\`. The current
-PR head \`d6c6a50ce2e0b6b8fad591cd4f05d291dd8e3c45\` adds a documentation-only
+tests** on source head `a9f2e3dd197498866fdb88b17beb24d81789c29`. The current
+PR head `d6c6a50ce2e0b6b8fad591cd4f05d291dd8e3c45` adds a documentation-only
 adapter contract update; the adapter source tested by run 48782496379 is
 unchanged. PR #10 remains draft and is not merged into main.
 
 ## Account 1 integrity correction
 
-Account 1's open PR #11 adds migration \`0007_catalog_integrity\`, required
+Account 1's open PR #11 adds migration `0007_catalog_integrity`, required
 external merchant/store snapshot identity fields, composite product ownership
 constraints and nullable child availability. Its latest CI run
 [48782206991](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782206991)
 passed **93 Python tests**, **76% coverage** and **20 Java tests** on head
-\`5ab27236e0420a37e49dbdf83c197a66d72713fa\`. PR #11 is not merged into main.
+`5ab27236e0420a37e49dbdf83c197a66d72713fa`. PR #11 is not merged into main.
 
 ## Catalog end-to-end test boundary
 

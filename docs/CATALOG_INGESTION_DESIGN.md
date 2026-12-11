@@ -13,7 +13,7 @@ The catalog **domain and persistence contract are implemented**:
 - Versioned, partner-neutral Pydantic DTOs.
 - Additive PostgreSQL migration `0006_catalog_domain`.
 
-The Partner Alpha/Beta adapters and deterministic simulator code are in open
+The Partner Alpha/Beta adapters and deterministic simulator code are in draft
 [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
 they are not yet part of `main`.
 
