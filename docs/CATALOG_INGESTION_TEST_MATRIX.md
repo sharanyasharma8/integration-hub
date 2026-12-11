@@ -12,25 +12,37 @@ coverage**, and **20 Java tests**. These results describe that exact main
 commit and run.
 
 Account 4's refreshed branch is based on current main:
-[PR #9 CI run 48781563740](https://github.com/sharanyasharma8/integration-hub/actions/runs/48781563740)
-passed on commit `445b4f0bb6ab42494862c798d600293e23e1fd29` with
+[PR #9 CI run 48782116096](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782116096)
+passed on commit `8443bbfbc3b3e2c2cb0bd45bd2a9fb250a3c8c8a` with
 **92 Python tests**, **83% Python line coverage**, and **20 Java tests**.
 Both CI jobs passed, including Ruff and PostgreSQL migration/integration.
-This is branch evidence; the Account 4 changes have not yet merged into main.
+This is branch evidence; Account 4 changes have not yet merged into main.
 
-Account 2 adapter branch:
-The last fully successful adapter CI run was
-[48778868363](https://github.com/sharanyasharma8/integration-hub/actions/runs/48778868363)
-on the previous head (`d8348f38b2eb3a88138da85374dd0284acf700a8`): **136 Python
-tests**, **78% coverage**, and **20 Java tests**. PR #10 has since been updated
-to add Account 1's external snapshot identity fields; its current head is
-`15a9dd53ca77f2e10f825077447771547e35fd3d` and CI run
-[48781878649](https://github.com/sharanyasharma8/integration-hub/actions/runs/48781878649)
-is still in progress. The earlier passing numbers do not validate the updated
-head, and the adapter files are not on current `main`.
+Account 1's integrity correction is in open PR #11:
+[CI run 48782206991](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782206991)
+passed on head `5ab27236e0420a37e49dbdf83c197a66d72713fa` with
+**93 Python tests**, **76% coverage**, and **20 Java tests**. It adds migration
+`0007_catalog_integrity`, required partner snapshot identity fields, composite
+product ownership constraints and nullable availability. PR #11 is not merged
+into main.
+
+Account 2's updated adapters are in draft PR #10:
+[CI run 48782171718](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782171718)
+passed on head `f4338aa644895815b1717391adeb512457b4a44a` with
+**153 Python tests** (one skipped), **79% coverage**, and **20 Java tests**.
+The updated branch carries external merchant/store IDs in canonical snapshots
+and tests patch presence plus duplicate-record outcomes. PR #10 is not merged
+into main.
 
 A test is not marked integrated on main merely because a related draft PR
 passes CI.
+
+
+As of this audit, `feature/catalog-ingestion` exists but points to the
+unchanged main commit. It contains no catalog HTTP routes or ingestion service.
+Account 3 has been asked for the actual endpoint, response, retry, replay and
+transaction contracts on PR #9; end-to-end acceptance remains blocked until
+those implementations are available.
 
 ## Tests present and passing on current main
 
@@ -58,38 +70,43 @@ passes CI.
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48778868363 |
-| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48778868363 |
-| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | PR #10 branch CI 48778868363 |
-| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | PR #10 branch CI 48778868363 |
+| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48782171718 |
+| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48782171718 |
+| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | PR #10 branch CI 48782171718 |
+| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | PR #10 branch CI 48782171718 |
 
-These rows are passing on the Account 2 draft branch head, not on current main.
+| Partner merchant/store IDs are retained in the canonical snapshot | `tests/partners/test_adapters.py::test_external_partner_merchant_and_store_ids_are_retained_in_snapshot_data` | Adapter contract | PR #10 CI 48782171718 |
+| Identical duplicates produce one accepted record and no-op duplicate records | `tests/partners/test_adapters.py::test_identical_duplicate_records_have_one_accepted_record_and_noop_copies` | Adapter contract | PR #10 CI 48782171718 |
+| Conflicting duplicate IDs quarantine every row in that group | `tests/partners/test_adapters.py::test_conflicting_duplicate_identifiers_quarantine_every_record_in_group` | Adapter contract | PR #10 CI 48782171718 |
+| Omitted fields remain omitted; explicit null and empty collections preserve patch semantics | `tests/partners/test_adapters.py` | Adapter contract | PR #10 CI 48782171718 |
+
+These rows passed on the current Account 2 draft branch head, not on current main.
 
 ## Account 1 integrity correction coverage (open PR #11)
 
-The current \`main\` branch still reflects migration 0006. PR #11 adds
-\`0007_catalog_integrity\`, required external identity fields on
-\`CanonicalCatalogSnapshot\`, composite ownership constraints and nullable
+The current `main` branch still reflects migration 0006. PR #11 adds
+`0007_catalog_integrity`, required external identity fields on
+`CanonicalCatalogSnapshot`, composite ownership constraints and nullable
 availability semantics.
 
 | Requirement | Test path | Test type | Evidence |
 |---|---|---|---|
-| Snapshot merchant/store identifiers are required and non-empty | \`tests/catalog/test_catalog_schemas.py\` | Pydantic contract | PR #11, latest CI pending |
-| Product must reference a store configured for the same Integration | \`tests/catalog/test_catalog_models.py\` | PostgreSQL | PR #11, latest CI pending |
-| Product category must belong to same Integration; category deletion clears only category_id | \`tests/catalog/test_catalog_models.py\` | PostgreSQL | PR #11, latest CI pending |
-| Nullable variant/modifier-option availability preserves unknown vs true/false | \`tests/catalog/test_catalog_models.py\` | PostgreSQL | PR #11, latest CI pending |
-| Migration lineage 0006 to 0007 on empty and existing schema | \`tests/catalog/test_catalog_migration.py\` | Alembic/PostgreSQL | PR #11, latest CI pending |
+| Snapshot merchant/store identifiers are required and non-empty | `tests/catalog/test_catalog_schemas.py` | Pydantic contract | PR #11 CI 48782206991 |
+| Product must reference a store configured for the same Integration | `tests/catalog/test_catalog_models.py` | PostgreSQL | PR #11 CI 48782206991 |
+| Product category must belong to same Integration; category deletion clears only category_id | `tests/catalog/test_catalog_models.py` | PostgreSQL | PR #11 CI 48782206991 |
+| Nullable variant/modifier-option availability preserves unknown vs true/false | `tests/catalog/test_catalog_models.py` | PostgreSQL | PR #11 CI 48782206991 |
+| Migration lineage 0006 to 0007 on empty and existing schema | `tests/catalog/test_catalog_migration.py` | Alembic/PostgreSQL | PR #11 CI 48782206991 |
 
 ## Account 4 regression coverage (draft PR #9)
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Unauthenticated integration requests are rejected; integration ownership enforced | `tests/test_api_regressions.py::test_api_key_http_lifecycle_and_tenant_boundaries` | FastAPI + PostgreSQL | PR #9 CI 48781563740 |
-| API-key create/list/rotate/revoke and secret non-disclosure | Same test | FastAPI + PostgreSQL | PR #9 CI 48781563740 |
-| Webhook create/list/deactivate and signing-secret non-disclosure | `tests/test_api_regressions.py::test_webhook_http_lifecycle_history_idempotency_and_manual_retry` | FastAPI + PostgreSQL | PR #9 CI 48781563740 |
-| Event idempotency, delivery history and manual retry | Same test | FastAPI + PostgreSQL | PR #9 CI 48781563740 |
-| Cross-tenant delivery history and retry are rejected | Same test | FastAPI + PostgreSQL | PR #9 CI 48781563740 |
-| Bounded webhook retry budget ends in EXHAUSTED without attempt three | `tests/test_webhook_exhaustion.py::test_retry_budget_exhaustion_stops_after_configured_attempts` | PostgreSQL + controlled receiver transport | PR #9 CI 48781563740 |
+| Unauthenticated integration requests are rejected; integration ownership enforced | `tests/test_api_regressions.py::test_api_key_http_lifecycle_and_tenant_boundaries` | FastAPI + PostgreSQL | PR #9 CI 48782116096 |
+| API-key create/list/rotate/revoke and secret non-disclosure | Same test | FastAPI + PostgreSQL | PR #9 CI 48782116096 |
+| Webhook create/list/deactivate and signing-secret non-disclosure | `tests/test_api_regressions.py::test_webhook_http_lifecycle_history_idempotency_and_manual_retry` | FastAPI + PostgreSQL | PR #9 CI 48782116096 |
+| Event idempotency, delivery history and manual retry | Same test | FastAPI + PostgreSQL | PR #9 CI 48782116096 |
+| Cross-tenant delivery history and retry are rejected | Same test | FastAPI + PostgreSQL | PR #9 CI 48782116096 |
+| Bounded webhook retry budget ends in EXHAUSTED without attempt three | `tests/test_webhook_exhaustion.py::test_retry_budget_exhaustion_stops_after_configured_attempts` | PostgreSQL + controlled receiver transport | PR #9 CI 48782116096 |
 
 These tests have passed on the rebased Account 4 branch. The final PR-head CI evidence is recorded above.
 

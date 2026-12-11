@@ -63,7 +63,7 @@ Draft PR #9 adds three PostgreSQL-backed test scenarios:
   configured webhook retry limit, verifying `EXHAUSTED` and no extra attempt.
 
 The latest Account 4 PR-head CI run
-[48781563740](https://github.com/sharanyasharma8/integration-hub/actions/runs/48781563740)
+[48782116096](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782116096)
 passed on commit `445b4f0bb6ab42494862c798d600293e23e1fd29` with
 **92 Python tests**, **83% line coverage** and **20 Java tests**. Ruff,
 PostgreSQL migration/integration, Docker and Java worker checks passed.
@@ -78,21 +78,22 @@ The canonical catalog model and DTO tests from migration 0006 are on main:
   explicit null/empty handling, record-level errors, whole-snapshot validation
   and Decimal values.
 
-Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in
-open PR #10, not current main. Its latest branch CI run
-[48778868363](https://github.com/sharanyasharma8/integration-hub/actions/runs/48778868363)
-passed **136 Python tests**, **78% line coverage** and **20 Java tests** on
-head `d8348f38b2eb3a88138da85374dd0284acf700a8`.
+Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in draft
+PR #10, not current main. Its latest branch CI run
+[48782171718](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782171718)
+passed **153 Python tests** (one skipped), **79% coverage** and **20 Java
+tests** on head \`f4338aa644895815b1717391adeb512457b4a44a\`. The update carries
+the required external merchant/store identity fields and verifies duplicate
+and partial-update adapter semantics. PR #10 is not merged into main.
 
 ## Account 1 integrity correction
 
-Account 1's open PR #11 adds migration `0007_catalog_integrity`, required
-external merchant/store snapshot identity fields and composite product ownership
-constraints. Its latest CI is still in progress; these are not yet current-main
-results. The previous PR #11 CI attempt exposed and the owner corrected an
-invalid SQLAlchemy `SET NULL (category_id)` clause, then exposed the Alembic
-revision ID length exceeding the default 32-character version column. The
-latest revision shortens the ID; acceptance awaits the new CI run.
+Account 1's open PR #11 adds migration \`0007_catalog_integrity\`, required
+external merchant/store snapshot identity fields, composite product ownership
+constraints and nullable child availability. Its latest CI run
+[48782206991](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782206991)
+passed **93 Python tests**, **76% coverage** and **20 Java tests** on head
+\`5ab27236e0420a37e49dbdf83c197a66d72713fa\`. PR #11 is not merged into main.
 
 ## Catalog end-to-end test boundary
 
