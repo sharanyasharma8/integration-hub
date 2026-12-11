@@ -35,7 +35,7 @@ If the partner's positive minimum cannot be waited within the remaining synchron
 
 A fresh-fetch manual replay returns HTTP 409 until the restriction expires. Once `retry_not_before` has elapsed, manual replay is permitted. A stored snapshot can be replayed without contacting the partner. Replay creates a distinct run linked through `replay_of_run_id`; the original run and its records remain immutable. Retry counters and `integrationhub_catalog_partner_retries_total` count actual subsequent HTTP attempts, not deferred retries.
 
-The client accepts the remaining total-time budget and checks a monotonic deadline before/after response phases and between streamed chunks. This is a **best-effort timeout, not a strict wall-clock cancellation guarantee**: an in-flight network read is not forcibly interrupted at the absolute deadline, so a slow stream may return later than the target before the next deadline check. The configured timeout is not a guaranteed upper bound for handler wall time.
+The client accepts the remaining total-time budget and applies it by phase. Connect, request-write and response-header operations retain their per-operation inactivity timeouts, initially capped by the supplied budget; these phases are not continuously constrained by the remaining monotonic deadline. A peer that trickles response-header bytes within the inactivity timeout can therefore keep header parsing alive beyond the configured budget. The client detects that overrun only after HTTPX returns from header parsing. Once response headers arrive, reads from the default HTTP/1.1 response-body network stream are capped by the then-current remaining monotonic budget, with deadline checks before and after body chunks and around JSON parsing. This is **best-effort timeout detection and body-read budgeting, not a strict wall-clock cancellation guarantee**. Custom transports may not expose the HTTPcore network stream needed to cap each socket read, and synchronous in-flight operations cannot be forcibly cancelled.
 
 ## Upsert and patch semantics
 
@@ -70,6 +70,7 @@ A `catalog.sync.completed` event is created only when at least one catalog recor
 | `integrationhub_catalog_sync_retries_total` | DB-derived gauge | `partner_type` |
 | `integrationhub_catalog_rejected_records_total` | DB-derived gauge | `partner_type` |
 | `integrationhub_catalog_unmapped_categories_total` | DB-derived gauge | `partner_type` |
+| `integrationhub_catalog_abandoned_runs_recovered_total` | DB-derived gauge | none |
 
 Only bounded partner/status/outcome/classification values are labels. Merchant, store, integration, run and product IDs are not labels.
 
@@ -81,6 +82,22 @@ The Account 2 simulator router mounts at the application root in development/dem
 - `GET /demo/partners/beta/catalog`
 
 Simulator routes are not mounted in production; the catalog API remains under `/api/v1`.
+
+## Abandoned processing-run limitation
+
+The synchronous endpoint commits its idempotency reservation before partner
+network I/O. This protects duplicate requests, but it also means a process
+crash after reservation can leave a run with `status = 'processing'`.
+
+The current ingestion implementation does **not** yet include an execution
+lease, stale-run recovery command or automated recovery worker. The replay
+endpoint intentionally accepts only terminal runs, so it cannot recover this
+state. Treat an unexpectedly old processing run as an operational incident;
+do not directly rewrite catalog tables, create a completion outbox event or
+change the run status by hand. The separately tracked abandoned-run recovery
+change must add database-backed ownership fencing, an idempotent PostgreSQL
+recovery operation and crash/concurrency integration tests before this
+workflow is considered operationally complete.
 
 ## Abandoned processing-run recovery
 
