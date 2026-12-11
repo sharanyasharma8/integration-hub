@@ -41,7 +41,7 @@ passed 171 Python tests, 79% repository coverage and 20 Java tests.
 |---|---|---|---|
 | [#11](https://github.com/sharanyasharma8/integration-hub/pull/11) | Domain integrity and migration 0007 | Merged into main; validated by CI 48782206991 | Merged |
 | [#10](https://github.com/sharanyasharma8/integration-hub/pull/10) | Alpha/Beta adapters, HTTP client, simulators | Merged into main; CI 48793630888 passed 171 Python tests, 79% coverage and 20 Java tests | Merged |
-| [#13](https://github.com/sharanyasharma8/integration-hub/pull/13) | Partner HTTP client best-effort total request budget | Latest head CI 48813946549 passed 181 Python tests, 79% coverage, 20 Java tests; independent approval pending | Open, not merged |
+| [#13](https://github.com/sharanyasharma8/integration-hub/pull/13) | Partner HTTP client best-effort request budget | Current head `fd96b2b`; CI 48824648212 running; previous head `b907b47` had 181 Python and 20 Java tests green but a remaining pre-response budget gap, now documented/narrowed | Open, not merged |
 | [#12](https://github.com/sharanyasharma8/integration-hub/pull/12) | Catalog ingestion service, APIs, retry/replay, outbox and metrics | Head `e540f5e`, based on earlier PR #13 head `be5e2c0`; base needs reconciliation with latest PR #13 head | Draft, not mergeable |
 | [#9](https://github.com/sharanyasharma8/integration-hub/pull/9) | Catalog E2E acceptance, metrics reconciliation, demo setup and docs | Code/test head `66d9880` passed CI 48802872716 (299 Python, 86% coverage, 0 skips, 20 Java); later docs-only commits still need CI | Draft, not merged |
 
