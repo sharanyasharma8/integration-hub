@@ -176,8 +176,11 @@ partner endpoints must use HTTPS; HTTP is allowed only for loopback simulators.
 Redirects are not followed. The client uses explicit connect/read/write/pool
 timeouts, reads decoded response bytes in bounded chunks before JSON parsing,
 checks the content type and performs exactly one request. When `total_timeout`
-is supplied, it enforces an absolute wall-clock deadline across connection,
-response streaming and parsing (in addition to per-phase HTTPX timeouts).
+is supplied, each phase timeout is capped by that budget and the client checks
+a monotonic deadline before/after response phases and between streamed chunks.
+This detects an overrun and rejects the response, but the synchronous client
+cannot forcibly interrupt a read already in progress. Treat this as a
+best-effort total budget, not a guaranteed hard wall-clock ceiling.
 Credentials,
 sensitive headers and response bodies are never logged.
 

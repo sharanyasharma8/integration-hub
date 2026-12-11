@@ -8,6 +8,7 @@ request headers or response bodies.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -87,16 +88,18 @@ class PartnerHttpClient:
             raise ValueError("HTTP is allowed only for loopback partner simulators.")
         if max_response_bytes < 1:
             raise ValueError("max_response_bytes must be positive.")
-        if total_timeout is not None and total_timeout <= 0:
-            raise ValueError("total_timeout must be positive when supplied.")
+        if total_timeout is not None and (
+            not math.isfinite(total_timeout) or total_timeout <= 0
+        ):
+            raise ValueError("total_timeout must be finite and positive when supplied.")
 
         self._endpoint_url = endpoint_url.rstrip("/")
         self._max_response_bytes = max_response_bytes
         self._total_timeout = total_timeout
         self._headers = dict(headers or {})
-        # Keep every individual phase bounded by the overall request budget.
-        # The absolute deadline below additionally catches slow-drip responses
-        # whose individual reads each finish within the per-read timeout.
+        # Keep each blocking phase bounded by the supplied budget. The
+        # monotonic checks below detect overruns between phases/chunks; the
+        # synchronous client cannot forcibly interrupt a read already in flight.
         if total_timeout is not None:
             connect_timeout = min(connect_timeout, total_timeout)
             read_timeout = min(read_timeout, total_timeout)
@@ -125,7 +128,7 @@ class PartnerHttpClient:
         self.close()
 
     def get_json(self) -> PartnerHttpResult:
-        """Make one bounded GET and parse at most the configured response body."""
+        """Make one bounded GET with best-effort total-budget overrun detection."""
         deadline = (
             None
             if self._total_timeout is None
