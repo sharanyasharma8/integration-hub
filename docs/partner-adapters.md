@@ -1,135 +1,200 @@
-# Partner adapters and simulator interface
+# Partner adapter integration contract
 
 ## Scope
 
-The partner package contains two independent external API contracts, reusable
-HTTP transport, deterministic validation/normalization and local demo routes.
-It does not persist catalog data, schedule ingestion or implement retries.
-Account 3 owns retry orchestration and ingestion. Account 1 owns the canonical
-DTO in app/schemas/catalog.py.
+The partner package owns the two source API simulators, partner-specific mapping,
+a common adapter protocol/registry, configured HTTP transport and focused tests.
+It does not own ingestion orchestration, retry scheduling, catalog persistence,
+SQLAlchemy models, migrations, central route registration or webhook delivery.
 
-## Exported Python interface
+## Canonical DTO contract (Account 1)
 
-- app.partners.protocol.PartnerAdapter: structural adapter protocol with
-  partner_type and normalize(payload).
-- app.partners.alpha.PartnerAlphaAdapter: supports alpha-v1.
-- app.partners.beta.PartnerBetaAdapter: supports beta-v2.
-- app.partners.registry.get_partner_adapter(partner_type): resolves alpha/beta.
-- app.partners.registry.register_partner_adapter(adapter, replace=False):
-  explicit extension point for another adapter.
-- app.partners.client.PartnerHttpClient: performs one bounded GET request to
-  one configured catalog URL. get_json() returns PartnerHttpResult.
-- app.partners.client.PartnerHttpResult: status_code, payload, content_type
-  and retry_after_seconds.
-- app.partners.errors.PartnerError and PartnerFailureClassification: typed
-  error contract for transport and adapter failures.
-- app.partners.simulator_api.router: opt-in simulator router for Account 3 to
-  mount beside catalog routes. The route aggregator is intentionally unchanged.
+Adapters return Account 1's DTOs from \`app.schemas.catalog\`. This package does
+not define a parallel catalog model.
 
-Example:
+- \`CanonicalCatalogSnapshot(schema_version, catalog_updated_at, records)\`
+- \`CanonicalCatalogRecord(record_index, raw_payload, product, adapter_errors)\`
+- \`CanonicalProduct(external_product_id, product_name, description, price_amount, currency_code, availability_status, external_category_id, category_name, source_updated_at, variants, modifier_groups, present_fields)\`
+- \`CanonicalVariant(external_variant_id, name, sku, price_override, availability)\`
+- \`CanonicalModifierGroup(external_group_id, name, minimum_selections, maximum_selections, is_required, options)\`
+- \`CanonicalModifierOption(external_option_id, name, price_adjustment, availability)\`
+- \`CanonicalAdapterError(code, message, field)\`
 
-    from app.partners.registry import get_partner_adapter
-    from app.partners.client import PartnerHttpClient
-    from app.partners.settings import get_partner_settings
+The lazy bridge in \`app.partners.canonical\` imports
+\`CanonicalCatalogSnapshot\` and calls \`model_validate\`. Adapter tests inject an
+identity snapshot factory for source parsing. The default adapter path is
+validated against Account 1's actual Pydantic DTO when
+\`app.schemas.catalog\` is present.
 
-    settings = get_partner_settings()
-    with PartnerHttpClient(
-        settings.PARTNER_ALPHA_CATALOG_URL,
-        connect_timeout=settings.PARTNER_CONNECT_TIMEOUT_SECONDS,
-        read_timeout=settings.PARTNER_READ_TIMEOUT_SECONDS,
-        write_timeout=settings.PARTNER_WRITE_TIMEOUT_SECONDS,
-        pool_timeout=settings.PARTNER_POOL_TIMEOUT_SECONDS,
-        max_response_bytes=settings.PARTNER_RESPONSE_MAX_BYTES,
-    ) as client:
-        response = client.get_json()
+### Field mappings
 
-    snapshot = get_partner_adapter("alpha").normalize(response.payload)
+Alpha's flat source keys map to the canonical mutable fields as follows:
 
-The HTTP client accepts no URL argument at request time. Its endpoint is
-constructed from validated application configuration; HTTP is restricted to
-loopback and remote partner endpoints must use HTTPS. Redirects are disabled,
-response bytes are bounded before JSON decoding, and sensitive headers/body
-content are never logged. The client is synchronous and is safe to call from a
-worker thread. It performs exactly one request and does not retry.
+| Alpha source field | Canonical field |
+| --- | --- |
+| \`product_id\` | \`external_product_id\` |
+| \`product_name\` | \`product_name\` |
+| \`description\` | \`description\` |
+| \`product_price\` | \`price_amount\` |
+| \`currency\` | \`currency_code\` |
+| \`stock_status\` | \`availability_status\` |
+| \`category_code\` | \`external_category_id\` |
+| \`category_name\` | \`category_name\` |
+| \`updated_at\` | \`source_updated_at\` |
+| \`variants\` | \`variants\` |
+| \`modifier_groups\` | \`modifier_groups\` |
 
-## Canonical DTO dependency
+Beta maps its nested \`item\`, \`amount\`, \`availability\`, \`taxonomy\`,
+\`updated\`, \`variants\` and \`modifier_sets\` blocks to the same canonical
+fields. Beta's \`location.currency\` is used as a fallback when
+\`amount.currency\` is omitted.
 
-The adapter lazily imports
-app.schemas.catalog.CanonicalCatalogSnapshot and calls model_validate with the
-normalized snapshot mapping. No duplicate canonical model is implemented in
-this package.
+Product and child identifiers map to the canonical external identifier fields.
+Partner merchant/store identifiers are validated at the envelope boundary but
+are not duplicated in the canonical snapshot: Account 1's
+\`CatalogConnection\` supplies the internal merchant/store scope to Account 3.
+The partner type is also supplied by that connection. Account 3 should retain
+the complete original response in \`CatalogIngestionRun.raw_catalog_snapshot\`;
+each canonical record independently retains its untouched source product in
+\`raw_payload\`.
 
-The normalized mapping contains partner_type, merchant_id, store_id,
-schema_version, catalog_updated_at, products, errors and raw_payload.
-Products contain partner_product_id, name, description, Decimal price,
-currency, availability, category, updated_at, present_fields, raw_record,
-variants and modifier_groups. Variants and modifier options retain partner IDs,
-Decimal prices/adjustments, currency, field presence and original raw records.
-Record errors contain code, message, record_index, partner_record_id, field,
-severity and raw_record.
+### Presence and record validation
 
-The audited main baseline does not yet contain app/schemas/catalog.py. Adapter
-unit tests inject a snapshot factory to exercise partner parsing independently;
-production calls remain deliberately blocked with a clear RuntimeError until
-Account 1's canonical DTO is present. The final integration must reconcile the
-mapping above with Account 1's actual DTO fields without adding a second model.
+\`CanonicalProduct.present_fields\` is derived only from actual source-key
+presence and contains canonical field names. A missing source field is omitted
+from the product dictionary; explicit null is passed as null; an explicitly
+present empty list is passed as an empty list. This preserves Account 1's
+patch semantics. An absent description or timestamp is not treated as an
+explicit clear.
 
-## Failure classification
+A malformed individual product is retained as a
+\`CanonicalCatalogRecord\` with its source \`raw_payload\`, \`product=None\` and
+one or more \`CanonicalAdapterError\` entries. Whole-response shape errors and
+invalid catalog timestamps raise \`PartnerPayloadError\`. Unsupported schema
+versions raise \`UnsupportedPartnerSchemaError\`. Invalid product identity,
+name, base price, currency, availability, nested variant/modifier structure or
+selection limits quarantine only that record. Unknown category identifiers
+are preserved in \`external_category_id\` for Account 3/Account 1's unmapped
+category handling; no demo-only taxonomy whitelist is applied.
 
-| Condition | Exception / classification | Retry orchestration |
-|---|---|---|
-| Connect/read/write/pool timeout | PartnerTransportError / transient | Account 3 may retry |
-| Connection or protocol failure | PartnerTransportError / transient | Account 3 may retry |
-| HTTP 429 | PartnerTransportError / rate_limited; Retry-After exposed | Account 3 may defer/retry |
-| HTTP 500–599 (including 503) | PartnerTransportError / transient | Account 3 may retry |
-| HTTP 401 | PartnerTransportError / authentication_failure | Do not retry until credentials change |
-| HTTP 403 | PartnerTransportError / authorization_failure | Do not retry until permissions change |
-| Other non-2xx status, including redirects | PartnerTransportError / http_error | Permanent unless caller policy says otherwise |
-| Non-JSON body, malformed JSON or oversized body | PartnerMalformedResponseError / malformed_response | Do not blindly retry |
-| Invalid partner envelope | PartnerPayloadError / malformed_response | Do not blindly retry |
-| Unsupported schema version | UnsupportedPartnerSchemaError / permanent_schema_error | Do not retry |
+Base prices and variant price overrides must be finite, non-negative
+\`Decimal\` values. Modifier adjustments may be negative (for discounts).
+Timestamps are timezone-aware UTC; naive ISO timestamps are interpreted as UTC.
+Availability maps Alpha and Beta aliases to the shared database values
+\`in_stock\`, \`out_of_stock\`, \`preorder\` and \`discontinued\`.
+Canonical variant/option availability is represented as \`bool | None\`.
 
-Retry-After accepts delta-seconds or HTTP-date and is returned as a non-negative
-number of seconds. The client does not sleep or schedule retries.
+## Exported adapter interface
 
-## Local simulator routes
+\`\`\`python
+from app.partners.protocol import PartnerAdapter
+from app.partners.registry import get_partner_adapter
 
-Account 3 can mount the exported router:
+alpha_adapter: PartnerAdapter = get_partner_adapter("alpha")
+snapshot = alpha_adapter.normalize(alpha_payload)
 
-    from app.partners.simulator_api import router as partner_simulator_router
-    api_router.include_router(partner_simulator_router)
+beta_adapter = get_partner_adapter("beta")
+beta_snapshot = beta_adapter.normalize(beta_payload)
+\`\`\`
 
-This work does not alter the central route aggregator. Local development enables
-the routes by default. Staging requires explicit PARTNER_SIMULATORS_ENABLED=true
-or PARTNER_DEMO_MODE=true. Production settings reject either flag and never
-register the routes.
+Supported registry keys are \`alpha\` and \`beta\`. Both adapters implement
+\`normalize(payload: object) -> CanonicalCatalogSnapshot\`. Unsupported
+partner types raise \`PartnerError\` with
+\`PartnerFailureClassification.PERMANENT_SCHEMA_ERROR\`.
 
-- GET /demo/partners/alpha/catalog
-- GET /demo/partners/beta/catalog
+## HTTP transport contract (Account 3)
 
-Optional merchant_id/store_id query values are accepted only when they match
-the fixed demo merchant/store. Controlled scenarios are normal, timeout (HTTP
-504), rate_limited (HTTP 429 with Retry-After), unavailable (HTTP 503),
-malformed_json and malformed_payload. There is no arbitrary status/body/URL
-injection endpoint.
+\`\`\`python
+from app.partners.client import PartnerHttpClient
+from app.partners.registry import get_partner_adapter
+from app.partners.settings import get_partner_settings
 
-Partner settings:
+settings = get_partner_settings()
+with PartnerHttpClient(
+    settings.PARTNER_ALPHA_CATALOG_URL,
+    connect_timeout=settings.PARTNER_CONNECT_TIMEOUT_SECONDS,
+    read_timeout=settings.PARTNER_READ_TIMEOUT_SECONDS,
+    write_timeout=settings.PARTNER_WRITE_TIMEOUT_SECONDS,
+    pool_timeout=settings.PARTNER_POOL_TIMEOUT_SECONDS,
+    max_response_bytes=settings.PARTNER_RESPONSE_MAX_BYTES,
+) as client:
+    result = client.get_json()
 
-- PARTNER_ALPHA_CATALOG_URL
-- PARTNER_BETA_CATALOG_URL
-- PARTNER_CONNECT_TIMEOUT_SECONDS (default 3)
-- PARTNER_READ_TIMEOUT_SECONDS (default 10)
-- PARTNER_WRITE_TIMEOUT_SECONDS (default 5)
-- PARTNER_POOL_TIMEOUT_SECONDS (default 3)
-- PARTNER_RESPONSE_MAX_BYTES (default 1 MiB)
-- PARTNER_SIMULATORS_ENABLED (defaults off outside local development)
-- PARTNER_DEMO_MODE (defaults false; forbidden in production)
+snapshot = get_partner_adapter("alpha").normalize(result.payload)
+\`\`\`
 
-## Tests
+\`PartnerHttpClient\` is synchronous and context-managed. Its endpoint is
+constructed from trusted server-side configuration; \`get_json()\` accepts no
+URL or path argument. Remote partner endpoints must use HTTPS; HTTP is allowed
+only for loopback simulators. Redirects are not followed. The client uses
+explicit connect/read/write/pool timeouts, reads the decoded body in bounded
+chunks before JSON parsing, checks the response content type and performs
+exactly one request. It never logs credentials, request headers or response
+bodies.
 
-Run:
+Success returns \`PartnerHttpResult\` with \`status_code\`, \`payload\`,
+\`content_type\` and \`retry_after_seconds\`. Retry-After supports delta-seconds
+and HTTP-date values. The client never sleeps or retries; Account 3 owns that
+policy.
 
-    pytest -q tests/partners
+### Exception contract
 
-The tests use JSON fixtures and httpx.MockTransport or FastAPI TestClient. No
-external merchant service, database or Redis instance is required.
+| Exception | Classification | Retry guidance |
+| --- | --- | --- |
+| \`PartnerTransportError\` timeout/connection | \`TRANSIENT\` | Caller may retry |
+| \`PartnerTransportError\` HTTP 429 | \`RATE_LIMITED\` | Caller may defer using Retry-After |
+| \`PartnerTransportError\` HTTP 5xx | \`TRANSIENT\` | Caller may retry |
+| \`PartnerTransportError\` HTTP 401 | \`AUTHENTICATION_FAILURE\` | Fix credentials first |
+| \`PartnerTransportError\` HTTP 403 | \`AUTHORIZATION_FAILURE\` | Fix permissions first |
+| \`PartnerTransportError\` other non-2xx/redirect | \`HTTP_ERROR\` | Do not blindly retry |
+| \`PartnerMalformedResponseError\` | \`MALFORMED_RESPONSE\` | Do not blindly retry |
+| \`PartnerPayloadError\` | \`MALFORMED_RESPONSE\` | Quarantine or reject input |
+| \`UnsupportedPartnerSchemaError\` | \`PERMANENT_SCHEMA_ERROR\` | Requires adapter update |
+
+Every \`PartnerError\` exposes \`message\`, \`classification\`, optional
+\`status_code\` and optional \`retry_after_seconds\`. The client does not expose
+sensitive response material in exception strings.
+
+## Simulated APIs
+
+Account 3 imports the standalone router; the application route aggregator is
+not modified here.
+
+\`\`\`python
+from app.partners.simulator_api import router as partner_simulator_router
+
+api_router.include_router(partner_simulator_router)
+\`\`\`
+
+Routes:
+
+- \`GET /demo/partners/alpha/catalog\`
+- \`GET /demo/partners/beta/catalog\`
+
+The fixtures are deterministic. The simulator accepts only its configured
+demo merchant/store identifiers; it does not allow arbitrary merchant/store
+creation. Enumerated scenarios are \`normal\`, \`timeout\` (504),
+\`rate_limited\` (429 + Retry-After), \`unavailable\` (503),
+\`malformed_json\` and \`malformed_payload\`. There is no arbitrary
+status/body/URL injection route.
+
+Local development enables the simulator by default. Staging requires explicit
+\`PARTNER_SIMULATORS_ENABLED=true\` or \`PARTNER_DEMO_MODE=true\`. Production
+settings reject either flag and return an empty simulator router.
+
+## Partner settings
+
+- \`PARTNER_ALPHA_CATALOG_URL\` and \`PARTNER_BETA_CATALOG_URL\`: configured endpoints (loopback HTTP or remote HTTPS).
+- \`PARTNER_CONNECT_TIMEOUT_SECONDS\`: default 3.
+- \`PARTNER_READ_TIMEOUT_SECONDS\`: default 10.
+- \`PARTNER_WRITE_TIMEOUT_SECONDS\`: default 5.
+- \`PARTNER_POOL_TIMEOUT_SECONDS\`: default 3.
+- \`PARTNER_RESPONSE_MAX_BYTES\`: default 1 MiB.
+- \`PARTNER_SIMULATORS_ENABLED\`: explicit simulator toggle.
+- \`PARTNER_DEMO_MODE\`: explicit staging demo mode; forbidden in production.
+
+## Offline tests
+
+Run \`pytest -q tests/partners\`. Tests use committed JSON fixtures,
+\`httpx.MockTransport\` and FastAPI \`TestClient\`. No external merchant service,
+PostgreSQL or Redis is required for this test group.
