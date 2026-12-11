@@ -67,6 +67,10 @@ EVENT_CATALOG_SYNC_COMPLETED = "catalog.sync.completed"
 SUCCESSFUL_OUTCOMES = frozenset({"created", "updated", "unchanged"})
 
 
+class CatalogTransactionCommitError(RuntimeError):
+    """The outer catalog transaction failed and product/outbox writes rolled back."""
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -233,6 +237,11 @@ class CatalogIngestionService:
         try:
             self.db.commit()
             self.db.refresh(connection)
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError(
+                "The selected store is already connected to another integration."
+            ) from exc
         except Exception:
             self.db.rollback()
             raise
@@ -350,6 +359,7 @@ class CatalogIngestionService:
                 message=self._safe_error_message(exc),
                 raw_payload=raw_payload,
                 received_record_count=len(snapshot.records) if snapshot is not None else 0,
+                transaction_failure=isinstance(exc, CatalogTransactionCommitError),
             )
             CATALOG_INGESTION_DURATION.labels(
                 partner_type=connection.partner_type,
@@ -500,11 +510,17 @@ class CatalogIngestionService:
         message: str,
         raw_payload: Any | None = None,
         received_record_count: int = 0,
+        transaction_failure: bool = False,
     ) -> None:
         self.db.rollback()
         run = self.db.get(CatalogIngestionRun, run.id) or run
         connection = self.repo.get_connection(run.integration_id, for_update=True) or connection
         run.received_record_count = received_record_count
+        if transaction_failure:
+            run.successful_record_count = 0
+            run.rejected_record_count = 0
+            run.skipped_record_count = 0
+            run.failed_record_count = received_record_count
         if raw_payload is not None:
             run.raw_catalog_snapshot = _json_value(raw_payload)
             run.payload_hash = _payload_hash(raw_payload)
@@ -527,6 +543,8 @@ class CatalogIngestionService:
     def _safe_error_code(exc: Exception) -> str:
         if isinstance(exc, CatalogRecordRejected):
             return exc.code
+        if isinstance(exc, CatalogTransactionCommitError):
+            return "database_transaction_failed"
         classification = getattr(
             getattr(exc, "classification", None), "value",
             getattr(exc, "classification", None),
@@ -552,6 +570,8 @@ class CatalogIngestionService:
     def _safe_error_message(exc: Exception) -> str:
         if isinstance(exc, CatalogRecordRejected):
             return exc.message
+        if isinstance(exc, CatalogTransactionCommitError):
+            return "Catalog database transaction failed; product and outbox changes were rolled back."
         classification = getattr(
             getattr(exc, "classification", None), "value",
             getattr(exc, "classification", None),
@@ -776,7 +796,13 @@ class CatalogIngestionService:
         if run.status in {"completed", "completed_with_errors"}:
             self._create_completion_outbox(run)
 
-        self.db.commit()
+        try:
+            self.db.commit()
+        except Exception as exc:
+            self.db.rollback()
+            raise CatalogTransactionCommitError(
+                "Catalog product, audit and outbox transaction could not be committed."
+            ) from exc
         self.db.refresh(run)
         return run
 
@@ -1377,6 +1403,12 @@ class CatalogIngestionService:
                     retry_count=0,
                     error_code=self._safe_error_code(exc),
                     message=self._safe_error_message(exc),
+                    received_record_count=(
+                        len(snapshot.records)
+                        if "snapshot" in locals() and snapshot is not None
+                        else 0
+                    ),
+                    transaction_failure=isinstance(exc, CatalogTransactionCommitError),
                 )
                 return replay_run, False
 
@@ -1405,5 +1437,11 @@ class CatalogIngestionService:
                 error_code=self._safe_error_code(exc),
                 message=self._safe_error_message(exc),
                 raw_payload=snapshot_json,
+                received_record_count=(
+                    len(snapshot.records)
+                    if "snapshot" in locals() and snapshot is not None
+                    else 0
+                ),
+                transaction_failure=isinstance(exc, CatalogTransactionCommitError),
             )
             return replay_run, False

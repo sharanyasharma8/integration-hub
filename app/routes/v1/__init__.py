@@ -11,3 +11,13 @@ api_router.include_router(integrations.router)
 api_router.include_router(api_keys.router)
 api_router.include_router(webhooks.router)
 api_router.include_router(catalog.router)
+
+# Account 2 owns the partner simulator implementation. Import it when the
+# partner package is integrated; the main branch remains importable before PR #10.
+try:
+    from app.partners.simulator_api import router as partner_simulator_router
+except ModuleNotFoundError as exc:
+    if exc.name not in {"app.partners", "app.partners.simulator_api"}:
+        raise
+else:
+    api_router.include_router(partner_simulator_router)

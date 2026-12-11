@@ -887,6 +887,11 @@ def test_failed_database_commit_rolls_back_products_and_outbox_but_persists_fail
             idempotency_key=f"atomic-failure-{uuid.uuid4()}",
         )
         assert run.status == "failed"
+        assert run.received_record_count == 1
+        assert run.successful_record_count == 0
+        assert run.rejected_record_count == 0
+        assert run.skipped_record_count == 0
+        assert run.failed_record_count == 1
         assert db.scalar(
             select(func.count()).select_from(CatalogProduct).where(
                 CatalogProduct.integration_id == integration.id
@@ -1242,6 +1247,194 @@ def test_adapter_errors_and_malformed_record_are_audited_without_raw_payload_in_
             created_at=items[0].created_at,
         )
         assert "raw_record" not in response.model_dump()
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+
+@pytest.mark.parametrize("partner_type", ["alpha", "beta"])
+def test_real_partner_adapter_and_http_client_ingest_into_postgres(partner_type: str):
+    pytest.importorskip("app.partners.registry")
+    import httpx
+    from app.partners.client import PartnerHttpClient
+    from app.partners.registry import get_partner_adapter
+
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        updated = "2026-12-11T10:00:00Z"
+        if partner_type == "alpha":
+            payload = {
+                "merchant_id": merchant.external_merchant_id,
+                "store_id": store.external_store_id,
+                "schema_version": "alpha-v1",
+                "catalog_updated_at": updated,
+                "items": [
+                    {
+                        "product_id": "real-alpha-product",
+                        "product_name": "Alpha Test Burger",
+                        "description": "Real Alpha adapter payload",
+                        "product_price": "149.00",
+                        "currency": "INR",
+                        "stock_status": "in_stock",
+                        "category_code": "burgers",
+                        "category_name": "Burgers",
+                        "updated_at": updated,
+                        "variants": [
+                            {
+                                "variant_id": "alpha-regular",
+                                "variant_name": "Regular",
+                                "product_price": "149.00",
+                                "stock_status": "in_stock",
+                            }
+                        ],
+                        "modifier_groups": [
+                            {
+                                "group_id": "alpha-extras",
+                                "group_name": "Extras",
+                                "required": False,
+                                "min_selections": 0,
+                                "max_selections": 1,
+                                "options": [
+                                    {
+                                        "option_id": "alpha-cheese",
+                                        "option_name": "Cheese",
+                                        "price_adjustment": "15.00",
+                                        "stock_status": "in_stock",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        else:
+            payload = {
+                "merchant": {"id": merchant.external_merchant_id},
+                "location": {
+                    "id": store.external_store_id,
+                    "currency": "INR",
+                },
+                "catalog": {
+                    "version": "beta-v2",
+                    "updated_at": updated,
+                    "products": [
+                        {
+                            "item": {
+                                "sku": "real-beta-product",
+                                "label": "Beta Test Wrap",
+                                "details": "Real Beta adapter payload",
+                            },
+                            "amount": {"value": "179.00", "currency": "INR"},
+                            "availability": {"state": "available"},
+                            "taxonomy": {"code": "wraps", "label": "Wraps"},
+                            "updated": updated,
+                            "variants": [
+                                {
+                                    "variant": {
+                                        "sku": "beta-regular",
+                                        "label": "Regular",
+                                    },
+                                    "amount": {
+                                        "value": "179.00",
+                                        "currency": "INR",
+                                    },
+                                    "availability": {"state": "available"},
+                                }
+                            ],
+                            "modifier_sets": [
+                                {
+                                    "selection": {
+                                        "code": "beta-extras",
+                                        "label": "Extras",
+                                        "required": False,
+                                        "min": 0,
+                                        "max": 1,
+                                    },
+                                    "choices": [
+                                        {
+                                            "option": {
+                                                "code": "beta-cheese",
+                                                "label": "Cheese",
+                                            },
+                                            "surcharge": {
+                                                "value": "12.00",
+                                                "currency": "INR",
+                                            },
+                                            "availability": {"state": "available"},
+                                        }
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                },
+            }
+
+        def handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json=payload,
+                headers={"Content-Type": "application/json"},
+            )
+
+        def client_factory(url: str, **kwargs: Any):
+            return PartnerHttpClient(
+                url,
+                transport=httpx.MockTransport(handler),
+                **kwargs,
+            )
+
+        service = CatalogIngestionService(
+            db,
+            adapter_resolver=get_partner_adapter,
+            client_factory=client_factory,
+            partner_settings=SimpleNamespace(
+                PARTNER_ALPHA_CATALOG_URL="https://alpha.example.test/catalog",
+                PARTNER_BETA_CATALOG_URL="https://beta.example.test/catalog",
+                PARTNER_CONNECT_TIMEOUT_SECONDS=1.0,
+                PARTNER_READ_TIMEOUT_SECONDS=2.0,
+                PARTNER_WRITE_TIMEOUT_SECONDS=1.0,
+                PARTNER_POOL_TIMEOUT_SECONDS=1.0,
+                PARTNER_RESPONSE_MAX_BYTES=65536,
+            ),
+        )
+        configure(db, service, integration, merchant, store, partner_type)
+        run, reused = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"real-adapter-{partner_type}-{uuid.uuid4()}",
+        )
+
+        expected_id = (
+            "real-alpha-product"
+            if partner_type == "alpha"
+            else "real-beta-product"
+        )
+        expected_price = (
+            Decimal("149.00") if partner_type == "alpha" else Decimal("179.00")
+        )
+        assert reused is False
+        assert run.status == "completed"
+        assert run.received_record_count == 1
+        assert run.successful_record_count == 1
+        assert len(run.payload_hash) == 64
+        product = db.scalar(
+            select(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id,
+                CatalogProduct.external_product_id == expected_id,
+            )
+        )
+        assert product is not None
+        assert product.price_amount == expected_price
+        assert product.currency_code == "INR"
+        assert product.source_updated_at == CATALOG_TIME
+        assert product.variants[0].is_available is True
+        assert product.modifier_groups[0].options[0].is_available is True
     finally:
         db.rollback()
         db.close()
