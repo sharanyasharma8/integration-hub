@@ -6,7 +6,6 @@ import logging
 import threading
 import uuid
 from collections.abc import Callable
-from typing import Any
 
 from sqlalchemy import func, text, update
 from sqlalchemy.orm import Session
