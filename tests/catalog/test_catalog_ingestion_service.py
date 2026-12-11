@@ -16,13 +16,7 @@ from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.catalog import (
-    CatalogCategory,
-    CatalogProduct,
-    ModifierGroup,
-    ModifierOption,
-    ProductVariant,
-)
+from app.models.catalog import CatalogProduct
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
 from app.models.integration import Integration
 from app.models.merchant import Merchant
