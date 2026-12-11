@@ -414,11 +414,7 @@ def test_default_adapter_paths_validate_against_account1_canonical_dto():
         "external_merchant_id",
         "external_store_id",
     }
-    if not required_snapshot_fields.issubset(CanonicalCatalogSnapshot.model_fields):
-        pytest.skip(
-            "Waiting for Account 1's revised snapshot identity fields; "
-            "the normalization factory tests assert both values are retained."
-        )
+    assert required_snapshot_fields.issubset(CanonicalCatalogSnapshot.model_fields)
 
     alpha = PartnerAlphaAdapter().normalize(read_fixture("alpha_catalog.json"))
     beta = PartnerBetaAdapter().normalize(read_fixture("beta_catalog.json"))

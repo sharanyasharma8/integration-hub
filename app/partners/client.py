@@ -87,19 +87,16 @@ class PartnerHttpClient:
             raise ValueError("HTTP is allowed only for loopback partner simulators.")
         if max_response_bytes < 1:
             raise ValueError("max_response_bytes must be positive.")
-        if total_timeout is not None and (
-            total_timeout <= 0
-            or total_timeout != total_timeout
-            or total_timeout in {float("inf"), float("-inf")}
-        ):
-            raise ValueError("total_timeout must be finite and positive when supplied.")
+        if total_timeout is not None and total_timeout <= 0:
+            raise ValueError("total_timeout must be positive when supplied.")
 
         self._endpoint_url = endpoint_url.rstrip("/")
         self._max_response_bytes = max_response_bytes
         self._total_timeout = total_timeout
         self._headers = dict(headers or {})
-        # Bound each phase by the overall request deadline as well as checking
-        # the absolute deadline while streaming a potentially slow response.
+        # Keep every individual phase bounded by the overall request budget.
+        # The absolute deadline below additionally catches slow-drip responses
+        # whose individual reads each finish within the per-read timeout.
         if total_timeout is not None:
             connect_timeout = min(connect_timeout, total_timeout)
             read_timeout = min(read_timeout, total_timeout)
@@ -128,7 +125,7 @@ class PartnerHttpClient:
         self.close()
 
     def get_json(self) -> PartnerHttpResult:
-        """Make one GET within its optional wall-clock budget and body-size cap."""
+        """Make one bounded GET and parse at most the configured response body."""
         deadline = (
             None
             if self._total_timeout is None

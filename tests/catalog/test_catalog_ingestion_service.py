@@ -1952,8 +1952,8 @@ def test_completion_outbox_requires_at_least_one_successful_record(
         delete_owner(owner_id)
 
 
-@pytest.mark.parametrize("idempotency_key", ["", "   ", "\t \n"])
-def test_idempotency_key_rejects_empty_and_whitespace_only_values(idempotency_key):
+@pytest.mark.parametrize("idempotency_key", ["", "   ", "\t \n", "x" * 256])
+def test_idempotency_key_rejects_empty_whitespace_only_and_overlong_values(idempotency_key):
     owner_id = None
     db = SessionLocal()
     try:
@@ -1968,6 +1968,28 @@ def test_idempotency_key_rejects_empty_and_whitespace_only_values(idempotency_ke
                 owner_id=owner.id,
                 idempotency_key=idempotency_key,
             )
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_nonempty_idempotency_key_is_preserved_exactly():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        service = make_service(db, StubAdapter([]))
+        configure(db, service, integration, merchant, store)
+        key = "  caller supplied key  "
+        run, reused = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=key,
+        )
+        assert reused is False
+        assert run.request_idempotency_key == key
     finally:
         db.rollback()
         db.close()
@@ -2008,9 +2030,19 @@ def test_category_change_without_new_name_uses_new_external_identifier_as_fallba
                 CatalogProduct.external_product_id == "item-1",
             )
         )
+        categories = {
+            category.external_category_id: category
+            for category in db.scalars(
+                select(CatalogCategory).where(
+                    CatalogCategory.integration_id == integration.id
+                )
+            ).all()
+        }
         assert run.status == "completed"
         assert product.category.external_category_id == "drinks"
-        assert product.category.name == "drinks"
+        assert categories["drinks"].name == "drinks"
+        assert categories["wraps"].name == "Wraps"
+        assert categories["drinks"].id != categories["wraps"].id
     finally:
         db.rollback()
         db.close()
@@ -2140,7 +2172,9 @@ def test_retry_after_beyond_current_budget_defers_replay_without_retrying_early(
         )
         assert run.status == "failed"
         assert run.error_info["error"]["code"] == "partner_retry_deferred"
-        assert run.error_info["retry_count"] == 1
+        assert run.error_info["retry_count"] == 0
+        assert run.error_info["retry_deferred"] is True
+        assert run.error_info["retry_after_seconds"] == 5.0
         due = datetime.fromisoformat(run.error_info["retry_not_before"])
         assert due > datetime.now(timezone.utc)
         assert factory.calls == 1
@@ -2204,3 +2238,138 @@ def test_retry_after_above_backoff_cap_is_respected_before_next_request(monkeypa
         assert delays == [4.0]
     finally:
         db.close()
+
+@pytest.mark.parametrize("retry_after", [0.05, 0.1, 0.5])
+def test_retry_after_short_equal_and_longer_than_local_cap_is_respected(
+    monkeypatch, retry_after: float
+):
+    from app.core.config import settings
+
+    class RateLimitedError(Exception):
+        classification = "rate_limited"
+
+        def __init__(self):
+            self.retry_after_seconds = retry_after
+
+    monkeypatch.setattr(settings, "CATALOG_SYNC_MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS", 0.1)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS", 0.1)
+
+    delays = []
+    db = SessionLocal()
+    try:
+        service = make_service(
+            db,
+            StubAdapter([]),
+            client_factory=ClientFactory(failures=[RateLimitedError()]),
+            sleep=delays.append,
+            random_fn=lambda: 0.0,
+        )
+        payload, retry_count = service._fetch_with_retries("alpha")
+        assert payload == {"catalog": "fixture"}
+        assert retry_count == 1
+        assert delays == [retry_after]
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize(
+    "retry_after",
+    [None, "invalid", float("nan"), float("inf"), -1.0],
+)
+def test_invalid_or_absent_retry_after_uses_bounded_local_backoff(
+    monkeypatch, retry_after
+):
+    from app.core.config import settings
+
+    class TransientError(Exception):
+        classification = "transient"
+
+        def __init__(self):
+            self.retry_after_seconds = retry_after
+
+    monkeypatch.setattr(settings, "CATALOG_SYNC_MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS", 1.0)
+    monkeypatch.setattr(settings, "CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS", 0.25)
+
+    delays = []
+    db = SessionLocal()
+    try:
+        service = make_service(
+            db,
+            StubAdapter([]),
+            client_factory=ClientFactory(failures=[TransientError()]),
+            sleep=delays.append,
+            random_fn=lambda: 0.5,
+        )
+        payload, retry_count = service._fetch_with_retries("alpha")
+        assert payload == {"catalog": "fixture"}
+        assert retry_count == 1
+        assert delays == [0.125]
+    finally:
+        db.close()
+
+
+
+
+def test_loaded_parent_relationship_collections_reflect_child_repopulation_after_clear():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        initial = canonical_product()
+        cleared = canonical_product(
+            updated_at=CATALOG_TIME + timedelta(minutes=1),
+            variants=[],
+            modifier_groups=[],
+        )
+        repopulated = canonical_product(
+            updated_at=CATALOG_TIME + timedelta(minutes=2),
+        )
+        adapter = StubAdapter([
+            make_snapshot([canonical_record(0, initial)]),
+            make_snapshot([canonical_record(0, cleared)]),
+            make_snapshot([canonical_record(0, repopulated)]),
+        ])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+
+        product = None
+        for key in ("children-initial", "children-clear", "children-repopulate"):
+            run, reused = service.sync(
+                integration_id=integration.id,
+                owner_id=owner.id,
+                idempotency_key=f"{key}-{uuid.uuid4()}",
+            )
+            assert reused is False
+            assert run.status == "completed"
+
+            if product is None:
+                product = db.scalar(
+                    select(CatalogProduct).where(
+                        CatalogProduct.integration_id == integration.id,
+                        CatalogProduct.external_product_id == "item-1",
+                    )
+                )
+                assert product is not None
+                # Load all relationships before subsequent updates.
+                assert len(product.variants) == 1
+                assert len(product.modifier_groups) == 1
+                assert len(product.modifier_groups[0].options) == 1
+            elif key == "children-clear":
+                # The same ORM object must observe an explicit collection clear.
+                assert product.variants == []
+                assert product.modifier_groups == []
+            else:
+                # Repopulation must update those already-loaded collections in
+                # the same Session, not only create rows visible after refresh.
+                assert len(product.variants) == 1
+                assert len(product.modifier_groups) == 1
+                assert len(product.modifier_groups[0].options) == 1
+                assert product.variants[0].external_variant_id == "regular"
+                assert product.modifier_groups[0].options[0].external_option_id == "cheese"
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)

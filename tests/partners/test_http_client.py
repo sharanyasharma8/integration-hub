@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import time
 from datetime import datetime, timezone
+import time
 from email.utils import format_datetime
 
 import httpx

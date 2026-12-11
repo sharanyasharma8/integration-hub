@@ -24,6 +24,7 @@ from app.services.catalog_ingestion_service import CatalogIngestionService
 
 def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
     owner_id = None
+    other_owner_id = None
     db = SessionLocal()
     try:
         owner = User(
@@ -34,6 +35,14 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
         db.add(owner)
         db.flush()
         owner_id = owner.id
+        other_owner = User(
+            email=f"{uuid.uuid4()}@example.test",
+            hashed_password="catalog-api-test",
+            full_name="Other Catalog API owner",
+        )
+        db.add(other_owner)
+        db.flush()
+        other_owner_id = other_owner.id
         integration = Integration(owner_id=owner.id, name="Catalog API integration")
         db.add(integration)
         db.flush()
@@ -103,10 +112,19 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
                 return SimpleNamespace(payload={"partner": "fixture"})
 
         class Redis:
+            def __init__(self):
+                self.block_namespace = None
+                self.keys = []
+
             def eval(self, *_args):
+                key = _args[2]
+                self.keys.append(key)
+                if self.block_namespace and f":{self.block_namespace}:" in key:
+                    return 999, 60
                 return 1, 60
 
-        monkeypatch.setattr(rate_limit, "get_redis_connection", lambda: Redis())
+        redis = Redis()
+        monkeypatch.setattr(rate_limit, "get_redis_connection", lambda: redis)
         service = CatalogIngestionService(
             db,
             adapter_resolver=lambda _partner: Adapter(),
@@ -155,6 +173,17 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
             )
             assert arbitrary_endpoint.status_code == 422
 
+            blank_key = client.post(
+                f"/api/v1/integrations/{integration.id}/catalog/sync",
+                headers={"Idempotency-Key": "   "},
+            )
+            overlong_key = client.post(
+                f"/api/v1/integrations/{integration.id}/catalog/sync",
+                headers={"Idempotency-Key": "x" * 256},
+            )
+            assert blank_key.status_code == 422
+            assert overlong_key.status_code == 422
+
             synced = client.post(
                 f"/api/v1/integrations/{integration.id}/catalog/sync",
                 headers={"Idempotency-Key": "catalog-api-request-1"},
@@ -164,11 +193,30 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
             assert synced.json()["status"] == "completed"
             assert "request_identity" not in synced.json()["error_info"]
 
+            replay_path = (
+                f"/api/v1/integrations/{integration.id}/catalog/"
+                f"ingestions/{run_id}/replay"
+            )
+            redis.block_namespace = "catalog:replay"
+            rate_limited_replay = client.post(replay_path)
+            assert rate_limited_replay.status_code == 429
+
+            redis.block_namespace = None
+            app.dependency_overrides[get_current_user] = lambda: other_owner
+            foreign_replay = client.post(replay_path)
+            assert foreign_replay.status_code == 404
+            app.dependency_overrides[get_current_user] = lambda: owner
+
+            replayed = client.post(replay_path)
+            assert replayed.status_code == 200
+            assert replayed.json()["replay_of_run_id"] == run_id
+            assert any(":catalog:replay:" in key for key in redis.keys)
+
             history = client.get(
                 f"/api/v1/integrations/{integration.id}/catalog/ingestions"
             )
             assert history.status_code == 200
-            assert history.json()["meta"]["total"] == 1
+            assert history.json()["meta"]["total"] == 2
 
             detail = client.get(
                 f"/api/v1/integrations/{integration.id}/catalog/ingestions/{run_id}"
@@ -199,13 +247,14 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
     finally:
         db.rollback()
         db.close()
-        if owner_id is not None:
-            cleanup = SessionLocal()
-            try:
-                cleanup.execute(delete(User).where(User.id == owner_id))
-                cleanup.commit()
-            finally:
-                cleanup.close()
+        for cleanup_owner_id in (owner_id, other_owner_id):
+            if cleanup_owner_id is not None:
+                cleanup = SessionLocal()
+                try:
+                    cleanup.execute(delete(User).where(User.id == cleanup_owner_id))
+                    cleanup.commit()
+                finally:
+                    cleanup.close()
 
 
 def test_catalog_connection_route_does_not_allow_cross_owner_integration(monkeypatch):
