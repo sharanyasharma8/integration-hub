@@ -26,10 +26,10 @@ PR #12's current head is
 latest head. PR #12 remains draft/open and GitHub currently reports it as
 not mergeable; its dependency alignment must be resolved before merge.
 
-PR #9's current head is
-`565007510cac94f1f67d2aa2ba6efb5a09a7d906`. Its code/test head is
-`66d9880de681ee04990748e94db1264557ba9679`; subsequent commits after
-that point are documentation-only. Integrated CI run
+PR #9's current head is the latest commit on
+`feature/catalog-acceptance-operations`; its code/test head is
+`66d9880de681ee04990748e94db1264557ba9679`, with documentation-only commits
+since that point. Integrated CI run
 [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
 passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
 and all **20 Java-worker tests** on the integrated code/test head. Both jobs
