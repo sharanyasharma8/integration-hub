@@ -46,12 +46,12 @@ passed 171 Python tests, 79% repository coverage and 20 Java tests.
 | [#9](https://github.com/sharanyasharma8/integration-hub/pull/9) | Catalog E2E acceptance, metrics reconciliation, demo setup and docs | Code/test head `66d9880` passed CI 48802872716 (299 Python, 86% coverage, 0 skips, 20 Java); later docs-only commits still need CI | Draft, not merged |
 
 The dependency chain is now PR #13 → PR #12 → PR #9; PRs #10 and #11 are
-already merged into main. PR #9's exact integrated head has a green CI run:
-299 Python tests passed with 86% repository coverage and no skipped tests;
-the Java worker job passed all 20 tests. This run includes the real partner
-adapters, PostgreSQL ingestion service, Alpha/Beta HTTP simulator acceptance,
-transaction/outbox failure handling and Prometheus parser/database reconciliation.
-The feature PRs remain unmerged, so these capabilities are not yet on main.
+already merged into main. Integrated CI run 48802872716 passed 299 Python
+tests with 86% repository coverage, zero skips and all 20 Java-worker tests
+on code/test head `66d9880`. Documentation-only commits have since advanced
+PR #9; the exact current head still needs CI. PR #12 also needs its base
+reconciled with the latest PR #13 head before the stack can be merged. The
+feature PRs remain unmerged, so these capabilities are not yet on main.
 
 Main's own CI result and the feature-branch result are separate evidence.
 Do not combine their test counts into a single main result.
