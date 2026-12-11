@@ -123,7 +123,8 @@ def test_beta_nested_mapping_and_missing_description_presence() -> None:
         }
     ]
     partial = PartnerBetaAdapter(snapshot_factory=identity_factory).normalize(beta_payload)
-    assert "details" not in partial["products"][0]["present_fields"]
+    assert "item.details" not in partial["products"][0]["present_fields"]
+    assert "item.label" in partial["products"][0]["present_fields"]
     assert partial["products"][0]["description"] is None
 
 
@@ -195,22 +196,15 @@ def test_missing_descriptions_are_not_treated_as_missing_product_names() -> None
 
 
 @pytest.mark.parametrize(
-    ("adapter", "payload"),
+    ("adapter", "fixture"),
     [
-        (PartnerAlphaAdapter, {"merchant_id": "m", "store_id": "s", "schema_version": "alpha-v9", "items": []}),
-        (
-            PartnerBetaAdapter,
-            {
-                "merchant": {"id": "m"},
-                "location": {"id": "s"},
-                "catalog": {"version": "beta-v9", "products": []},
-            },
-        ),
+        (PartnerAlphaAdapter, "alpha_unsupported_version.json"),
+        (PartnerBetaAdapter, "beta_unsupported_version.json"),
     ],
 )
-def test_unsupported_schema_versions_are_permanent(adapter: Any, payload: dict[str, Any]) -> None:
+def test_unsupported_schema_versions_are_permanent(adapter: Any, fixture: str) -> None:
     with pytest.raises(UnsupportedPartnerSchemaError):
-        adapter(snapshot_factory=identity_factory).normalize(payload)
+        adapter(snapshot_factory=identity_factory).normalize(read_fixture(fixture))
 
 
 @pytest.mark.parametrize(

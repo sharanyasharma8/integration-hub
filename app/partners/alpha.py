@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:
+    from app.schemas.catalog import CanonicalCatalogSnapshot
 
 from app.partners.normalization import normalize_snapshot, require_object
 
@@ -21,7 +24,7 @@ class PartnerAlphaAdapter:
     def __init__(self, snapshot_factory: Callable[[dict[str, Any]], Any] | None = None) -> None:
         self._snapshot_factory = snapshot_factory
 
-    def normalize(self, payload: object) -> Any:
+    def normalize(self, payload: object) -> CanonicalCatalogSnapshot:
         root = require_object(payload, self.partner_type)
         if "items" not in root:
             from app.partners.errors import PartnerFailureClassification, PartnerPayloadError

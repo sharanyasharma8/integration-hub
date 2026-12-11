@@ -222,8 +222,36 @@ def normalize_snapshot(
             raw_record=raw_copy,
         )
 
-        category_code = parsed.get("category_code")
-        if category_code and str(category_code).lower() not in KNOWN_CATEGORY_CODES:
+        description_value = parsed.get("description")
+        if isinstance(description_value, str):
+            description = description_value.strip() or None
+        elif description_value is None:
+            description = None
+        else:
+            description = None
+            _issue(
+                issues,
+                code="invalid_description",
+                message="Product description must be text or null.",
+                record_index=index,
+                partner_record_id=product_id,
+                field="description",
+                raw_record=raw_copy,
+            )
+
+        category_value = parsed.get("category_code")
+        category_code = (
+            category_value.strip().lower()
+            if isinstance(category_value, str) and category_value.strip()
+            else None
+        )
+        category_name_value = parsed.get("category_name")
+        category_name = (
+            category_name_value.strip()
+            if isinstance(category_name_value, str) and category_name_value.strip()
+            else None
+        )
+        if category_code and category_code not in KNOWN_CATEGORY_CODES:
             _issue(
                 issues,
                 code="unknown_category",
@@ -250,13 +278,13 @@ def normalize_snapshot(
         normalized = {
             "partner_product_id": product_id.strip(),
             "name": product_name.strip(),
-            "description": parsed.get("description"),
+            "description": description,
             "price": price,
             "currency": currency,
             "availability": availability,
             "category": {
                 "code": category_code,
-                "name": parsed.get("category_name"),
+                "name": category_name,
             },
             "updated_at": updated_at,
             "present_fields": sorted(set(parsed.get("present_fields") or [])),
@@ -370,13 +398,38 @@ def _normalize_variants(
             )
         currency_value = value.get("currency") or fallback_currency
         currency = currency_value.upper() if isinstance(currency_value, str) else None
+        if not currency or len(currency) != 3 or not currency.isalpha():
+            _issue(
+                issues,
+                code="invalid_variant_currency",
+                message="Variant currency must be a three-letter alphabetic code.",
+                record_index=product_index,
+                partner_record_id=product_id,
+                field=f"variants[{variant_index}].currency",
+                raw_record=value.get("raw_record", value),
+            )
+            currency = None
+        variant_fields = set(value.get("present_fields") or [])
+        variant_availability = value.get("availability") or "unknown"
+        if variant_availability == "unknown" and {
+            "stock_status", "availability.state"
+        }.intersection(variant_fields):
+            _issue(
+                issues,
+                code="invalid_variant_availability",
+                message="Variant availability value is unsupported.",
+                record_index=product_index,
+                partner_record_id=product_id,
+                field=f"variants[{variant_index}].availability",
+                raw_record=value.get("raw_record", value),
+            )
         output.append({
             "partner_variant_id": variant_id.strip(),
             "name": name.strip(),
             "price": price,
             "currency": currency,
-            "availability": value.get("availability") or "unknown",
-            "present_fields": sorted(set(value.get("present_fields") or [])),
+            "availability": variant_availability,
+            "present_fields": sorted(variant_fields),
             "raw_record": value.get("raw_record", value),
         })
     return output
@@ -465,9 +518,18 @@ def _normalize_modifier_groups(
                     raw_record=option.get("raw_record", option),
                 )
                 continue
-            adjustment = _decimal(option.get("price_adjustment_value"))
+            adjustment_value = option.get("price_adjustment_value")
+            adjustment = Decimal("0") if adjustment_value is None else _decimal(adjustment_value)
             if adjustment is None:
-                adjustment = Decimal("0")
+                _issue(
+                    issues,
+                    code="invalid_modifier_price_adjustment",
+                    message="Modifier price adjustment is not a finite decimal amount.",
+                    record_index=product_index,
+                    partner_record_id=product_id,
+                    field=f"modifier_groups[{group_index}].options[{option_index}].price_adjustment",
+                    raw_record=option.get("raw_record", option),
+                )
             adjustment_currency = option.get("currency") or fallback_currency
             options.append({
                 "partner_option_id": option_id.strip(),

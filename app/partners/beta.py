@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:
+    from app.schemas.catalog import CanonicalCatalogSnapshot
 
 from app.partners.normalization import normalize_snapshot, require_object
 
@@ -22,7 +25,7 @@ class PartnerBetaAdapter:
     def __init__(self, snapshot_factory: Callable[[dict[str, Any]], Any] | None = None) -> None:
         self._snapshot_factory = snapshot_factory
 
-    def normalize(self, payload: object) -> Any:
+    def normalize(self, payload: object) -> CanonicalCatalogSnapshot:
         root = require_object(payload, self.partner_type)
         merchant = root.get("merchant")
         location = root.get("location")
@@ -99,7 +102,12 @@ class PartnerBetaAdapter:
                     "availability": self.availability_mapping.get(
                         str(variant_availability.get("state", "")).lower(), "unknown"
                     ),
-                    "present_fields": list(variant.keys()),
+                    "present_fields": [
+                        *variant.keys(),
+                        *[f"variant.{key}" for key in identity],
+                        *[f"amount.{key}" for key in variant_amount],
+                        *[f"availability.{key}" for key in variant_availability],
+                    ],
                     "raw_record": dict(variant),
                 })
 
@@ -152,7 +160,11 @@ class PartnerBetaAdapter:
                         "name": option.get("label"),
                         "price_adjustment_value": surcharge.get("value", "0"),
                         "currency": surcharge.get("currency") or default_currency,
-                        "present_fields": list(choice.keys()),
+                        "present_fields": [
+                            *choice.keys(),
+                            *[f"option.{key}" for key in option],
+                            *[f"surcharge.{key}" for key in surcharge],
+                        ],
                         "raw_record": dict(choice),
                     })
                 normalized_groups.append({
@@ -162,7 +174,10 @@ class PartnerBetaAdapter:
                     "min_selections": selection.get("min"),
                     "max_selections": selection.get("max"),
                     "options": options,
-                    "present_fields": list(group.keys()),
+                    "present_fields": [
+                        *group.keys(),
+                        *[f"selection.{key}" for key in selection],
+                    ],
                     "raw_record": dict(group),
                 })
 
@@ -176,7 +191,13 @@ class PartnerBetaAdapter:
                 "category_code": taxonomy.get("code"),
                 "category_name": taxonomy.get("label"),
                 "updated_at": record.get("updated"),
-                "present_fields": list(record.keys()),
+                "present_fields": [
+                    *record.keys(),
+                    *[f"item.{key}" for key in item],
+                    *[f"amount.{key}" for key in amount],
+                    *[f"availability.{key}" for key in availability],
+                    *[f"taxonomy.{key}" for key in taxonomy],
+                ],
                 "raw_record": dict(record),
                 "variants": normalized_variants,
                 "modifier_groups": normalized_groups,

@@ -136,7 +136,7 @@ class PartnerHttpClient:
                         status_code=status,
                         retry_after_seconds=retry_after,
                     )
-                if 500 <= status <= 599:
+                if status in {408, 425} or 500 <= status <= 599:
                     raise PartnerTransportError(
                         f"Partner returned HTTP {status}.",
                         PartnerFailureClassification.TRANSIENT,
