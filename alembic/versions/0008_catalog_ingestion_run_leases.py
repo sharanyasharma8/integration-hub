@@ -1,6 +1,6 @@
 """Add fenced leases to synchronous catalog ingestion runs.
 
-Revision ID: 0008_catalog_ingestion_run_leases
+Revision ID: 0008_catalog_ingest_lease
 Revises: 0007_catalog_integrity
 """
 from typing import Sequence, Union
