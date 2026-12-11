@@ -512,7 +512,10 @@ def _normalize_variants(
                 available = _availability_bool(
                     raw_availability, availability_mapping
                 )
-                if available is None and raw_availability not in {"unknown"}:
+                if available is None and not (
+                        isinstance(raw_availability, str)
+                        and raw_availability.strip().lower() == "unknown"
+                    ):
                     _add_error(
                         errors,
                         "invalid_variant_availability",
