@@ -113,7 +113,8 @@ def _apply_deadline_to_httpx_response(response: httpx.Response, deadline: float)
     get_json; the production default HTTPTransport uses the wrapped HTTP/1.1
     network stream.
     """
-    response_stream = getattr(response.stream, "_httpcore_stream", None)
+    bound_stream = getattr(response.stream, "_stream", response.stream)
+    response_stream = getattr(bound_stream, "_httpcore_stream", None)
     connection_stream = getattr(response_stream, "_stream", None)
     connection = getattr(connection_stream, "_connection", None)
     network_stream = getattr(connection, "_network_stream", None)
