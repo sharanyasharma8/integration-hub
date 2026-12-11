@@ -26,12 +26,16 @@ environment's partner settings. Alpha/Beta endpoints are deterministic
 simulators; no live merchant provider connectivity or production deployment is
 claimed.
 
-**Important unresolved reliability boundary:** a process crash after durable
-run reservation can leave a catalog run in processing. There is currently no
-catalog lease/fencing mechanism or stale-run recovery command. Replay only
-accepts terminal runs. Do not manually change run status or manufacture
-completion/outbox data in SQL; retain the run ID and use the separately tracked
-catalog recovery implementation once it is merged and deployed.
+**Recovery is implemented in this code branch but must be deployed and
+scheduled before operational use.** Migration 0008 adds a database-backed
+lease and fencing token to processing runs. The recovery command is described
+in Section 9 and in `docs/CATALOG_INGESTION_RECOVERY.md`. It only terminalizes
+runs whose lease is expired according to the PostgreSQL clock. It never
+automatically retries a partner request or emits a successful completion event.
+
+Do not manually change run status, lease tokens or manufacture completion/
+outbox data in SQL. Use the controlled recovery command after migration 0008
+and the corresponding application revision are deployed.
 
 The SQL in this document is read-only unless explicitly labelled. Never write
 directly to catalog tables to repair an ingestion result. Use the authenticated
@@ -495,3 +499,64 @@ following against merged code and passing tests:
 - Redis interruption and worker restart tests for catalog-linked outbox events,
   if that connection is implemented.
 - Data retention and access policy for JSONB source snapshots and raw records.
+
+## 9. Abandoned processing-run recovery
+
+### Understand the lease
+
+A newly reserved processing run receives a UUID fencing token and a database
+expiry. The live sync/replay request renews the lease on a separate database
+session while partner I/O and snapshot processing are active. The default TTL
+is 300 seconds and configuration validation requires it to exceed the maximum
+configured partner-fetch budget by at least 30 seconds.
+
+The final product/audit/outbox transaction locks the run using its exact token
+before writing and clears the token in the same transaction as the terminal
+status. A request that resumes after a recovery decision cannot write products
+or overwrite the recovered run.
+
+### Preview candidates
+
+Run this from the deployed application revision with its normal database
+environment:
+
+```bash
+PYTHONPATH=. python scripts/recover_abandoned_catalog_runs.py --dry-run --limit 100
+```
+
+Review the emitted run IDs, integration IDs, partner types and lease expiries.
+The command is read-only in dry-run mode.
+
+### Recover an approved batch
+
+```bash
+PYTHONPATH=. python scripts/recover_abandoned_catalog_runs.py --limit 100
+```
+
+The operation selects expired processing rows using PostgreSQL row locks with
+`SKIP LOCKED`. It atomically marks runs failed with
+`abandoned_run_recovered`, reconciles per-record audit outcomes and counts,
+clears the lease, and preserves the actual retry count. Missing durable audit
+rows are represented by failed placeholders without invented partner payloads
+or product IDs. No partner request is issued and no success outbox event is
+created. Repeated invocation is safe.
+
+The metrics endpoint exposes
+`integrationhub_catalog_abandoned_runs_recovered_total`. The command returns
+the exact run identifiers in JSON for incident tracking.
+
+### Schedule and rollout
+
+The repository intentionally does not add a scheduler dependency. Configure
+the deployed environment's existing cron/scheduler to execute the recovery
+command periodically. With a 300-second default lease, a one-minute cadence is
+a reasonable starting point. Use dry-run mode during rollout and monitor the
+recovered-run metric and audit details.
+
+Do not call this production-operational until all of the following are true:
+1. Alembic reports migration 0008 as current.
+2. The matching application revision is deployed.
+3. The recovery command has been scheduled in the target environment.
+4. A controlled expired-run recovery drill has been completed against
+   PostgreSQL, including confirming that no completion event is emitted.
+
