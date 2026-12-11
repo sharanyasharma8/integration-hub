@@ -230,3 +230,49 @@ def test_missing_and_invalid_timestamps_are_reported_without_losing_products() -
     assert snapshot["catalog_updated_at"] is None
     assert "invalid_or_missing_catalog_timestamp" in codes
     assert any(item["partner_product_id"] == "beta-dup" for item in snapshot["products"])
+
+
+
+def test_negative_product_price_is_reported_as_invalid():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0]["product_price"] = "-1.00"
+
+    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
+
+    assert "invalid_price" in {item["code"] for item in snapshot["errors"]}
+    assert snapshot["products"][0]["price"] is None
+
+
+def test_modifier_selection_limits_and_required_flag_are_validated():
+    payload = read_fixture("alpha_equivalent.json")
+    group = payload["items"][0]["modifier_groups"][0]
+    group["required"] = "false"
+    group["min_selections"] = 3
+    group["max_selections"] = 1
+
+    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
+
+    codes = {item["code"] for item in snapshot["errors"]}
+    assert "invalid_modifier_required" in codes
+    assert "invalid_modifier_selection_limits" in codes
+    assert snapshot["products"][0]["modifier_groups"][0]["required"] is False
+    assert snapshot["products"][0]["modifier_groups"][0]["min_selections"] == 0
+    assert snapshot["products"][0]["modifier_groups"][0]["max_selections"] == 1
+
+
+def test_negative_modifier_adjustment_is_valid_and_preserved():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0]["modifier_groups"][0]["options"][0]["price_adjustment"] = "-5.00"
+
+    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
+
+    assert snapshot["products"][0]["modifier_groups"][0]["options"][0]["price_adjustment"] == Decimal("-5.00")
+
+
+def test_non_ascii_currency_code_is_rejected():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0]["currency"] = "₹₹₹"
+
+    snapshot = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(payload)
+
+    assert "invalid_currency" in {item["code"] for item in snapshot["errors"]}
