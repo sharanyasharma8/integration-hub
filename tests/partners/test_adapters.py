@@ -104,6 +104,20 @@ def test_canonical_field_presence_and_original_partner_records_are_preserved():
     }
     assert alpha_product["present_fields"] == expected_presence
     assert beta_product["present_fields"] == expected_presence
+    canonical_fields = {
+        "product_name",
+        "description",
+        "price_amount",
+        "currency_code",
+        "availability_status",
+        "external_category_id",
+        "category_name",
+        "source_updated_at",
+        "variants",
+        "modifier_groups",
+    }
+    assert set(alpha_product).intersection(canonical_fields) == alpha_product["present_fields"]
+    assert set(beta_product).intersection(canonical_fields) == beta_product["present_fields"]
     assert alpha_record["raw_payload"] == alpha_payload["items"][0]
     assert beta_record["raw_payload"] == beta_payload["catalog"]["products"][0]
 
@@ -489,22 +503,28 @@ def test_explicit_null_description_is_preserved_as_an_explicit_clear():
     assert "description" in product["present_fields"]
 
 
-def test_omitted_and_explicitly_empty_variants_are_distinct():
+def test_omitted_and_explicitly_empty_variants_and_modifiers_are_distinct():
     payload = read_fixture("alpha_equivalent.json")
     payload["items"][0].pop("variants")
+    payload["items"][0].pop("modifier_groups")
     omitted = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
         payload
     )["records"][0]["product"]
 
     payload["items"][0]["variants"] = []
+    payload["items"][0]["modifier_groups"] = []
     empty = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
         payload
     )["records"][0]["product"]
 
     assert "variants" not in omitted
     assert "variants" not in omitted["present_fields"]
+    assert "modifier_groups" not in omitted
+    assert "modifier_groups" not in omitted["present_fields"]
     assert empty["variants"] == []
     assert "variants" in empty["present_fields"]
+    assert empty["modifier_groups"] == []
+    assert "modifier_groups" in empty["present_fields"]
 
 
 def test_external_partner_merchant_and_store_ids_are_retained_in_snapshot_data():
@@ -702,3 +722,16 @@ def test_explicit_null_beta_amount_currency_is_not_replaced_by_location_fallback
         error["code"] == "invalid_currency"
         for error in record["adapter_errors"]
     )
+
+
+
+def test_explicit_empty_description_is_preserved_as_a_supplied_value():
+    payload = read_fixture("alpha_equivalent.json")
+    payload["items"][0]["description"] = ""
+
+    product = PartnerAlphaAdapter(snapshot_factory=identity_factory).normalize(
+        payload
+    )["records"][0]["product"]
+
+    assert product["description"] == ""
+    assert "description" in product["present_fields"]
