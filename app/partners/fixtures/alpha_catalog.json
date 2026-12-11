@@ -1,0 +1,104 @@
+{
+  "merchant_id": "merchant-alpha-01",
+  "store_id": "store-alpha-01",
+  "schema_version": "alpha-v1",
+  "catalog_updated_at": "2026-12-11T10:00:00Z",
+  "items": [
+    {
+      "product_id": "alpha-100",
+      "product_name": "Classic Burger",
+      "description": "Beef burger with lettuce and tomato",
+      "product_price": "249.00",
+      "currency": "INR",
+      "stock_status": "in_stock",
+      "category_code": "burgers",
+      "category_name": "Burgers",
+      "updated_at": "2026-12-11T09:55:00Z",
+      "variants": [
+        {
+          "variant_id": "alpha-100-single",
+          "variant_name": "Single patty",
+          "product_price": "249.00",
+          "currency": "INR",
+          "stock_status": "in_stock"
+        },
+        {
+          "variant_id": "alpha-100-double",
+          "variant_name": "Double patty",
+          "product_price": "319.00",
+          "currency": "INR",
+          "stock_status": "in_stock"
+        }
+      ],
+      "modifier_groups": [
+        {
+          "group_id": "alpha-100-addons",
+          "group_name": "Add-ons",
+          "required": false,
+          "min_selections": 0,
+          "max_selections": 2,
+          "options": [
+            {
+              "option_id": "alpha-extra-cheese",
+              "option_name": "Extra cheese",
+              "price_adjustment": "25.00",
+              "currency": "INR"
+            },
+            {
+              "option_id": "alpha-extra-patty",
+              "option_name": "Extra patty",
+              "price_adjustment": "70.00",
+              "currency": "INR"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "product_id": "alpha-101",
+      "product_name": "Masala Fries",
+      "description": "Crispy fries tossed with house masala",
+      "product_price": "99.00",
+      "currency": "INR",
+      "stock_status": "in_stock",
+      "category_code": "sides",
+      "category_name": "Sides",
+      "updated_at": "2026-12-11T09:52:00Z",
+      "modifier_groups": [
+        {
+          "group_id": "alpha-101-size",
+          "group_name": "Choose a size",
+          "required": true,
+          "min_selections": 1,
+          "max_selections": 1,
+          "options": [
+            {
+              "option_id": "alpha-101-regular",
+              "option_name": "Regular",
+              "price_adjustment": "0.00",
+              "currency": "INR"
+            },
+            {
+              "option_id": "alpha-101-large",
+              "option_name": "Large",
+              "price_adjustment": "40.00",
+              "currency": "INR"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "product_id": "alpha-102",
+      "product_name": "Cold Coffee",
+      "product_price": "129.00",
+      "currency": "INR",
+      "stock_status": "out_of_stock",
+      "category_code": "drinks",
+      "category_name": "Beverages",
+      "updated_at": "2026-12-11T09:50:00Z",
+      "variants": [],
+      "modifier_groups": []
+    }
+  ]
+}

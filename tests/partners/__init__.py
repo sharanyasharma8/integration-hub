@@ -1,0 +1,1 @@
+"""Partner adapter and transport tests."""

@@ -1,0 +1,134 @@
+{
+  "merchant": {
+    "id": "merchant-beta-edge"
+  },
+  "location": {
+    "id": "store-beta-edge",
+    "currency": "INR"
+  },
+  "catalog": {
+    "version": "beta-v2",
+    "products": [
+      {
+        "item": {
+          "sku": "beta-dup",
+          "label": "Same Item"
+        },
+        "amount": {
+          "value": "10.00",
+          "currency": "INR"
+        },
+        "availability": {
+          "state": "available"
+        },
+        "taxonomy": {
+          "code": "sides",
+          "label": "Sides"
+        },
+        "updated": "2026-12-11T09:00:00Z"
+      },
+      {
+        "item": {
+          "sku": "beta-dup",
+          "label": "Conflicting Item"
+        },
+        "amount": {
+          "value": "12.00",
+          "currency": "INR"
+        },
+        "availability": {
+          "state": "available"
+        },
+        "taxonomy": {
+          "code": "sides",
+          "label": "Sides"
+        }
+      },
+      {
+        "item": {
+          "label": "Missing SKU"
+        },
+        "amount": {
+          "value": "10.00",
+          "currency": "INR"
+        },
+        "availability": {
+          "state": "available"
+        },
+        "taxonomy": {
+          "code": "wraps",
+          "label": "Wraps"
+        }
+      },
+      {
+        "item": {
+          "sku": "no-label"
+        },
+        "amount": {
+          "value": "10.00",
+          "currency": "INR"
+        },
+        "availability": {
+          "state": "available"
+        }
+      },
+      {
+        "item": {
+          "sku": "invalid-amount",
+          "label": "Invalid Amount"
+        },
+        "amount": {
+          "value": "NaN",
+          "currency": "INR"
+        },
+        "availability": {
+          "state": "available"
+        },
+        "taxonomy": {
+          "code": "unknown-taxonomy",
+          "label": "Unknown"
+        }
+      },
+      {
+        "item": {
+          "sku": "invalid-state",
+          "label": "Invalid State"
+        },
+        "amount": {
+          "value": "10.00",
+          "currency": "INR"
+        },
+        "availability": {
+          "state": "maybe"
+        }
+      },
+      {
+        "item": {
+          "sku": "nested-malformed",
+          "label": "Nested Malformed"
+        },
+        "amount": {
+          "value": "10.00",
+          "currency": "INR"
+        },
+        "availability": {
+          "state": "available"
+        },
+        "variants": [
+          {
+            "variant": "not-an-object"
+          }
+        ],
+        "modifier_sets": [
+          {
+            "selection": {
+              "code": "g1",
+              "label": "Required"
+            },
+            "choices": "not-an-array"
+          }
+        ]
+      }
+    ]
+  }
+}
