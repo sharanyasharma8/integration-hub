@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socket
 import threading
 import time
 
@@ -296,6 +297,10 @@ def test_total_timeout_detects_but_does_not_cancel_trickling_response_headers() 
     class TricklingHeaderHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
+        def setup(self) -> None:
+            super().setup()
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
         def do_GET(self) -> None:
             # Each byte arrives well within the per-read inactivity timeout,
             # but the complete header block takes longer than total_timeout.
@@ -309,7 +314,7 @@ def test_total_timeout_detects_but_does_not_cancel_trickling_response_headers() 
             for byte in header:
                 self.wfile.write(bytes((byte,)))
                 self.wfile.flush()
-                time.sleep(0.01)
+                time.sleep(0.005)
             self.wfile.write(b'{"items":[]}')
             self.wfile.flush()
 
