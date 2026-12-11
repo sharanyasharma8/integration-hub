@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Callable
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -52,6 +52,10 @@ from app.repositories.catalog_repository import CatalogRepository
 from app.repositories.webhook_repository import (
     WebhookDeliveryRepository,
     WebhookRepository,
+)
+from app.services.catalog_ingestion_lease import (
+    CatalogRunLeaseHeartbeat,
+    CatalogRunLeaseLostError,
 )
 from app.services.catalog_quality import (
     CatalogRecordRejected,
@@ -370,64 +374,76 @@ class CatalogIngestionService:
             partner_schema_version=connection.partner_schema_version,
             request_identity=identity,
             partner_type=connection.partner_type,
+            lease_ttl_seconds=int(settings.CATALOG_SYNC_LEASE_TTL_SECONDS),
         )
         if not created:
             return run, True
 
-        run_started = self.monotonic()
-        retry_count = 0
-        raw_payload: Any | None = None
-        snapshot: Any | None = None
-        self._touch_connection(connection, successful=False)
-        try:
-            raw_payload, retry_count = self._fetch_with_retries(connection.partner_type)
-            snapshot = adapter.normalize(raw_payload)
-            self._validate_snapshot_identity(
-                snapshot=snapshot,
-                adapter_partner_type=getattr(adapter, "partner_type", None),
-                connection=connection,
-                merchant_external_id=merchant.external_merchant_id,
-                store_external_id=store.external_store_id,
-            )
-            result = self._ingest_snapshot(
-                run=run,
-                connection=connection,
-                snapshot=snapshot,
-                raw_payload=raw_payload,
-                retry_count=retry_count,
-                replay_of_run_id=None,
-            )
-            CATALOG_INGESTION_DURATION.labels(
-                partner_type=connection.partner_type,
-                status=result.status,
-            ).observe(max(0.0, self.monotonic() - run_started))
-            return result, False
-        except Exception as exc:
-            retry_count = max(
-                retry_count,
-                int(getattr(exc, "catalog_retry_count", 0)),
-            )
-            run = self._finalize_failed_run(
-                run=run,
-                connection=connection,
-                retry_count=retry_count,
-                error_code=self._safe_error_code(exc),
-                message=self._safe_error_message(exc),
-                raw_payload=raw_payload,
-                received_record_count=len(snapshot.records) if snapshot is not None else 0,
-                transaction_failure=isinstance(exc, CatalogTransactionCommitError),
-                source_records=list(snapshot.records) if snapshot is not None else [],
-                record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
-                retry_not_before=getattr(exc, "retry_not_before", None),
-                retry_after_seconds=getattr(exc, "retry_after_seconds", None),
-            )
-            CATALOG_INGESTION_DURATION.labels(
-                partner_type=connection.partner_type,
-                status="failed",
-            ).observe(max(0.0, self.monotonic() - run_started))
-            return run, False
-
-    def _fetch_with_retries(self, partner_type: str) -> tuple[Any, int]:
+        lease_token = run.lease_token
+        if lease_token is None:
+            raise CatalogRunLeaseLostError("New catalog run reservation did not include a lease token.")
+        heartbeat = CatalogRunLeaseHeartbeat(
+            run_id=run.id,
+            lease_token=lease_token,
+            lease_ttl_seconds=int(settings.CATALOG_SYNC_LEASE_TTL_SECONDS),
+        )
+        with heartbeat:
+            run_started = self.monotonic()
+            retry_count = 0
+            raw_payload: Any | None = None
+            snapshot: Any | None = None
+            self._touch_connection(connection, successful=False)
+            try:
+                raw_payload, retry_count = self._fetch_with_retries(connection.partner_type)
+                snapshot = adapter.normalize(raw_payload)
+                self._validate_snapshot_identity(
+                    snapshot=snapshot,
+                    adapter_partner_type=getattr(adapter, "partner_type", None),
+                    connection=connection,
+                    merchant_external_id=merchant.external_merchant_id,
+                    store_external_id=store.external_store_id,
+                )
+                result = self._ingest_snapshot(
+                    run=run,
+                    connection=connection,
+                    snapshot=snapshot,
+                    raw_payload=raw_payload,
+                    retry_count=retry_count,
+                    replay_of_run_id=None,
+                    lease_token=lease_token,
+                )
+                CATALOG_INGESTION_DURATION.labels(
+                    partner_type=connection.partner_type,
+                    status=result.status,
+                ).observe(max(0.0, self.monotonic() - run_started))
+                return result, False
+            except Exception as exc:
+                retry_count = max(
+                    retry_count,
+                    int(getattr(exc, "catalog_retry_count", 0)),
+                )
+                run = self._finalize_failed_run(
+                    run=run,
+                    connection=connection,
+                    retry_count=retry_count,
+                    lease_token=lease_token,
+                    error_code=self._safe_error_code(exc),
+                    message=self._safe_error_message(exc),
+                    raw_payload=raw_payload,
+                    received_record_count=len(snapshot.records) if snapshot is not None else 0,
+                    transaction_failure=isinstance(exc, CatalogTransactionCommitError),
+                    source_records=list(snapshot.records) if snapshot is not None else [],
+                    record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
+                    retry_not_before=getattr(exc, "retry_not_before", None),
+                    retry_after_seconds=getattr(exc, "retry_after_seconds", None),
+                )
+                CATALOG_INGESTION_DURATION.labels(
+                    partner_type=connection.partner_type,
+                    status="failed",
+                ).observe(max(0.0, self.monotonic() - run_started))
+                return run, False
+    
+        def _fetch_with_retries(self, partner_type: str) -> tuple[Any, int]:
         partner_config = self._get_partner_settings()
         endpoint_attr = f"PARTNER_{partner_type.upper()}_CATALOG_URL"
         endpoint = getattr(partner_config, endpoint_attr, None)
@@ -636,9 +652,33 @@ class CatalogIngestionService:
         record_error: dict[str, Any] | None = None,
         retry_not_before: datetime | None = None,
         retry_after_seconds: float | None = None,
+        lease_token: uuid.UUID | None = None,
     ) -> CatalogIngestionRun:
+        expected_token = lease_token or run.lease_token
         self.db.rollback()
-        run = self.db.get(CatalogIngestionRun, run.id) or run
+        if expected_token is None:
+            raise CatalogRunLeaseLostError("Catalog run has no fencing token.")
+        owned_run = self.db.execute(
+            select(CatalogIngestionRun)
+            .where(
+                CatalogIngestionRun.id == run.id,
+                CatalogIngestionRun.status == "processing",
+                CatalogIngestionRun.lease_token == expected_token,
+                CatalogIngestionRun.lease_expires_at > func.now(),
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if owned_run is None:
+            current_run = self.db.execute(
+                select(CatalogIngestionRun)
+                .where(CatalogIngestionRun.id == run.id)
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            if current_run is None:
+                raise CatalogRunLeaseLostError("Catalog run no longer exists.")
+            return current_run
+        run = owned_run
         connection = self.repo.get_connection(run.integration_id, for_update=True) or connection
         run.received_record_count = received_record_count
         if transaction_failure:
@@ -655,7 +695,11 @@ class CatalogIngestionService:
             run.raw_catalog_snapshot = _json_value(raw_payload)
             run.payload_hash = _payload_hash(raw_payload)
         run.status = "failed"
+        run.lease_token = None
+        run.lease_expires_at = None
         run.completed_at = self.clock()
+        run.lease_token = None
+        run.lease_expires_at = None
         run.error_info = {
             **(run.error_info or {}),
             "retry_count": retry_count,
@@ -766,7 +810,27 @@ class CatalogIngestionService:
         raw_payload: Any,
         retry_count: int,
         replay_of_run_id: uuid.UUID | None,
+        lease_token: uuid.UUID | None = None,
     ) -> CatalogIngestionRun:
+        expected_token = lease_token or run.lease_token
+        if expected_token is None:
+            raise CatalogRunLeaseLostError("Catalog run has no fencing token.")
+        owned_run = self.db.execute(
+            select(CatalogIngestionRun)
+            .where(
+                CatalogIngestionRun.id == run.id,
+                CatalogIngestionRun.status == "processing",
+                CatalogIngestionRun.lease_token == expected_token,
+                CatalogIngestionRun.lease_expires_at > func.now(),
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if owned_run is None:
+            raise CatalogRunLeaseLostError(
+                "Catalog run lease expired or was fenced before persistence began."
+            )
+        run = owned_run
         run.raw_catalog_snapshot = _json_value(raw_payload)
         run.payload_hash = _payload_hash(raw_payload)
         run.partner_schema_version = snapshot.schema_version
@@ -1659,6 +1723,7 @@ class CatalogIngestionService:
             partner_schema_version=connection.partner_schema_version,
             request_identity=identity,
             partner_type=connection.partner_type,
+            lease_ttl_seconds=int(settings.CATALOG_SYNC_LEASE_TTL_SECONDS),
             replay_of_run_id=original.id,
         )
         if not created:
