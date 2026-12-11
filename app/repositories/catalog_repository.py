@@ -50,11 +50,19 @@ class CatalogRepository:
         ).scalar_one_or_none()
 
     def get_store_for_merchant(
-        self, store_id: uuid.UUID, merchant_id: uuid.UUID
+        self,
+        store_id: uuid.UUID,
+        merchant_id: uuid.UUID,
+        *,
+        for_update: bool = False,
     ) -> Store | None:
-        return self.db.execute(
-            select(Store).where(Store.id == store_id, Store.merchant_id == merchant_id)
-        ).scalar_one_or_none()
+        statement = select(Store).where(
+            Store.id == store_id,
+            Store.merchant_id == merchant_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return self.db.execute(statement).scalar_one_or_none()
 
     def get_connection(
         self, integration_id: uuid.UUID, *, for_update: bool = False

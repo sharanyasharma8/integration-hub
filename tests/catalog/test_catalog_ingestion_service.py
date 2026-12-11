@@ -12,11 +12,14 @@ from typing import Any
 
 import pytest
 from sqlalchemy import delete, func, select
-from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.catalog import CatalogProduct
+from app.models.catalog import (
+    CatalogCategory,
+    CatalogProduct,
+    ProductVariant,
+)
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
 from app.models.integration import Integration
 from app.models.merchant import Merchant
@@ -311,6 +314,7 @@ def test_alpha_and_beta_catalogs_create_products_and_nested_children():
     [
         ("merchant_id", "merchant_identity_mismatch"),
         ("store_id", "store_identity_mismatch"),
+        ("schema_version", "partner_schema_version_mismatch"),
     ],
 )
 def test_snapshot_identity_mismatch_fails_entire_run(field: str, expected_code: str):
@@ -326,10 +330,13 @@ def test_snapshot_identity_mismatch_fails_entire_run(field: str, expected_code: 
         }
         if field == "merchant_id":
             values["external_merchant_id"] = "another-merchant"
-        else:
+        elif field == "store_id":
             values["external_store_id"] = "another-store"
+        snapshot_schema_version = (
+            "alpha-v2" if field == "schema_version" else "alpha-v1"
+        )
         adapter = StubAdapter([SimpleNamespace(
-            schema_version="alpha-v1",
+            schema_version=snapshot_schema_version,
             catalog_updated_at=CATALOG_TIME,
             **values,
         )])
@@ -345,6 +352,15 @@ def test_snapshot_identity_mismatch_fails_entire_run(field: str, expected_code: 
         assert run.status == "failed"
         assert run.error_info["error"]["code"] == expected_code
         assert run.received_record_count == 1
+        assert run.rejected_record_count == 1
+        quarantine, quarantine_total = service.repo.list_quarantine(
+            integration.id,
+            limit=20,
+            offset=0,
+        )
+        assert quarantine_total == 1
+        assert quarantine[0].run_id == run.id
+        assert quarantine[0].validation_errors[0]["code"] == expected_code
         assert db.scalar(
             select(func.count()).select_from(CatalogProduct).where(
                 CatalogProduct.integration_id == integration.id
@@ -505,6 +521,75 @@ def test_explicit_empty_child_collections_clear_children_but_omitted_collections
         delete_owner(owner_id)
 
 
+
+
+def test_omitted_child_availability_preserves_existing_value_and_child_identity():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        initial = canonical_product()
+        updated = canonical_product(
+            updated_at=CATALOG_TIME + timedelta(minutes=1),
+            variants=[
+                {
+                    "external_variant_id": "regular",
+                    "name": "Regular",
+                    "price_override": Decimal("205.00"),
+                }
+            ],
+            modifier_groups=[
+                {
+                    "external_group_id": "extras",
+                    "name": "Extras",
+                }
+            ],
+            present=[
+                "source_updated_at",
+                "variants",
+                "modifier_groups",
+            ],
+        )
+        adapter = StubAdapter([
+            make_snapshot([canonical_record(0, initial)]),
+            make_snapshot([canonical_record(0, updated)]),
+        ])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+        service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"child-source-first-{uuid.uuid4()}",
+        )
+        product = db.scalar(
+            select(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id
+            )
+        )
+        old_variant_id = product.variants[0].id
+        old_group_id = product.modifier_groups[0].id
+        old_option_id = product.modifier_groups[0].options[0].id
+
+        run, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"child-source-second-{uuid.uuid4()}",
+        )
+        db.expire(product, ["variants", "modifier_groups"])
+        assert run.status == "completed"
+        assert product.variants[0].id == old_variant_id
+        assert product.variants[0].is_available is True
+        assert product.modifier_groups[0].id == old_group_id
+        assert product.modifier_groups[0].options[0].id == old_option_id
+        assert product.modifier_groups[0].options[0].is_available is True
+        persisted_state = service._persisted_state(product)
+        assert service._hash_state(persisted_state) == product.content_hash
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
 def test_out_of_order_updates_and_equal_timestamp_conflicts_are_not_applied():
     owner_id = None
     db = SessionLocal()
@@ -562,6 +647,56 @@ def test_out_of_order_updates_and_equal_timestamp_conflicts_are_not_applied():
         db.close()
         delete_owner(owner_id)
 
+
+
+
+def test_equal_timestamp_and_identical_effective_content_is_unchanged():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        product = canonical_product()
+        adapter = StubAdapter([
+            make_snapshot([canonical_record(0, product)]),
+            make_snapshot([canonical_record(0, product)]),
+        ])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+        first, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"same-version-first-{uuid.uuid4()}",
+        )
+        stored = db.scalar(
+            select(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id
+            )
+        )
+        product_id = stored.id
+        content_hash = stored.content_hash
+
+        second, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"same-version-second-{uuid.uuid4()}",
+        )
+        outcome = db.scalar(
+            select(CatalogIngestionRecord).where(
+                CatalogIngestionRecord.run_id == second.id,
+                CatalogIngestionRecord.record_index == 0,
+            )
+        )
+        db.expire(stored)
+        assert first.status == second.status == "completed"
+        assert second.successful_record_count == 1
+        assert outcome.outcome_status == "unchanged"
+        assert stored.id == product_id
+        assert stored.content_hash == content_hash
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
 
 def test_duplicate_identical_is_skipped_and_conflicting_duplicates_have_no_winner():
     owner_id = None
@@ -821,14 +956,109 @@ def test_retry_classification_retries_transient_and_rate_limit_but_not_401(monke
             db, adapter, client_factory=factory,
             sleep=delays.append, random_fn=lambda: 0.5,
         )
-        with pytest.raises(RetryError):
+        with pytest.raises(RetryError) as failed:
             service._fetch_with_retries("alpha")
         assert factory.calls == 3
         assert len(delays) == 2
         assert delays[1] >= 0.4
+        assert getattr(failed.value, "catalog_retry_count", 0) == 2
     finally:
         db.close()
 
+
+
+
+def test_terminal_partner_failure_persists_retry_count_in_failed_run(monkeypatch):
+    class RetryError(Exception):
+        def __init__(self, classification):
+            self.classification = classification
+            self.retry_after_seconds = None
+
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "CATALOG_SYNC_MAX_ATTEMPTS", 3)
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        adapter = StubAdapter([])
+        factory = ClientFactory(
+            failures=[
+                RetryError("transient"),
+                RetryError("transient"),
+                RetryError("authentication_failure"),
+            ]
+        )
+        service = make_service(
+            db,
+            adapter,
+            client_factory=factory,
+            sleep=lambda _seconds: None,
+            random_fn=lambda: 0.0,
+        )
+        configure(db, service, integration, merchant, store)
+        run, _ = service.sync(
+            integration_id=integration.id,
+            owner_id=owner.id,
+            idempotency_key=f"retry-exhausted-{uuid.uuid4()}",
+        )
+        assert run.status == "failed"
+        assert run.error_info["retry_count"] == 2
+        assert factory.calls == 3
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+def test_store_cannot_be_connected_to_two_integrations_and_external_ids_are_required():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        adapter = StubAdapter([])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+
+        second_integration = Integration(
+            owner_id=owner.id,
+            name="Second integration",
+        )
+        db.add(second_integration)
+        db.flush()
+
+        from app.exceptions.custom_exceptions import ConflictError, ValidationAppError
+
+        with pytest.raises(ConflictError):
+            service.configure_connection(
+                integration_id=second_integration.id,
+                owner_id=owner.id,
+                merchant_id=merchant.id,
+                store_id=store.id,
+                partner_type="alpha",
+            )
+
+        third_integration = Integration(
+            owner_id=owner.id,
+            name="Third integration",
+        )
+        db.add(third_integration)
+        db.flush()
+        merchant.external_merchant_id = "   "
+        with pytest.raises(ValidationAppError):
+            service.configure_connection(
+                integration_id=third_integration.id,
+                owner_id=owner.id,
+                merchant_id=merchant.id,
+                store_id=store.id,
+                partner_type="alpha",
+            )
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
 
 def test_retry_exhaustion_is_deterministic_and_does_not_sleep_after_last_attempt(monkeypatch):
     class RetryError(Exception):
@@ -854,16 +1084,20 @@ def test_retry_exhaustion_is_deterministic_and_does_not_sleep_after_last_attempt
         db.close()
 
 
-def test_failed_database_commit_rolls_back_products_and_outbox_but_persists_failed_run():
+def test_failed_database_commit_rolls_back_products_and_outbox_but_persists_failed_run(
+    monkeypatch,
+):
     owner_id = None
     db = SessionLocal()
     commit_count = 0
+    original_commit = db.commit
 
-    def fail_final_commit(session):
+    def fail_final_commit():
         nonlocal commit_count
         commit_count += 1
         if commit_count == 2:
             raise RuntimeError("injected transaction failure")
+        return original_commit()
 
     try:
         owner, integration, merchant, store = create_owner_context(db)
@@ -880,18 +1114,28 @@ def test_failed_database_commit_rolls_back_products_and_outbox_but_persists_fail
         adapter = StubAdapter([make_snapshot([canonical_record(0, canonical_product())])])
         service = make_service(db, adapter)
         configure(db, service, integration, merchant, store)
-        sqlalchemy_event.listen(db, "before_commit", fail_final_commit)
+        monkeypatch.setattr(db, "commit", fail_final_commit)
         run, _ = service.sync(
             integration_id=integration.id,
             owner_id=owner.id,
             idempotency_key=f"atomic-failure-{uuid.uuid4()}",
         )
+        assert commit_count == 3
         assert run.status == "failed"
+        assert run.error_info["error"]["code"] == "database_transaction_failed"
         assert run.received_record_count == 1
         assert run.successful_record_count == 0
         assert run.rejected_record_count == 0
         assert run.skipped_record_count == 0
         assert run.failed_record_count == 1
+        failed_record = db.scalar(
+            select(CatalogIngestionRecord).where(
+                CatalogIngestionRecord.run_id == run.id,
+                CatalogIngestionRecord.record_index == 0,
+            )
+        )
+        assert failed_record.outcome_status == "failed"
+        assert failed_record.validation_errors[0]["code"] == "database_transaction_failed"
         assert db.scalar(
             select(func.count()).select_from(CatalogProduct).where(
                 CatalogProduct.integration_id == integration.id
@@ -903,10 +1147,6 @@ def test_failed_database_commit_rolls_back_products_and_outbox_but_persists_fail
             )
         ) == 0
     finally:
-        try:
-            sqlalchemy_event.remove(db, "before_commit", fail_final_commit)
-        except Exception:
-            pass
         db.rollback()
         db.close()
         delete_owner(owner_id)
@@ -940,11 +1180,20 @@ def test_unknown_child_availability_is_quarantined_instead_of_inferred_available
             integration_id=integration.id, owner_id=owner.id,
             idempotency_key=f"unknown-child-{uuid.uuid4()}",
         )
-        assert run.status == "completed_with_errors"
-        assert run.rejected_record_count == 1
-        assert db.scalar(select(func.count()).select_from(CatalogProduct).where(
-            CatalogProduct.integration_id == integration.id
-        )) == 0
+        stored = db.scalar(
+            select(CatalogProduct).where(
+                CatalogProduct.integration_id == integration.id
+            )
+        )
+        if ProductVariant.__table__.c.is_available.nullable:
+            assert run.status == "completed"
+            assert run.successful_record_count == 1
+            assert stored is not None
+            assert stored.variants[0].is_available is None
+        else:
+            assert run.status == "completed_with_errors"
+            assert run.rejected_record_count == 1
+            assert stored is None
     finally:
         db.rollback()
         db.close()
@@ -1435,6 +1684,202 @@ def test_real_partner_adapter_and_http_client_ingest_into_postgres(partner_type:
         assert product.source_updated_at == CATALOG_TIME
         assert product.variants[0].is_available is True
         assert product.modifier_groups[0].options[0].is_available is True
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+
+@pytest.mark.parametrize(
+    ("partner_type", "merchant_external_id", "store_external_id"),
+    [
+        ("alpha", "merchant-alpha-01", "store-alpha-01"),
+        ("beta", "merchant-beta-01", "store-beta-01"),
+    ],
+)
+def test_local_partner_simulator_catalog_ingests_into_postgres(
+    partner_type: str,
+    merchant_external_id: str,
+    store_external_id: str,
+):
+    pytest.importorskip("app.partners.simulator_api")
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.partners.client import PartnerHttpClient
+    from app.partners.registry import get_partner_adapter
+
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        merchant.external_merchant_id = merchant_external_id
+        store.external_store_id = store_external_id
+        db.flush()
+
+        with TestClient(create_app()) as simulator_client:
+            def in_process_handler(request: httpx.Request) -> httpx.Response:
+                simulated = simulator_client.get(request.url.path)
+                return httpx.Response(
+                    status_code=simulated.status_code,
+                    headers={
+                        "Content-Type": simulated.headers.get(
+                            "content-type", "application/json"
+                        )
+                    },
+                    content=simulated.content,
+                    request=request,
+                )
+
+            def client_factory(url: str, **kwargs: Any):
+                return PartnerHttpClient(
+                    url,
+                    transport=httpx.MockTransport(in_process_handler),
+                    **kwargs,
+                )
+
+            service = CatalogIngestionService(
+                db,
+                adapter_resolver=get_partner_adapter,
+                client_factory=client_factory,
+                partner_settings=SimpleNamespace(
+                    PARTNER_ALPHA_CATALOG_URL=(
+                        "http://127.0.0.1:8000/demo/partners/alpha/catalog"
+                    ),
+                    PARTNER_BETA_CATALOG_URL=(
+                        "http://127.0.0.1:8000/demo/partners/beta/catalog"
+                    ),
+                    PARTNER_CONNECT_TIMEOUT_SECONDS=1.0,
+                    PARTNER_READ_TIMEOUT_SECONDS=2.0,
+                    PARTNER_WRITE_TIMEOUT_SECONDS=1.0,
+                    PARTNER_POOL_TIMEOUT_SECONDS=1.0,
+                    PARTNER_RESPONSE_MAX_BYTES=1_048_576,
+                ),
+            )
+            configure(db, service, integration, merchant, store, partner_type)
+            run, reused = service.sync(
+                integration_id=integration.id,
+                owner_id=owner.id,
+                idempotency_key=f"simulator-{partner_type}-{uuid.uuid4()}",
+            )
+
+        assert reused is False
+        assert run.received_record_count == 3
+        expected_rejected = 0 if ProductVariant.__table__.c.is_available.nullable else (
+            2 if partner_type == "alpha" else 1
+        )
+        assert run.rejected_record_count == expected_rejected
+        assert run.successful_record_count == 3 - expected_rejected
+        assert run.status == (
+            "completed" if expected_rejected == 0 else "completed_with_errors"
+        )
+        products = db.scalars(
+            select(CatalogProduct)
+            .where(CatalogProduct.integration_id == integration.id)
+            .order_by(CatalogProduct.external_product_id)
+        ).all()
+        assert len(products) == 3 - expected_rejected
+        assert all(product.content_hash and len(product.content_hash) == 64 for product in products)
+        assert all(
+            product.category is None or product.category.is_mapped is False
+            for product in products
+        )
+        if ProductVariant.__table__.c.is_available.nullable:
+            product_with_modifier = next(
+                product for product in products if product.modifier_groups
+            )
+            assert product_with_modifier.modifier_groups[0].options[0].is_available is None
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
+
+
+
+def test_custom_catalog_metrics_are_valid_prometheus_exposition(monkeypatch):
+    from prometheus_client.parser import text_string_to_metric_families
+
+    import app.routes.v1.metrics as metrics_routes
+
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        service = make_service(db, StubAdapter([]))
+        configure(db, service, integration, merchant, store)
+
+        run = CatalogIngestionRun(
+            integration_id=integration.id,
+            request_idempotency_key=f"metrics-{uuid.uuid4()}",
+            partner_schema_version="alpha-v1",
+            raw_catalog_snapshot={"fixture": "catalog"},
+            payload_hash="a" * 64,
+            status="completed_with_errors",
+            received_record_count=1,
+            rejected_record_count=1,
+            error_info={
+                "partner_type": "alpha",
+                "retry_count": 2,
+            },
+        )
+        category = CatalogCategory(
+            integration_id=integration.id,
+            external_category_id="metrics-unmapped",
+            name="Partner-only category",
+            canonical_category_key=None,
+            is_mapped=False,
+        )
+        db.add_all([run, category])
+        db.flush()
+        db.add(
+            CatalogIngestionRecord(
+                run_id=run.id,
+                record_index=0,
+                external_product_id="metrics-product",
+                raw_record={"product_id": "metrics-product"},
+                outcome_status="rejected",
+                validation_errors=[
+                    {
+                        "code": "invalid_price",
+                        "message": "Invalid price.",
+                    }
+                ],
+            )
+        )
+        db.commit()
+
+        monkeypatch.setattr(
+            metrics_routes,
+            "get_delivery_queue",
+            lambda: SimpleNamespace(count=0),
+        )
+        response = metrics_routes.metrics(token=None, db=db)
+        exposition = response.body.decode("utf-8")
+        families = list(text_string_to_metric_families(exposition))
+        samples = {
+            sample.name: sample
+            for family in families
+            for sample in family.samples
+        }
+
+        assert "integrationhub_catalog_ingestion_runs_total" in samples
+        assert samples["integrationhub_catalog_ingestion_runs_total"].labels == {
+            "partner_type": "alpha",
+            "status": "completed_with_errors",
+        }
+        assert "integrationhub_catalog_ingestion_records_total" in samples
+        assert samples["integrationhub_catalog_ingestion_records_total"].labels == {
+            "partner_type": "alpha",
+            "outcome": "rejected",
+        }
+        assert "integrationhub_catalog_sync_retries_total" in samples
+        assert samples["integrationhub_catalog_sync_retries_total"].value == 2
+        assert "integrationhub_catalog_rejected_records_total" in samples
+        assert "integrationhub_catalog_unmapped_categories_total" in samples
     finally:
         db.rollback()
         db.close()

@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import pycountry
+
 from app.schemas.catalog import CanonicalProduct
 
 VALID_AVAILABILITY = frozenset(
@@ -119,12 +121,18 @@ def validate_product(
     if product.price_amount is not None:
         decimal_amount(product.price_amount)
 
-    if product.currency_code is not None and not _CURRENCY_RE.fullmatch(
-        product.currency_code.strip().upper()
-    ):
-        raise CatalogRecordRejected(
-            "invalid_currency", "Currency must be a three-letter ASCII ISO code.", "currency_code"
-        )
+    if product.currency_code is not None:
+        currency_code = product.currency_code.strip().upper()
+        if (
+            not _CURRENCY_RE.fullmatch(currency_code)
+            or currency_code in {"XXX", "XTS"}
+            or pycountry.currencies.get(alpha_3=currency_code) is None
+        ):
+            raise CatalogRecordRejected(
+                "invalid_currency",
+                "Currency must be a recognised ISO 4217 currency code.",
+                "currency_code",
+            )
 
     if product.availability_status is not None and product.availability_status not in VALID_AVAILABILITY:
         raise CatalogRecordRejected(

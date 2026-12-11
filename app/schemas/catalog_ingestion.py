@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CatalogConnectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     merchant_id: uuid.UUID
     store_id: uuid.UUID
     partner_type: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_-]*$")

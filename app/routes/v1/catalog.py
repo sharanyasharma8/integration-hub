@@ -47,8 +47,12 @@ def _sync_response(run: object, *, reused: bool = False) -> CatalogSyncResponse:
             "skipped_record_count",
             "failed_record_count",
             "replay_of_run_id",
-            "error_info",
         )
+    }
+    payload["error_info"] = {
+        key: value
+        for key, value in (run.error_info or {}).items()
+        if key != "request_identity"
     }
     payload["reused"] = reused
     return CatalogSyncResponse.model_validate(payload)

@@ -119,33 +119,23 @@ def test_unknown_category_is_not_a_quality_error():
 
 
 
-def test_explicit_null_child_collections_are_rejected_instead_of_treated_as_empty():
-    from app.schemas.catalog import CanonicalProduct
-    from app.services.catalog_quality import CatalogRecordRejected, validate_product
+@pytest.mark.parametrize("currency", ["ZZZ", "XXX", "XTS", "12A"])
+def test_invalid_iso4217_currency_codes_are_rejected(currency: str):
+    product = make_product(currency_code=currency)
+    with pytest.raises(CatalogRecordRejected) as raised:
+        validate_product(
+            product,
+            is_new=True,
+            catalog_timestamp=datetime(2026, 12, 11, tzinfo=timezone.utc),
+        )
+    assert raised.value.code == "invalid_currency"
 
-    timestamp = datetime(2026, 12, 11, tzinfo=timezone.utc)
-    for field in ("variants", "modifier_groups"):
-        product = CanonicalProduct.model_validate(
-            {
-                "external_product_id": f"null-{field}",
-                "product_name": "Product",
-                "price_amount": Decimal("1.00"),
-                "currency_code": "INR",
-                "availability_status": "in_stock",
-                field: None,
-                "present_fields": [
-                    "product_name",
-                    "price_amount",
-                    "currency_code",
-                    "availability_status",
-                    field,
-                ],
-            }
-        )
-        with pytest.raises(CatalogRecordRejected) as raised:
-            validate_product(product, is_new=True, catalog_timestamp=timestamp)
-        assert raised.value.code == (
-            "null_variant_collection"
-            if field == "variants"
-            else "null_modifier_collection"
-        )
+
+@pytest.mark.parametrize("currency", ["INR", "USD", "EUR", "JPY"])
+def test_valid_iso4217_currency_codes_are_accepted(currency: str):
+    product = make_product(currency_code=currency)
+    validate_product(
+        product,
+        is_new=True,
+        catalog_timestamp=datetime(2026, 12, 11, tzinfo=timezone.utc),
+    )

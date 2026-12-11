@@ -199,11 +199,34 @@ class CatalogIngestionService:
         merchant = self.repo.get_merchant_for_owner(merchant_id, owner_id)
         if merchant is None:
             raise NotFoundError("Merchant was not found for this integration owner.")
-        store = self.repo.get_store_for_merchant(store_id, merchant_id)
+        store = self.repo.get_store_for_merchant(
+            store_id,
+            merchant_id,
+            for_update=True,
+        )
         if store is None:
             raise ValidationAppError("Store does not belong to the selected merchant.")
         if not store.is_active:
             raise ValidationAppError("An inactive store cannot be connected for catalog ingestion.")
+        if (
+            not merchant.external_merchant_id
+            or not merchant.external_merchant_id.strip()
+            or len(merchant.external_merchant_id) > 255
+            or not store.external_store_id
+            or not store.external_store_id.strip()
+            or len(store.external_store_id) > 255
+        ):
+            raise ValidationAppError(
+                "Merchant and store external identifiers must be non-empty and at most 255 characters."
+            )
+        other_connection = self.repo.get_other_connection_for_store(
+            store_id=store_id,
+            integration_id=integration_id,
+        )
+        if other_connection is not None:
+            raise ConflictError(
+                "The selected store is already connected to another integration."
+            )
 
         # Serialize configuration changes against the sync reservation lock.
         self.repo.get_connection(integration_id, for_update=True)
@@ -351,6 +374,10 @@ class CatalogIngestionService:
             ).observe(max(0.0, self.monotonic() - run_started))
             return result, False
         except Exception as exc:
+            retry_count = max(
+                retry_count,
+                int(getattr(exc, "catalog_retry_count", 0)),
+            )
             run = self._finalize_failed_run(
                 run=run,
                 connection=connection,
@@ -360,6 +387,8 @@ class CatalogIngestionService:
                 raw_payload=raw_payload,
                 received_record_count=len(snapshot.records) if snapshot is not None else 0,
                 transaction_failure=isinstance(exc, CatalogTransactionCommitError),
+                source_records=list(snapshot.records) if snapshot is not None else [],
+                record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
             )
             CATALOG_INGESTION_DURATION.labels(
                 partner_type=connection.partner_type,
@@ -421,6 +450,7 @@ class CatalogIngestionService:
                     ).observe(max(0.0, self.monotonic() - started))
                     retryable = classification in {"transient", "rate_limited"}
                     if not retryable or attempt + 1 >= attempts:
+                        setattr(exc, "catalog_retry_count", retry_count)
                         raise
                     retry_count += 1
                     CATALOG_RETRIES.labels(
@@ -438,12 +468,15 @@ class CatalogIngestionService:
                     delay = min(jittered, float(settings.CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS))
                     remaining = deadline - self.monotonic()
                     if delay >= remaining:
-                        raise TimeoutError(
+                        timeout_error = TimeoutError(
                             "Catalog synchronization time budget expired during retry backoff."
-                        ) from exc
+                        )
+                        setattr(timeout_error, "catalog_retry_count", retry_count)
+                        raise timeout_error from exc
                     self.sleep(delay)
 
         if last_error is not None:
+            setattr(last_error, "catalog_retry_count", retry_count)
             raise last_error
         raise RuntimeError("Catalog retry loop exited without a result.")
 
@@ -511,6 +544,8 @@ class CatalogIngestionService:
         raw_payload: Any | None = None,
         received_record_count: int = 0,
         transaction_failure: bool = False,
+        source_records: list[Any] | None = None,
+        record_error: dict[str, Any] | None = None,
     ) -> CatalogIngestionRun:
         self.db.rollback()
         run = self.db.get(CatalogIngestionRun, run.id) or run
@@ -521,6 +556,11 @@ class CatalogIngestionService:
             run.rejected_record_count = 0
             run.skipped_record_count = 0
             run.failed_record_count = received_record_count
+        elif source_records and record_error is not None:
+            run.successful_record_count = 0
+            run.rejected_record_count = len(source_records)
+            run.skipped_record_count = 0
+            run.failed_record_count = 0
         if raw_payload is not None:
             run.raw_catalog_snapshot = _json_value(raw_payload)
             run.payload_hash = _payload_hash(raw_payload)
@@ -532,6 +572,32 @@ class CatalogIngestionService:
             "error": {"code": error_code, "message": message},
         }
         self._touch_connection(connection, successful=False)
+        if transaction_failure:
+            validation_errors = [{
+                "code": "database_transaction_failed",
+                "message": "The catalog transaction rolled back; this source record was not committed.",
+            }]
+            outcome_status = "failed"
+        elif source_records and record_error is not None:
+            validation_errors = [record_error]
+            outcome_status = "rejected"
+        else:
+            validation_errors = []
+            outcome_status = "failed"
+        if source_records and (transaction_failure or record_error is not None):
+            for index, source_record in enumerate(source_records):
+                self.db.add(
+                    CatalogIngestionRecord(
+                        run_id=run.id,
+                        record_index=getattr(source_record, "record_index", index),
+                        external_product_id=external_product_id(source_record),
+                        raw_record=_json_value(getattr(source_record, "raw_payload", {})),
+                        outcome_status=outcome_status,
+                        validation_errors=validation_errors,
+                        processing_started_at=self.clock(),
+                        processing_completed_at=self.clock(),
+                    )
+                )
         self.db.add_all([run, connection])
         try:
             self.db.commit()
@@ -792,7 +858,8 @@ class CatalogIngestionService:
             "retry_count": retry_count,
         }
         connection.last_sync_at = run.completed_at
-        connection.last_successful_sync_at = run.completed_at
+        if run.successful_record_count > 0:
+            connection.last_successful_sync_at = run.completed_at
         self.db.add_all([run, connection])
 
         if run.status in {"completed", "completed_with_errors"}:
@@ -850,6 +917,7 @@ class CatalogIngestionService:
         )
         if existing is None:
             state = self._build_state(product, None, effective_timestamp)
+            state["store_id"] = str(store_id)
             return self._insert_product(integration_id, store_id, state)
         return self._upsert_existing_product(
             existing=existing,
@@ -872,6 +940,7 @@ class CatalogIngestionService:
             product, catalog_timestamp
         )
         desired = self._build_state(product, existing, effective_timestamp)
+        desired["store_id"] = str(store_id)
         current_timestamp = existing.source_updated_at
         if current_timestamp is not None:
             current_timestamp = current_timestamp.astimezone(timezone.utc)
@@ -1024,6 +1093,7 @@ class CatalogIngestionService:
         category = product.category
         return {
             "external_product_id": product.external_product_id,
+            "store_id": str(product.store_id),
             "name": product.name,
             "description": product.description,
             "price_amount": decimal_amount(product.price_amount),
@@ -1090,32 +1160,62 @@ class CatalogIngestionService:
         effective_timestamp: datetime,
     ) -> list[dict[str, Any]]:
         old = {
-            item.external_variant_id: item.is_available
+            item.external_variant_id: item
             for item in (existing.variants if existing is not None else [])
         }
         output: list[dict[str, Any]] = []
         seen: set[str] = set()
+        availability_nullable = ProductVariant.__table__.c.is_available.nullable
         for item in variants:
-            if item.external_variant_id in seen:
+            external_id = item.external_variant_id
+            if external_id in seen:
                 raise CatalogRecordRejected(
-                    "duplicate_variant_identifier", "Variant identifiers must be unique within a product.", "variants"
+                    "duplicate_variant_identifier",
+                    "Variant identifiers must be unique within a product.",
+                    "variants",
                 )
-            seen.add(item.external_variant_id)
+            seen.add(external_id)
+            old_variant = old.get(external_id)
+
+            availability_supplied = "availability" in item.model_fields_set
             available = item.availability
             if available is None:
-                if item.external_variant_id in old:
-                    available = old[item.external_variant_id]
-                else:
+                if availability_supplied and not availability_nullable:
                     raise CatalogRecordRejected(
                         "unknown_variant_availability",
-                        "Database schema cannot represent unknown variant availability; record was quarantined.",
+                        "The database cannot store an explicit unknown variant availability.",
                         "variants",
                     )
+                if not availability_supplied and old_variant is not None:
+                    available = old_variant.is_available
+                elif not availability_nullable:
+                    raise CatalogRecordRejected(
+                        "unknown_variant_availability",
+                        "The database cannot store unknown availability for a new variant.",
+                        "variants",
+                    )
+
+            if "sku" in item.model_fields_set:
+                sku = item.sku
+            else:
+                sku = old_variant.sku if old_variant is not None else None
+
+            if "price_override" in item.model_fields_set:
+                price_override = (
+                    decimal_amount(item.price_override)
+                    if item.price_override is not None
+                    else None
+                )
+            else:
+                price_override = (
+                    old_variant.price_override if old_variant is not None else None
+                )
+
             output.append({
-                "external_variant_id": item.external_variant_id,
+                "external_variant_id": external_id,
                 "name": item.name,
-                "sku": item.sku,
-                "price_override": decimal_amount(item.price_override) if item.price_override is not None else None,
+                "sku": sku,
+                "price_override": price_override,
                 "is_available": available,
                 "source_updated_at": effective_timestamp,
             })
@@ -1125,60 +1225,121 @@ class CatalogIngestionService:
         self, groups: list[Any], existing: CatalogProduct | None
     ) -> list[dict[str, Any]]:
         old_groups = {
-            group.external_group_id: group for group in (
+            group.external_group_id: group
+            for group in (
                 existing.modifier_groups if existing is not None else []
             )
         }
         output: list[dict[str, Any]] = []
         seen_groups: set[str] = set()
+        availability_nullable = ModifierOption.__table__.c.is_available.nullable
+
         for group in groups:
-            if group.external_group_id in seen_groups:
+            group_id = group.external_group_id
+            if group_id in seen_groups:
                 raise CatalogRecordRejected(
                     "duplicate_modifier_group_identifier",
                     "Modifier group identifiers must be unique within a product.",
                     "modifier_groups",
                 )
-            seen_groups.add(group.external_group_id)
-            old_group = old_groups.get(group.external_group_id)
-            old_options = {
-                option.external_option_id: option.is_available
-                for option in (old_group.options if old_group is not None else [])
-            }
-            options: list[dict[str, Any]] = []
-            seen_options: set[str] = set()
-            for option in group.options:
-                if option.external_option_id in seen_options:
-                    raise CatalogRecordRejected(
-                        "duplicate_modifier_option_identifier",
-                        "Modifier option identifiers must be unique within a group.",
-                        "modifier_groups",
+            seen_groups.add(group_id)
+            old_group = old_groups.get(group_id)
+
+            minimum = (
+                group.minimum_selections
+                if "minimum_selections" in group.model_fields_set or old_group is None
+                else old_group.minimum_selections
+            )
+            maximum = (
+                group.maximum_selections
+                if "maximum_selections" in group.model_fields_set or old_group is None
+                else old_group.maximum_selections
+            )
+            is_required = (
+                group.is_required
+                if "is_required" in group.model_fields_set or old_group is None
+                else old_group.is_required
+            )
+
+            if "options" not in group.model_fields_set and old_group is not None:
+                # The group was supplied, but its nested options collection was
+                # omitted. Preserve the existing option rows and their values.
+                options = [
+                    {
+                        "external_option_id": option.external_option_id,
+                        "name": option.name,
+                        "price_adjustment": option.price_adjustment,
+                        "is_available": option.is_available,
+                    }
+                    for option in old_group.options
+                ]
+            else:
+                old_options = {
+                    option.external_option_id: option
+                    for option in (
+                        old_group.options if old_group is not None else []
                     )
-                seen_options.add(option.external_option_id)
-                available = option.availability
-                if available is None:
-                    if option.external_option_id in old_options:
-                        available = old_options[option.external_option_id]
-                    else:
+                }
+                options: list[dict[str, Any]] = []
+                seen_options: set[str] = set()
+                for option in group.options:
+                    option_id = option.external_option_id
+                    if option_id in seen_options:
                         raise CatalogRecordRejected(
-                            "unknown_modifier_availability",
-                            "Database schema cannot represent unknown modifier availability; record was quarantined.",
+                            "duplicate_modifier_option_identifier",
+                            "Modifier option identifiers must be unique within a group.",
                             "modifier_groups",
                         )
-                options.append({
-                    "external_option_id": option.external_option_id,
-                    "name": option.name,
-                    "price_adjustment": decimal_amount(
-                        option.price_adjustment, allow_negative=True
-                    ),
-                    "is_available": available,
-                })
+                    seen_options.add(option_id)
+                    old_option = old_options.get(option_id)
+
+                    availability_supplied = "availability" in option.model_fields_set
+                    available = option.availability
+                    if available is None:
+                        if availability_supplied and not availability_nullable:
+                            raise CatalogRecordRejected(
+                                "unknown_modifier_availability",
+                                "The database cannot store an explicit unknown modifier availability.",
+                                "modifier_groups",
+                            )
+                        if not availability_supplied and old_option is not None:
+                            available = old_option.is_available
+                        elif not availability_nullable:
+                            raise CatalogRecordRejected(
+                                "unknown_modifier_availability",
+                                "The database cannot store unknown availability for a new modifier option.",
+                                "modifier_groups",
+                            )
+
+                    if "price_adjustment" in option.model_fields_set:
+                        price_adjustment = decimal_amount(
+                            option.price_adjustment,
+                            allow_negative=True,
+                        )
+                    else:
+                        price_adjustment = (
+                            old_option.price_adjustment
+                            if old_option is not None
+                            else Decimal("0.00")
+                        )
+
+                    options.append({
+                        "external_option_id": option_id,
+                        "name": option.name,
+                        "price_adjustment": price_adjustment,
+                        "is_available": available,
+                    })
+
             output.append({
-                "external_group_id": group.external_group_id,
+                "external_group_id": group_id,
                 "name": group.name,
-                "minimum_selections": group.minimum_selections,
-                "maximum_selections": group.maximum_selections,
-                "is_required": group.is_required,
-                "options": sorted(options, key=lambda item: item["external_option_id"]),
+                "minimum_selections": minimum,
+                "maximum_selections": maximum,
+                "is_required": is_required,
+                "options": sorted(
+                    options,
+                    key=lambda item: item["external_option_id"],
+                ),
             })
         return sorted(output, key=lambda item: item["external_group_id"])
 
@@ -1380,6 +1541,8 @@ class CatalogIngestionService:
         if not isinstance(snapshot_json, dict) or not snapshot_json:
             # Transport failures have no source snapshot; replay through the
             # configured current partner endpoint using the new replay key.
+            retry_count = 0
+            snapshot: Any | None = None
             try:
                 raw_payload, retry_count = self._fetch_with_retries(connection.partner_type)
                 snapshot = adapter.normalize(raw_payload)
@@ -1399,10 +1562,14 @@ class CatalogIngestionService:
                     replay_of_run_id=original.id,
                 ), False
             except Exception as exc:
+                retry_count = max(
+                    retry_count,
+                    int(getattr(exc, "catalog_retry_count", 0)),
+                )
                 replay_run = self._finalize_failed_run(
                     run=replay_run,
                     connection=connection,
-                    retry_count=0,
+                    retry_count=retry_count,
                     error_code=self._safe_error_code(exc),
                     message=self._safe_error_message(exc),
                     received_record_count=(
@@ -1411,6 +1578,8 @@ class CatalogIngestionService:
                         else 0
                     ),
                     transaction_failure=isinstance(exc, CatalogTransactionCommitError),
+                    source_records=list(snapshot.records) if snapshot is not None else [],
+                    record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
                 )
                 return replay_run, False
 
@@ -1445,5 +1614,7 @@ class CatalogIngestionService:
                     else 0
                 ),
                 transaction_failure=isinstance(exc, CatalogTransactionCommitError),
+                source_records=list(snapshot.records) if "snapshot" in locals() and snapshot is not None else [],
+                record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
             )
             return replay_run, False

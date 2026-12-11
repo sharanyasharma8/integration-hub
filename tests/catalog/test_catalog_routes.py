@@ -143,6 +143,18 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
             assert configured.json()["external_merchant_id"] == "merchant-api-1"
             assert configured.json()["external_store_id"] == "store-api-1"
 
+            arbitrary_endpoint = client.put(
+                f"/api/v1/integrations/{integration.id}/catalog-connection",
+                json={
+                    "merchant_id": str(merchant.id),
+                    "store_id": str(store.id),
+                    "partner_type": "alpha",
+                    "is_enabled": True,
+                    "endpoint_url": "https://attacker.example/catalog",
+                },
+            )
+            assert arbitrary_endpoint.status_code == 422
+
             synced = client.post(
                 f"/api/v1/integrations/{integration.id}/catalog/sync",
                 headers={"Idempotency-Key": "catalog-api-request-1"},
@@ -150,6 +162,7 @@ def test_catalog_api_configure_sync_history_quarantine_and_health(monkeypatch):
             assert synced.status_code == 200
             run_id = synced.json()["id"]
             assert synced.json()["status"] == "completed"
+            assert "request_identity" not in synced.json()["error_info"]
 
             history = client.get(
                 f"/api/v1/integrations/{integration.id}/catalog/ingestions"
