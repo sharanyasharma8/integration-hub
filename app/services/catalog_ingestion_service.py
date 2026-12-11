@@ -1823,6 +1823,6 @@ class CatalogIngestionService:
                     source_records=list(snapshot.records) if "snapshot" in locals() and snapshot is not None else [],
                     record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
                     retry_not_before=getattr(exc, "retry_not_before", None),
-                        retry_after_seconds=getattr(exc, "retry_after_seconds", None),
+                    retry_after_seconds=getattr(exc, "retry_after_seconds", None),
                 )
                 return replay_run, False
