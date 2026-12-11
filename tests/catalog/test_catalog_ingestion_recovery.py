@@ -19,9 +19,13 @@ from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestio
 from app.models.integration import Integration
 from app.models.user import User
 from app.routes.v1.metrics import metrics as render_metrics
+from app.models.webhook import Webhook
 from app.models.webhook_delivery import WebhookDelivery
 from app.repositories.catalog_repository import CatalogRepository
-from app.services.catalog_ingestion_lease import CatalogRunLeaseHeartbeat
+from app.services.catalog_ingestion_lease import (
+    CatalogRunLeaseHeartbeat,
+    CatalogRunLeaseLostError,
+)
 from app.services.catalog_ingestion_recovery import recover_abandoned_catalog_runs
 from app.services.catalog_ingestion_service import CatalogIngestionService
 
@@ -151,6 +155,15 @@ def test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry(mo
     try:
         owner, integration = create_owner_context(db)
         owner_id = owner.id
+        webhook = Webhook(
+            integration_id=integration.id,
+            target_url="https://catalog-subscriber.example.test/events",
+            event_type="catalog.sync.completed",
+            signing_secret="test-encrypted-placeholder",
+            is_active=True,
+        )
+        db.add(webhook)
+        db.flush()
         run, token = create_run(
             db,
             integration.id,
@@ -216,7 +229,11 @@ def test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry(mo
         deliveries = db.scalar(
             select(func.count())
             .select_from(WebhookDelivery)
-            .where(WebhookDelivery.idempotency_key == f"catalog-run:{run_id}")
+            .where(
+                WebhookDelivery.webhook_id == webhook.id,
+                WebhookDelivery.event_type == "catalog.sync.completed",
+                WebhookDelivery.idempotency_key == f"catalog-run:{run_id}",
+            )
         )
         assert int(deliveries or 0) == 0
 
@@ -247,6 +264,28 @@ def test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry(mo
         assert late_result.status == "failed"
         assert late_result.error_info["error"]["code"] == "abandoned_run_recovered"
         assert late_result.error_info["retry_count"] == 2
+
+        # The original process cannot enter the product/outbox transaction
+        # with its pre-recovery fencing token.
+        with pytest.raises(CatalogRunLeaseLostError):
+            late_service._ingest_snapshot(
+                run=stale_run,
+                connection=None,
+                snapshot=SimpleNamespace(
+                    schema_version="alpha-v1",
+                    records=[],
+                    catalog_updated_at=None,
+                ),
+                raw_payload={"catalog": []},
+                retry_count=99,
+                replay_of_run_id=None,
+                lease_token=token,
+            )
+        assert db.scalar(
+            select(func.count())
+            .select_from(CatalogIngestionRecord)
+            .where(CatalogIngestionRecord.run_id == run_id)
+        ) == 3
 
         # Recovery is idempotent: the row is terminal and no longer eligible.
         assert recover_abandoned_catalog_runs(db, limit=10) == []
