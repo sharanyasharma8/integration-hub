@@ -28,7 +28,7 @@ not mergeable; its dependency alignment must be resolved before merge.
 
 PR #9's current head is
 `565007510cac94f1f67d2aa2ba6efb5a09a7d906`. Its code/test head is
-`66d9880de681ee04990748e94db1264557ba9679`; the last two commits after
+`66d9880de681ee04990748e94db1264557ba9679`; subsequent commits after
 that point are documentation-only. Integrated CI run
 [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
 passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
