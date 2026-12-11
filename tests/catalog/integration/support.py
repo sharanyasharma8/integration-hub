@@ -168,6 +168,8 @@ def create_additional_integration(db: Session, owner: Any, name: str):
 def delete_owner(owner_id: uuid.UUID | None) -> None:
     if owner_id is None:
         return
+    from app.models.user import User
+
     cleanup = SessionLocal()
     try:
         cleanup.execute(delete(User).where(User.id == owner_id))
