@@ -126,7 +126,6 @@ def _fingerprint(record: Mapping[str, Any]) -> str:
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
-        allow_nan=False,
     )
 
 
