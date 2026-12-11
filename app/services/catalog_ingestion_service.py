@@ -1510,10 +1510,11 @@ class CatalogIngestionService:
             row = existing.get(value["external_variant_id"])
             if row is None:
                 row = ProductVariant(
-                    product_id=product.id,
                     external_variant_id=value["external_variant_id"],
                 )
-                self.db.add(row)
+                # Keep an already-loaded relationship collection coherent in
+                # this Session as well as persisting the foreign-key row.
+                product.variants.append(row)
             row.name = value["name"]
             row.sku = value["sku"]
             row.price_override = value["price_override"]
@@ -1533,10 +1534,11 @@ class CatalogIngestionService:
             row = existing.get(value["external_group_id"])
             if row is None:
                 row = ModifierGroup(
-                    product_id=product.id,
                     external_group_id=value["external_group_id"],
                 )
-                self.db.add(row)
+                # Back-populate the ORM collection so later updates in this
+                # Session see the group without requiring an explicit refresh.
+                product.modifier_groups.append(row)
                 self.db.flush()
             row.name = value["name"]
             row.minimum_selections = value["minimum_selections"]
@@ -1557,10 +1559,11 @@ class CatalogIngestionService:
             row = existing.get(value["external_option_id"])
             if row is None:
                 row = ModifierOption(
-                    modifier_group_id=group.id,
                     external_option_id=value["external_option_id"],
                 )
-                self.db.add(row)
+                # Maintain the loaded child collection after an empty -> filled
+                # transition in the same SQLAlchemy Session.
+                group.options.append(row)
             row.name = value["name"]
             row.price_adjustment = value["price_adjustment"]
             row.is_available = value["is_available"]

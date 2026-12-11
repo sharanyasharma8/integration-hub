@@ -2309,3 +2309,67 @@ def test_invalid_or_absent_retry_after_uses_bounded_local_backoff(
     finally:
         db.close()
 
+
+
+
+def test_loaded_parent_relationship_collections_reflect_child_repopulation_after_clear():
+    owner_id = None
+    db = SessionLocal()
+    try:
+        owner, integration, merchant, store = create_owner_context(db)
+        owner_id = owner.id
+        initial = canonical_product()
+        cleared = canonical_product(
+            updated_at=CATALOG_TIME + timedelta(minutes=1),
+            variants=[],
+            modifier_groups=[],
+        )
+        repopulated = canonical_product(
+            updated_at=CATALOG_TIME + timedelta(minutes=2),
+        )
+        adapter = StubAdapter([
+            make_snapshot([canonical_record(0, initial)]),
+            make_snapshot([canonical_record(0, cleared)]),
+            make_snapshot([canonical_record(0, repopulated)]),
+        ])
+        service = make_service(db, adapter)
+        configure(db, service, integration, merchant, store)
+
+        product = None
+        for key in ("children-initial", "children-clear", "children-repopulate"):
+            run, reused = service.sync(
+                integration_id=integration.id,
+                owner_id=owner.id,
+                idempotency_key=f"{key}-{uuid.uuid4()}",
+            )
+            assert reused is False
+            assert run.status == "completed"
+
+            if product is None:
+                product = db.scalar(
+                    select(CatalogProduct).where(
+                        CatalogProduct.integration_id == integration.id,
+                        CatalogProduct.external_product_id == "item-1",
+                    )
+                )
+                assert product is not None
+                # Load all relationships before subsequent updates.
+                assert len(product.variants) == 1
+                assert len(product.modifier_groups) == 1
+                assert len(product.modifier_groups[0].options) == 1
+            elif key == "children-clear":
+                # The same ORM object must observe an explicit collection clear.
+                assert product.variants == []
+                assert product.modifier_groups == []
+            else:
+                # Repopulation must update those already-loaded collections in
+                # the same Session, not only create rows visible after refresh.
+                assert len(product.variants) == 1
+                assert len(product.modifier_groups) == 1
+                assert len(product.modifier_groups[0].options) == 1
+                assert product.variants[0].external_variant_id == "regular"
+                assert product.modifier_groups[0].options[0].external_option_id == "cheese"
+    finally:
+        db.rollback()
+        db.close()
+        delete_owner(owner_id)
