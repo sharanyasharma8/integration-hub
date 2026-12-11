@@ -284,7 +284,7 @@ PR #9 branch; its combined CI execution is pending.
 ### Retry defaults and classifications
 
 PR #12 defaults:
-- Overall sync deadline: 30 seconds.
+- Partner-fetch time budget: 30 seconds (best-effort; not a hard wall-clock cancellation guarantee).
 - Maximum partner attempts: 3 total (initial request plus at most two retries).
 - Base backoff: 0.25 seconds.
 - Maximum exponential-backoff delay: 3 seconds. A valid partner
