@@ -175,14 +175,30 @@ configured server-side; `get_json()` accepts no URL or path argument. Remote
 partner endpoints must use HTTPS; HTTP is allowed only for loopback simulators.
 Redirects are not followed. The client uses explicit connect/read/write/pool
 timeouts, reads decoded response bytes in bounded chunks before JSON parsing,
-checks the content type and performs exactly one request. When `total_timeout`
-is supplied, each phase timeout is capped by that budget and the client checks
-a monotonic deadline before/after response phases and between streamed chunks.
-This detects an overrun and rejects the response, but the synchronous client
-cannot forcibly interrupt a read already in progress. Treat this as a
-best-effort total budget, not a guaranteed hard wall-clock ceiling.
-Credentials,
-sensitive headers and response bodies are never logged.
+checks the content type and performs exactly one request. When `total_timeout` is supplied, connect, request-write and response-header
+operations use their normal per-operation inactivity timeouts, each initially
+capped by the configured budget. **These pre-body operations are not protected
+by a continuously updated absolute deadline.** In particular, a peer that
+trickles response-header bytes often enough to avoid the read-inactivity timeout
+can keep header parsing alive beyond `total_timeout`; the client detects the
+overrun only after HTTPX has finished reading the headers. A regression test
+documents this detection-only behaviour.
+
+After response headers arrive, the default HTTP/1.1 network stream applies the
+current remaining monotonic budget to each blocking response-body socket read.
+The client also checks the deadline before and after each streamed chunk and
+around JSON parsing. This prevents a later body read from reusing the full
+original read timeout after earlier body reads have consumed time.
+
+This is deliberately a **best-effort budget check, not a hard wall-clock
+deadline or cancellation guarantee**. It detects overruns after the
+pre-response phase returns and constrains body reads on the default HTTP/1.1
+transport, but it cannot asynchronously cancel an already-running connect,
+write or response-header operation. Operating-system scheduling and lower-level
+TLS behaviour may also cause a small overrun. Injected custom transports that
+do not expose the default HTTPX/HTTPcore network stream receive the
+monotonic before/after checks but may not provide per-socket-read enforcement.
+Credentials, sensitive headers and response bodies are never logged.
 
 Success returns `PartnerHttpResult(status_code, payload, content_type,
 retry_after_seconds)`. Retry-After supports delta-seconds and HTTP-date values.
