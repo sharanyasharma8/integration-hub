@@ -442,8 +442,8 @@ class CatalogIngestionService:
                     status="failed",
                 ).observe(max(0.0, self.monotonic() - run_started))
                 return run, False
-    
-        def _fetch_with_retries(self, partner_type: str) -> tuple[Any, int]:
+
+    def _fetch_with_retries(self, partner_type: str) -> tuple[Any, int]:
         partner_config = self._get_partner_settings()
         endpoint_attr = f"PARTNER_{partner_type.upper()}_CATALOG_URL"
         endpoint = getattr(partner_config, endpoint_attr, None)
@@ -698,8 +698,6 @@ class CatalogIngestionService:
         run.lease_token = None
         run.lease_expires_at = None
         run.completed_at = self.clock()
-        run.lease_token = None
-        run.lease_expires_at = None
         run.error_info = {
             **(run.error_info or {}),
             "retry_count": retry_count,
@@ -1729,14 +1727,66 @@ class CatalogIngestionService:
         if not created:
             return replay_run, True
 
-        if not isinstance(snapshot_json, dict) or not snapshot_json:
-            # Transport failures have no source snapshot; replay through the
-            # configured current partner endpoint using the new replay key.
-            retry_count = 0
-            snapshot: Any | None = None
+        lease_token = replay_run.lease_token
+        if lease_token is None:
+            raise CatalogRunLeaseLostError("New replay reservation did not include a lease token.")
+        heartbeat = CatalogRunLeaseHeartbeat(
+            run_id=replay_run.id,
+            lease_token=lease_token,
+            lease_ttl_seconds=int(settings.CATALOG_SYNC_LEASE_TTL_SECONDS),
+        )
+        with heartbeat:
+            if not isinstance(snapshot_json, dict) or not snapshot_json:
+                # Transport failures have no source snapshot; replay through the
+                # configured current partner endpoint using the new replay key.
+                retry_count = 0
+                snapshot: Any | None = None
+                try:
+                    raw_payload, retry_count = self._fetch_with_retries(connection.partner_type)
+                    snapshot = adapter.normalize(raw_payload)
+                    self._validate_snapshot_identity(
+                        snapshot=snapshot,
+                        adapter_partner_type=getattr(adapter, "partner_type", None),
+                        connection=connection,
+                        merchant_external_id=merchant.external_merchant_id,
+                        store_external_id=store.external_store_id,
+                    )
+                    return self._ingest_snapshot(
+                        run=replay_run,
+                        connection=connection,
+                        snapshot=snapshot,
+                        raw_payload=raw_payload,
+                        retry_count=retry_count,
+                        replay_of_run_id=original.id,
+                        lease_token=lease_token,
+                    ), False
+                except Exception as exc:
+                    retry_count = max(
+                        retry_count,
+                        int(getattr(exc, "catalog_retry_count", 0)),
+                    )
+                    replay_run = self._finalize_failed_run(
+                        run=replay_run,
+                        connection=connection,
+                        retry_count=retry_count,
+                        lease_token=lease_token,
+                        error_code=self._safe_error_code(exc),
+                        message=self._safe_error_message(exc),
+                        received_record_count=(
+                            len(snapshot.records)
+                            if "snapshot" in locals() and snapshot is not None
+                            else 0
+                        ),
+                        transaction_failure=isinstance(exc, CatalogTransactionCommitError),
+                        source_records=list(snapshot.records) if snapshot is not None else [],
+                        record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
+                        retry_not_before=getattr(exc, "retry_not_before", None),
+                        retry_after_seconds=getattr(exc, "retry_after_seconds", None),
+                    )
+                    return replay_run, False
+    
             try:
-                raw_payload, retry_count = self._fetch_with_retries(connection.partner_type)
-                snapshot = adapter.normalize(raw_payload)
+                snapshot = adapter.normalize(snapshot_json)
                 self._validate_snapshot_identity(
                     snapshot=snapshot,
                     adapter_partner_type=getattr(adapter, "partner_type", None),
@@ -1748,68 +1798,29 @@ class CatalogIngestionService:
                     run=replay_run,
                     connection=connection,
                     snapshot=snapshot,
-                    raw_payload=raw_payload,
-                    retry_count=retry_count,
+                    raw_payload=snapshot_json,
+                    retry_count=0,
                     replay_of_run_id=original.id,
+                    lease_token=lease_token,
                 ), False
             except Exception as exc:
-                retry_count = max(
-                    retry_count,
-                    int(getattr(exc, "catalog_retry_count", 0)),
-                )
                 replay_run = self._finalize_failed_run(
                     run=replay_run,
                     connection=connection,
-                    retry_count=retry_count,
+                    retry_count=0,
+                    lease_token=lease_token,
                     error_code=self._safe_error_code(exc),
                     message=self._safe_error_message(exc),
+                    raw_payload=snapshot_json,
                     received_record_count=(
                         len(snapshot.records)
                         if "snapshot" in locals() and snapshot is not None
                         else 0
                     ),
                     transaction_failure=isinstance(exc, CatalogTransactionCommitError),
-                    source_records=list(snapshot.records) if snapshot is not None else [],
+                    source_records=list(snapshot.records) if "snapshot" in locals() and snapshot is not None else [],
                     record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
                     retry_not_before=getattr(exc, "retry_not_before", None),
-                    retry_after_seconds=getattr(exc, "retry_after_seconds", None),
+                        retry_after_seconds=getattr(exc, "retry_after_seconds", None),
                 )
                 return replay_run, False
-
-        try:
-            snapshot = adapter.normalize(snapshot_json)
-            self._validate_snapshot_identity(
-                snapshot=snapshot,
-                adapter_partner_type=getattr(adapter, "partner_type", None),
-                connection=connection,
-                merchant_external_id=merchant.external_merchant_id,
-                store_external_id=store.external_store_id,
-            )
-            return self._ingest_snapshot(
-                run=replay_run,
-                connection=connection,
-                snapshot=snapshot,
-                raw_payload=snapshot_json,
-                retry_count=0,
-                replay_of_run_id=original.id,
-            ), False
-        except Exception as exc:
-            replay_run = self._finalize_failed_run(
-                run=replay_run,
-                connection=connection,
-                retry_count=0,
-                error_code=self._safe_error_code(exc),
-                message=self._safe_error_message(exc),
-                raw_payload=snapshot_json,
-                received_record_count=(
-                    len(snapshot.records)
-                    if "snapshot" in locals() and snapshot is not None
-                    else 0
-                ),
-                transaction_failure=isinstance(exc, CatalogTransactionCommitError),
-                source_records=list(snapshot.records) if "snapshot" in locals() and snapshot is not None else [],
-                record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
-                retry_not_before=getattr(exc, "retry_not_before", None),
-                    retry_after_seconds=getattr(exc, "retry_after_seconds", None),
-            )
-            return replay_run, False
