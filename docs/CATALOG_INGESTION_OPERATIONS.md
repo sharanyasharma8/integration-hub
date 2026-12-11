@@ -423,9 +423,9 @@ newline characters. The Account 4 parser regression is in
 `tests/catalog/operations/test_catalog_metrics_acceptance.py`; it scrapes
 `/api/v1/metrics`, parses with
 `prometheus_client.parser.text_string_to_metric_families` and reconciles
-series with PostgreSQL. The parser/reconciliation test is in PR #9's acceptance branch beside the
-actual ingestion service and adapters. It passed in historical combined CI
-historical combined CI run 48802872716; the final retargeted PR #9 head still needs CI.
+series with PostgreSQL. The parser/reconciliation test is merged with the Account 4 acceptance layer
+and passed exact-head PR #9 CI run 48826983781. PR #15 adds the recovered-run
+gauge and needs its own exact-head CI.
 
 ### Useful structured log fields
 
@@ -478,9 +478,9 @@ bytes or secrets in routine investigations.
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. The ingestion implementation is merged, but PR #9's final acceptance head
-still needs validation and merge. No production availability is implied until
-the target environment is deployed and verified.
+is not proof that a sync is running. The ingestion implementation and Account 4 acceptance layer are merged. The
+abandoned-run recovery candidate is in PR #15; no production availability is
+implied until the target environment is deployed and verified.
 
 ## 10. Release handoff checklist
 
@@ -489,7 +489,7 @@ following against merged code and passing tests:
 
 - Actual partner adapter and simulator paths, configuration and safe payload
   handling.
-- Catalog ingestion API/worker entrypoint and authorization.
+- Catalog ingestion API, operator recovery command and authorization boundaries.
 - Exact partner retry classification, retry timing, cap and exhaustion state.
 - Run/record transaction boundaries and partial-success definition.
 - Idempotent upsert, duplicate-event and stale-update behaviour.
@@ -499,7 +499,7 @@ following against merged code and passing tests:
   if that connection is implemented.
 - Data retention and access policy for JSONB source snapshots and raw records.
 
-## 9. Abandoned processing-run recovery
+## 11. Abandoned processing-run recovery
 
 ### Understand the lease
 
