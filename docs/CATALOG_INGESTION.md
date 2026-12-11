@@ -43,6 +43,17 @@ Only records supplied by the partner are applied. `CanonicalProduct.present_fiel
 
 A product absent from a later response is not deleted, deactivated, or marked unavailable. This endpoint is upsert/patch ingestion, not an authoritative full-inventory reconciliation. Delete-by-absence requires an explicit completeness contract and is not implemented.
 
+## Record outcomes and run status
+
+Per-record outcomes are:
+
+- `created`, `updated`, and `unchanged`: successful outcomes.
+- `stale` and identical duplicate source rows: skipped outcomes.
+- Invalid source records, conflicting duplicate identifiers, or snapshot identity/schema failures: rejected outcomes with audit details.
+- Isolated persistence failures: failed outcomes with matching audit counts.
+
+A run is `completed` when no record is rejected or failed (including a valid empty snapshot), `completed_with_errors` when record-level rejects or persistence failures occurred, and `failed` when the overall run could not complete, including a deferred partner retry or outer transaction failure. If the outer catalog transaction fails, product and outbox writes roll back; the failed run and one failed audit row per received source record are then persisted separately.
+
 ## Completion outbox
 
 A `catalog.sync.completed` event is created only when at least one catalog record has a successful outcome (`created`, `updated`, or `unchanged`). Partially successful runs are eligible. All-rejected runs and empty snapshots do not emit an event. The outbox row, catalog state and final run status are committed in one database transaction; transaction failure rolls back both catalog and outbox changes.
