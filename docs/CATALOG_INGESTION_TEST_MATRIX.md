@@ -11,11 +11,12 @@ Current main CI:
 coverage**, and **20 Java tests**. These results describe that exact main
 commit and run.
 
-Account 4 additions have a separate branch result:
-[PR #9 CI run 48777845914](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777845914)
-passed **80 Python tests**, **81% Python line coverage**, and **20 Java
-tests** on the PR's pre-refresh branch commit. A new run is required after
-the branch is refreshed onto current main.
+Account 4's refreshed branch is based on current main:
+[PR #9 CI run 48779471231](https://github.com/sharanyasharma8/integration-hub/actions/runs/48779471231)
+passed on commit `4704530c4178367ea75455cb764a04c2f05e2d15` with
+**92 Python tests**, **83% Python line coverage**, and **20 Java tests**.
+Both Python/PostgreSQL and Java worker jobs passed. This is branch evidence;
+the Account 4 changes have not yet merged into main.
 
 Account 2 adapter branch:
 [PR #10 CI run 48777795287](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777795287)

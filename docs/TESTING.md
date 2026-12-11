@@ -62,11 +62,12 @@ Draft PR #9 adds three PostgreSQL-backed test scenarios:
 - `tests/test_webhook_exhaustion.py`: controlled 503 responses through the
   configured webhook retry limit, verifying `EXHAUSTED` and no extra attempt.
 
-The pre-refresh PR branch CI run
-[48777845914](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777845914)
-passed with **80 Python tests**, **81% coverage** and **20 Java tests**.
-A new CI run is required after updating this branch onto the current main
-commit.
+The refreshed Account 4 branch CI run
+[48779471231](https://github.com/sharanyasharma8/integration-hub/actions/runs/48779471231)
+passed on commit `4704530c4178367ea75455cb764a04c2f05e2d15` with
+**92 Python tests**, **83% line coverage** and **20 Java tests**. Ruff,
+PostgreSQL migration/integration, Docker and Java worker checks passed.
+These are branch results and are not yet part of main.
 
 ## Catalog domain and adapter test coverage
 
