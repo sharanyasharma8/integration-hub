@@ -2,43 +2,36 @@
 
 ## 1. Current operational boundary
 
-This runbook distinguishes currently merged `main` from the integrated
-catalog implementation under review.
+Current main is
+39868350158d1eb650e63e03ac2c0725edf20276. It includes migrations 0006/0007,
+canonical catalog entities, Alpha/Beta adapters, the partner timeout
+follow-up, authenticated catalog connection/sync/replay/query routes,
+PostgreSQL record auditing, retry/Retry-After handling, transactional outbox
+integration and catalog metrics.
 
-Current `main` is
-`c87bac887126ca00306c257a31c06d4565639bf1`. It includes migrations
-`0006_catalog_domain` and `0007_catalog_integrity`, the canonical catalog
-DTOs, Alpha/Beta adapters, the bounded one-shot partner HTTP client and
-development-only deterministic simulators. It does **not** yet contain the
-catalog sync/ingestion routes.
+PR #13 merged as 3d474eae4ae0a6de8b53382e7cf3739584ceeaa7; exact-head CI
+run 48825207876 passed. PR #12 merged as
+39868350158d1eb650e63e03ac2c0725edf20276; exact retargeted candidate CI
+run 48825886331 passed 254 Python tests, 82% coverage, Ruff, PostgreSQL and
+Docker checks, 20 Java tests and the Java runtime image build.
 
-The best-effort request-budget change is PR #13
-(https://github.com/sharanyasharma8/integration-hub/pull/13). Its current
-head is `35352acab04a9928856e6a52a7d49e77675d7796`; CI run 48824800349 is
-in progress. The previous head passed CI run 48813946549, but a follow-up
-review found the absolute budget did not cover the pre-response/header phase.
-The current revisions document that limitation explicitly and add a
-trickling-header regression; exact-head CI and independent approval remain
-pending.
+PR #9 contains the expanded acceptance, operational regression and
+documentation layer. Its historical integrated run 48802872716 passed 299
+Python tests, 86% coverage, zero skips and 20 Java tests. Its current
+retargeted head is newer than that run; exact-head CI remains required.
 
-The operational API and ingestion service are implemented on draft PR #12,
-head `e540f5e7993f959872b8daeccf7d5859e228b5ac`, based on PR #13 at
-`be5e2c0c03ca06ba742c5abba5895a57173beb25`. PR #13 has since advanced to
-a different head, so this dependency alignment must be resolved. PR #12 is
-currently reported as not mergeable.
+The code being merged is not proof of deployment. Before using these endpoints,
+record the deployed commit, verify Alembic is at head and confirm the target
+environment's partner settings. Alpha/Beta endpoints are deterministic
+simulators; no live merchant provider connectivity or production deployment is
+claimed.
 
-PR #9 head is
-`565007510cac94f1f67d2aa2ba6efb5a09a7d906`; its integrated code/test head
-`66d9880de681ee04990748e94db1264557ba9679` passed CI run 48802872716
-(299 Python tests, 86% coverage, zero skips and 20 Java tests; both jobs
-passed). Documentation-only commits have been added after that tested code/test
-head, and the exact current PR #9 head still needs CI. PRs #9, #12 and
-#13 remain open/unmerged. Branch CI does not make catalog routes available
-on current main or prove a production deployment.
-
-Do not use PR-only catalog API routes as production runbook commands until
-PR #12 is merged, the acceptance suite passes and the application is actually
-deployed with migration `0007_catalog_integrity`.
+**Important unresolved reliability boundary:** a process crash after durable
+run reservation can leave a catalog run in processing. There is currently no
+catalog lease/fencing mechanism or stale-run recovery command. Replay only
+accepts terminal runs. Do not manually change run status or manufacture
+completion/outbox data in SQL; retain the run ID and use the separately tracked
+catalog recovery implementation once it is merged and deployed.
 
 The SQL in this document is read-only unless explicitly labelled. Never write
 directly to catalog tables to repair an ingestion result. Use the authenticated
@@ -70,9 +63,8 @@ verify its own revision.
 | Prometheus | `GET /api/v1/metrics` | Current HTTP and webhook metrics; production requires `X-Metrics-Token` |
 
 A ready response does not establish partner availability or catalog freshness.
-Current main metrics expose HTTP and webhook measurements. PR #12 adds the
-catalog series listed in Section 8; those ingestion metrics are not merged
-into main until PR #12 lands.
+Current main metrics expose HTTP, webhook and catalog measurements. The
+catalog series listed in Section 8 are part of the merged ingestion service.
 
 ## 3. Integration and partner configuration
 
@@ -110,7 +102,7 @@ to a store owned by a different merchant. If this query returns no row, check
 that the Integration and catalog connection were actually configured. Do not
 infer a partner type from an integration name.
 
-The integrated PR #12 service updates `last_sync_at` for completed/failed
+The merged catalog ingestion service updates `last_sync_at` for completed/failed
 attempts and updates `last_successful_sync_at` only when at least one record
 has a successful outcome (`created`, `updated` or `unchanged`). A null
 successful timestamp therefore means no ingestion has yet produced a
@@ -249,9 +241,9 @@ end-to-end tests.
 
 ## 6. Partner failure investigation
 
-The following API and classification describe the PR #12 implementation.
+The following API and classification describe the merged catalog ingestion implementation.
 They are feature-branch behaviour, not currently available on main; use
-them operationally only after the dependency chain is merged and deployed.
+them operationally only after the application revision and Alembic migrations are deployed.
 
 ### Trigger and inspect
 
@@ -297,7 +289,7 @@ contains `id` (run ID), `status`, `payload_hash`, record counts,
 `service.repo.list_runs(...)[0]` selects the returned `items` list. Its
 subsequent truthiness check returns `last_run_status=None` when the list is
 empty. The dedicated Account 4 health regression is included in the integrated
-PR #9 branch; the no-run health regression passed in CI run 48802872716.
+PR #9 acceptance branch; the no-run health regression passed in historical integrated CI run 48802872716.
 
 ### Retry defaults and classifications
 
@@ -399,7 +391,7 @@ not production operational acceptance.
 
 ## 8. Observability and logs
 
-### Catalog Prometheus measurements (integrated PR #12 branch; not on main)
+### Catalog Prometheus measurements (merged into main)
 
 | Metric | Type | Labels / source |
 |---|---|---|
@@ -427,8 +419,9 @@ newline characters. The Account 4 parser regression is in
 `tests/catalog/operations/test_catalog_metrics_acceptance.py`; it scrapes
 `/api/v1/metrics`, parses with
 `prometheus_client.parser.text_string_to_metric_families` and reconciles
-series with PostgreSQL. The parser/reconciliation test is on the integrated PR #9 branch beside the
-actual ingestion service and adapters, and passed in CI run 48802872716.
+series with PostgreSQL. The parser/reconciliation test is in PR #9's acceptance branch beside the
+actual ingestion service and adapters. It passed in historical combined CI
+run 48802872716; the final retargeted PR #9 head still needs CI.
 
 ### Useful structured log fields
 
@@ -481,9 +474,9 @@ bytes or secrets in routine investigations.
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. The implementation and acceptance suite
-are branch-verified, but PRs #9, #12 and #13 must still merge and be deployed
-before this can be treated as an available production workflow.
+is not proof that a sync is running. The ingestion implementation is merged, but PR #9's final acceptance head
+still needs validation and merge. No production availability is implied until
+the target environment is deployed and verified.
 
 ## 10. Release handoff checklist
 
