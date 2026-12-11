@@ -3,7 +3,7 @@
 ## Evidence policy
 
 Latest integrated main commit:
-cb5d09305632bacd5e5248deffd1b00a54d7b624.
+f33354d356f9dafc502bbb72104fb7673952ff29.
 
 PR #13 and PR #12 are merged into main. Their exact-head candidate CI
 evidence is:
