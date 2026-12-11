@@ -526,7 +526,11 @@ def _normalize_modifier_groups(
         if minimum is None:
             minimum = 1 if required_value is True else 0
         if maximum is None:
-            maximum = max(1, minimum)
+            maximum = (
+                max(1, minimum)
+                if isinstance(minimum, int) and not isinstance(minimum, bool)
+                else 1
+            )
 
         valid_limits = (
             isinstance(minimum, int)
@@ -607,9 +611,14 @@ def _normalize_modifier_groups(
                         option_value["availability"] = available
             options.append(option_value)
 
-        group_required = (
-            required_value if required_value is not None else minimum > 0
-        )
+        if required_value is False and minimum > 0:
+            _add_error(
+                errors,
+                "invalid_modifier_required",
+                "A modifier group with a positive minimum selection count cannot be marked optional.",
+                f"{field}.is_required",
+            )
+        group_required = bool(required_value) or minimum > 0
         output.append(
             {
                 "external_group_id": group_id,
