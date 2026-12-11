@@ -27,12 +27,12 @@ product ownership constraints and nullable availability. PR #11 is not merged
 into main.
 
 Account 2's updated adapters are in draft PR #10:
-[CI run 48782171718](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782171718)
-passed on head `f4338aa644895815b1717391adeb512457b4a44a` with
+[CI run 48782496379](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782496379)
+passed on source head `a9f2e3dd197498866fdb88b17beb24d81789c29` with
 **153 Python tests** (one skipped), **79% coverage**, and **20 Java tests**.
-The updated branch carries external merchant/store IDs in canonical snapshots
-and tests patch presence plus duplicate-record outcomes. PR #10 is not merged
-into main.
+The current PR head `d6c6a50ce2e0b6b8fad591cd4f05d291dd8e3c45` adds only an
+adapter-contract documentation update on top of that tested source commit.
+PR #10 remains a draft and is not merged into main.
 
 A test is not marked integrated on main merely because a related draft PR
 passes CI.
@@ -70,10 +70,10 @@ those implementations are available.
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48782171718 |
-| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48782171718 |
-| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | PR #10 branch CI 48782171718 |
-| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | PR #10 branch CI 48782171718 |
+| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48782496379 |
+| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48782496379 |
+| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | PR #10 branch CI 48782496379 |
+| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | PR #10 branch CI 48782496379 |
 
 | Partner merchant/store IDs are retained in the canonical snapshot | `tests/partners/test_adapters.py::test_external_partner_merchant_and_store_ids_are_retained_in_snapshot_data` | Adapter contract | PR #10 CI 48782171718 |
 | Identical duplicates produce one accepted record and no-op duplicate records | `tests/partners/test_adapters.py::test_identical_duplicate_records_have_one_accepted_record_and_noop_copies` | Adapter contract | PR #10 CI 48782171718 |

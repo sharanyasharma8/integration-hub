@@ -28,8 +28,8 @@ The current `main` commit is
 | Canonical category/product/variant/modifier and ingestion run/record schema | Implemented |
 | Partner-neutral catalog DTO and field-presence semantics | Implemented |
 | Partner Alpha/Beta adapters and local deterministic simulators | Open draft [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10), not yet on main |
-| Account 1 integrity follow-up (migration 0007, partner identity and ownership FKs) | Open PR #11; CI passed 93 Python tests / 76% coverage / 20 Java tests; not merged |
-| Updated Alpha/Beta adapters with identity, patch and duplicate semantics | Draft PR #10; CI passed 153 Python tests / 79% coverage / 20 Java tests; not merged |
+| Account 1 integrity follow-up (migration 0007, partner identity and ownership FKs) | Open PR #11; CI run 48782206991 passed 93 Python tests / 76% coverage / 20 Java tests; not merged |
+| Updated Alpha/Beta adapters with identity, patch and duplicate semantics | Draft PR #10; CI run 48782496379 passed 153 Python tests / 79% coverage / 20 Java tests; not merged |
 | Catalog ingestion API/service, retry/replay orchestration | Pending integration |
 | Catalog-specific Prometheus metrics and metric/database reconciliation tests | Pending integration |
 

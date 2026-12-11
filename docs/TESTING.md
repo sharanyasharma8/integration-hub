@@ -79,12 +79,13 @@ The canonical catalog model and DTO tests from migration 0006 are on main:
   and Decimal values.
 
 Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in draft
-PR #10, not current main. Its latest branch CI run
-[48782171718](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782171718)
+PR #10, not current main. Its source CI run
+[48782496379](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782496379)
 passed **153 Python tests** (one skipped), **79% coverage** and **20 Java
-tests** on head \`f4338aa644895815b1717391adeb512457b4a44a\`. The update carries
-the required external merchant/store identity fields and verifies duplicate
-and partial-update adapter semantics. PR #10 is not merged into main.
+tests** on source head \`a9f2e3dd197498866fdb88b17beb24d81789c29\`. The current
+PR head \`d6c6a50ce2e0b6b8fad591cd4f05d291dd8e3c45\` adds a documentation-only
+adapter contract update; the adapter source tested by run 48782496379 is
+unchanged. PR #10 remains draft and is not merged into main.
 
 ## Account 1 integrity correction
 
