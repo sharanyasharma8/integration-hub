@@ -13,20 +13,25 @@ development-only deterministic simulators. It does **not** yet contain the
 catalog sync/ingestion routes.
 
 The best-effort total-timeout change is PR #13
-(https://github.com/sharanyasharma8/integration-hub/pull/13), based on main
-and green in CI run 48802582146 (178 Python tests, 79% coverage, 20 Java
-tests; both jobs passed).
+(https://github.com/sharanyasharma8/integration-hub/pull/13). Its current
+head is `b907b47714464c8cf5db79832b0ecdb711d19942`; CI run 48813946549
+passed both jobs (181 Python tests, 79% coverage and 20 Java tests).
+Independent approval is still pending.
 
 The operational API and ingestion service are implemented on draft PR #12,
-based on PR #13 at `be5e2c0c03ca06ba742c5abba5895a57173beb25`. Current head:
-`e540f5e7993f959872b8daeccf7d5859e228b5ac`. The integrated PR #9 branch
-is based on that exact head. Its CI run 48802872716 passed 299 Python tests,
-86% repository coverage, zero skips and all 20 Java-worker tests; both jobs
-passed. This includes the real partner adapters, ingestion API/service,
-PostgreSQL, retry/replay, transaction/outbox and metrics acceptance tests.
+head `e540f5e7993f959872b8daeccf7d5859e228b5ac`, based on PR #13 at
+`be5e2c0c03ca06ba742c5abba5895a57173beb25`. PR #13 has since advanced to
+a different head, so this dependency alignment must be resolved. PR #12 is
+currently reported as not mergeable.
 
-PRs #9, #12 and #13 are still unmerged. Branch CI does not make the
-catalog routes available on current main or prove a production deployment.
+PR #9 head is
+`565007510cac94f1f67d2aa2ba6efb5a09a7d906`; its integrated code/test head
+`66d9880de681ee04990748e94db1264557ba9679` passed CI run 48802872716
+(299 Python tests, 86% coverage, zero skips and 20 Java tests; both jobs
+passed). The two commits after that tested code/test head are documentation
+updates, and the exact current PR #9 head still needs CI. PRs #9, #12 and
+#13 remain open/unmerged. Branch CI does not make catalog routes available
+on current main or prove a production deployment.
 
 Do not use PR-only catalog API routes as production runbook commands until
 PR #12 is merged, the acceptance suite passes and the application is actually
@@ -241,8 +246,9 @@ end-to-end tests.
 
 ## 6. Partner failure investigation
 
-The following API and classification apply to PR #12 only, until that PR is
-merged and its known failures are fixed.
+The following API and classification describe the PR #12 implementation.
+They are feature-branch behaviour, not currently available on main; use
+them operationally only after the dependency chain is merged and deployed.
 
 ### Trigger and inspect
 
