@@ -16,13 +16,20 @@ class PartnerBetaAdapter:
     supported_schema_versions = {"beta-v2"}
     availability_mapping = {
         "available": "in_stock",
+        "in_stock": "in_stock",
         "unavailable": "out_of_stock",
+        "out_of_stock": "out_of_stock",
         "sold_out": "out_of_stock",
         "backorder": "preorder",
+        "preorder": "preorder",
         "retired": "discontinued",
+        "discontinued": "discontinued",
     }
 
-    def __init__(self, snapshot_factory: Callable[[dict[str, Any]], Any] | None = None) -> None:
+    def __init__(
+        self,
+        snapshot_factory: Callable[[dict[str, Any]], Any] | None = None,
+    ) -> None:
         self._snapshot_factory = snapshot_factory
 
     def normalize(self, payload: object) -> CanonicalCatalogSnapshot:
@@ -31,179 +38,86 @@ class PartnerBetaAdapter:
         location = root.get("location")
         catalog = root.get("catalog")
         if not isinstance(merchant, Mapping):
-            from app.partners.errors import PartnerFailureClassification, PartnerPayloadError
+            from app.partners.errors import (
+                PartnerFailureClassification,
+                PartnerPayloadError,
+            )
 
             raise PartnerPayloadError(
                 "Beta catalog response must contain a merchant object.",
                 PartnerFailureClassification.MALFORMED_RESPONSE,
             )
         if not isinstance(location, Mapping):
-            from app.partners.errors import PartnerFailureClassification, PartnerPayloadError
+            from app.partners.errors import (
+                PartnerFailureClassification,
+                PartnerPayloadError,
+            )
 
             raise PartnerPayloadError(
                 "Beta catalog response must contain a location object.",
                 PartnerFailureClassification.MALFORMED_RESPONSE,
             )
         if not isinstance(catalog, Mapping):
-            from app.partners.errors import PartnerFailureClassification, PartnerPayloadError
+            from app.partners.errors import (
+                PartnerFailureClassification,
+                PartnerPayloadError,
+            )
 
             raise PartnerPayloadError(
                 "Beta catalog response must contain a catalog object.",
                 PartnerFailureClassification.MALFORMED_RESPONSE,
             )
 
-        def parse_product(
-            record: Mapping[str, Any],
-            issues: list[dict[str, Any]],
-            index: int,
-        ) -> dict[str, Any]:
-            item = record.get("item")
-            amount = record.get("amount")
-            availability = record.get("availability")
-            taxonomy = record.get("taxonomy")
-            item = item if isinstance(item, Mapping) else {}
-            amount = amount if isinstance(amount, Mapping) else {}
-            availability = availability if isinstance(availability, Mapping) else {}
-            taxonomy = taxonomy if isinstance(taxonomy, Mapping) else {}
-            default_currency = amount.get("currency") or location.get("currency")
+        def parse_product(record: Mapping[str, Any]) -> dict[str, Any]:
+            item = _mapping_or_empty(record.get("item"))
+            amount = _mapping_or_empty(record.get("amount"))
+            availability = _mapping_or_empty(record.get("availability"))
+            taxonomy = _mapping_or_empty(record.get("taxonomy"))
 
-            variants = record.get("variants")
-            if variants is None:
-                variants = []
-            elif not isinstance(variants, list):
-                issues.append({
-                    "code": "malformed_variants",
-                    "message": "Beta variants must be an array.",
-                    "record_index": index,
-                    "partner_record_id": item.get("sku"),
-                    "field": "variants",
-                    "severity": "error",
-                    "raw_record": variants,
-                })
-                variants = []
-            normalized_variants: list[dict[str, Any]] = []
-            for variant in variants:
-                if not isinstance(variant, Mapping):
-                    normalized_variants.append(variant)
-                    continue
-                identity = variant.get("variant")
-                variant_amount = variant.get("amount")
-                variant_availability = variant.get("availability")
-                identity = identity if isinstance(identity, Mapping) else {}
-                variant_amount = variant_amount if isinstance(variant_amount, Mapping) else {}
-                variant_availability = (
-                    variant_availability if isinstance(variant_availability, Mapping) else {}
-                )
-                normalized_variants.append({
-                    "partner_variant_id": identity.get("sku"),
-                    "name": identity.get("label"),
-                    "price_value": variant_amount.get("value"),
-                    "currency": variant_amount.get("currency") or default_currency,
-                    "availability": self.availability_mapping.get(
-                        str(variant_availability.get("state", "")).lower(), "unknown"
-                    ),
-                    "present_fields": [
-                        *variant.keys(),
-                        *[f"variant.{key}" for key in identity],
-                        *[f"amount.{key}" for key in variant_amount],
-                        *[f"availability.{key}" for key in variant_availability],
-                    ],
-                    "raw_record": dict(variant),
-                })
+            currency_value = amount.get("currency")
+            if currency_value is None:
+                currency_value = location.get("currency")
 
-            groups = record.get("modifier_sets")
-            if groups is None:
-                groups = []
-            elif not isinstance(groups, list):
-                issues.append({
-                    "code": "malformed_modifier_groups",
-                    "message": "Beta modifier_sets must be an array.",
-                    "record_index": index,
-                    "partner_record_id": item.get("sku"),
-                    "field": "modifier_sets",
-                    "severity": "error",
-                    "raw_record": groups,
-                })
-                groups = []
-            normalized_groups: list[dict[str, Any]] = []
-            for group in groups:
-                if not isinstance(group, Mapping):
-                    normalized_groups.append(group)
-                    continue
-                selection = group.get("selection")
-                selection = selection if isinstance(selection, Mapping) else {}
-                choices = group.get("choices")
-                if choices is None:
-                    choices = []
-                elif not isinstance(choices, list):
-                    issues.append({
-                        "code": "malformed_modifier_options",
-                        "message": "Beta modifier-set choices must be an array.",
-                        "record_index": index,
-                        "partner_record_id": item.get("sku"),
-                        "field": "modifier_sets.choices",
-                        "severity": "error",
-                        "raw_record": choices,
-                    })
-                    choices = []
-                options: list[dict[str, Any]] = []
-                for choice in choices:
-                    if not isinstance(choice, Mapping):
-                        options.append(choice)
-                        continue
-                    option = choice.get("option")
-                    surcharge = choice.get("surcharge")
-                    option = option if isinstance(option, Mapping) else {}
-                    surcharge = surcharge if isinstance(surcharge, Mapping) else {}
-                    options.append({
-                        "partner_option_id": option.get("code"),
-                        "name": option.get("label"),
-                        "price_adjustment_value": surcharge.get("value", "0"),
-                        "currency": surcharge.get("currency") or default_currency,
-                        "present_fields": [
-                            *choice.keys(),
-                            *[f"option.{key}" for key in option],
-                            *[f"surcharge.{key}" for key in surcharge],
-                        ],
-                        "raw_record": dict(choice),
-                    })
-                normalized_groups.append({
-                    "partner_group_id": selection.get("code"),
-                    "name": selection.get("label"),
-                    "required": selection.get("required", False),
-                    "min_selections": selection.get("min"),
-                    "max_selections": selection.get("max"),
-                    "options": options,
-                    "present_fields": [
-                        *group.keys(),
-                        *[f"selection.{key}" for key in selection],
-                    ],
-                    "raw_record": dict(group),
-                })
-
-            return {
-                "partner_product_id": item.get("sku"),
-                "name": item.get("label"),
-                "description": item.get("details"),
-                "price_value": amount.get("value"),
-                "currency": default_currency,
-                "availability_value": availability.get("state"),
-                "category_code": taxonomy.get("code"),
-                "category_name": taxonomy.get("label"),
-                "updated_at": record.get("updated"),
-                "present_fields": [
-                    *record.keys(),
-                    *[f"item.{key}" for key in item],
-                    *[f"amount.{key}" for key in amount],
-                    *[f"availability.{key}" for key in availability],
-                    *[f"taxonomy.{key}" for key in taxonomy],
-                ],
-                "raw_record": dict(record),
-                "variants": normalized_variants,
-                "modifier_groups": normalized_groups,
+            parsed: dict[str, Any] = {
+                "external_product_id": item.get("sku"),
+                "product_name": item.get("label"),
+                "price_amount": amount.get("value"),
+                "currency_code": currency_value,
+                "_availability_value": availability.get("state"),
             }
 
-        products = catalog.get("products")
+            present_fields: set[str] = set()
+            if "label" in item:
+                present_fields.add("product_name")
+            if "details" in item:
+                present_fields.add("description")
+                parsed["description"] = item.get("details")
+            if "value" in amount:
+                present_fields.add("price_amount")
+            if "currency" in amount or "currency" in location:
+                present_fields.add("currency_code")
+            if "state" in availability:
+                present_fields.add("availability_status")
+            if "code" in taxonomy:
+                present_fields.add("external_category_id")
+                parsed["external_category_id"] = taxonomy.get("code")
+            if "label" in taxonomy:
+                present_fields.add("category_name")
+                parsed["category_name"] = taxonomy.get("label")
+            if "updated" in record:
+                present_fields.add("source_updated_at")
+                parsed["source_updated_at"] = record.get("updated")
+            if "variants" in record:
+                present_fields.add("variants")
+                parsed["variants"] = _map_variants(record.get("variants"))
+            if "modifier_sets" in record:
+                present_fields.add("modifier_groups")
+                parsed["modifier_groups"] = _map_modifier_groups(
+                    record.get("modifier_sets")
+                )
+            parsed["_present_fields"] = present_fields
+            return parsed
+
         return normalize_snapshot(
             partner_type=self.partner_type,
             supported_schema_versions=self.supported_schema_versions,
@@ -211,9 +125,86 @@ class PartnerBetaAdapter:
             merchant_id=merchant.get("id"),
             store_id=location.get("id"),
             catalog_updated_at=catalog.get("updated_at"),
-            raw_products=products,
+            raw_products=catalog.get("products"),
             parse_product=parse_product,
             availability_mapping=self.availability_mapping,
             snapshot_factory=self._snapshot_factory,
             envelope_raw=dict(root),
         )
+
+
+def _mapping_or_empty(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _map_variants(value: object) -> object:
+    if value is None or not isinstance(value, list):
+        return value
+    output: list[Any] = []
+    for variant in value:
+        if not isinstance(variant, Mapping):
+            output.append(variant)
+            continue
+        identity = _mapping_or_empty(variant.get("variant"))
+        amount = _mapping_or_empty(variant.get("amount"))
+        availability = _mapping_or_empty(variant.get("availability"))
+        mapped: dict[str, Any] = {
+            "external_variant_id": identity.get("sku"),
+            "name": identity.get("label"),
+        }
+        if "sku" in variant:
+            mapped["sku"] = variant.get("sku")
+        if "value" in amount:
+            mapped["price_override"] = amount.get("value")
+        if "state" in availability:
+            mapped["_availability_value"] = availability.get("state")
+        output.append(mapped)
+    return output
+
+
+def _map_modifier_groups(value: object) -> object:
+    if value is None or not isinstance(value, list):
+        return value
+    output: list[Any] = []
+    for group in value:
+        if not isinstance(group, Mapping):
+            output.append(group)
+            continue
+        selection = _mapping_or_empty(group.get("selection"))
+        mapped: dict[str, Any] = {
+            "external_group_id": selection.get("code"),
+            "name": selection.get("label"),
+        }
+        if "required" in selection:
+            mapped["is_required"] = selection.get("required")
+        if "min" in selection:
+            mapped["minimum_selections"] = selection.get("min")
+        if "max" in selection:
+            mapped["maximum_selections"] = selection.get("max")
+
+        choices = group.get("choices", [])
+        if choices is None or not isinstance(choices, list):
+            mapped["options"] = choices
+        else:
+            options: list[Any] = []
+            for choice in choices:
+                if not isinstance(choice, Mapping):
+                    options.append(choice)
+                    continue
+                option = _mapping_or_empty(choice.get("option"))
+                surcharge = _mapping_or_empty(choice.get("surcharge"))
+                availability = _mapping_or_empty(choice.get("availability"))
+                option_data: dict[str, Any] = {
+                    "external_option_id": option.get("code"),
+                    "name": option.get("label"),
+                }
+                if "value" in surcharge:
+                    option_data["price_adjustment"] = surcharge.get("value")
+                if "state" in availability:
+                    option_data["_availability_value"] = availability.get(
+                        "state"
+                    )
+                options.append(option_data)
+            mapped["options"] = options
+        output.append(mapped)
+    return output
