@@ -2,49 +2,32 @@
 
 ## Evidence policy
 
-Current `main` commit:
-`c87bac887126ca00306c257a31c06d4565639bf1`.
+Latest observed main commit:
+39868350158d1eb650e63e03ac2c0725edf20276.
 
-Main CI:
-[Run 48794032806](https://github.com/sharanyasharma8/integration-hub/actions/runs/48794032806)
-passed **171 Python tests**, **79% line coverage**, and **20 Java tests**.
-Both workflow jobs passed, including PostgreSQL migration/integration,
-Ruff, Docker and Java-worker verification.
+PR #13 and PR #12 are merged into main. Their exact-head candidate CI
+evidence is:
+- PR #13: [run 48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876),
+  both Python/PostgreSQL/Ruff/Docker and Java jobs passed.
+- PR #12: [run 48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331),
+  254 Python tests, 82% coverage, Ruff/PostgreSQL/Docker passed, and
+  20 Java tests plus runtime image build passed.
 
-Account 1's PR #11 and Account 2's PR #10 are merged into main. Main now
-contains migration 0007, the corrected snapshot identity/availability
-contract, Alpha/Beta adapters, the partner HTTP client and local simulators.
+PR #9 is the expanded acceptance, operational-regression and documentation
+layer. Its earlier integrated code/test head passed
+[run 48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716):
+299 Python tests, 86% repository coverage, zero skips, and 20 Java tests.
+The current retargeted PR #9 head was created after that run; those historical
+results are not evidence for the exact final candidate. Fresh CI on the
+current PR #9 head is required before merge.
 
-PR #13's current head is
-`35352acab04a9928856e6a52a7d49e77675d7796`; CI run 48824800349 is
-currently in progress. The preceding head `b907b47714464c8cf5db79832b0ecdb711d19942`
-passed CI run 48813946549 (181 Python tests, 79% coverage and 20 Java tests),
-but a follow-up review identified that the request-wide deadline did not
-cover the pre-response/header phase. The current PR #13 revisions narrow
-that guarantee explicitly and add a trickling-header regression; exact-head
-CI and independent review are still pending.
+Do not aggregate different commits' coverage percentages into a single
+mainline coverage claim. A green PR candidate is not evidence of a live
+partner connection, production deployment or manual recovery drill.
 
-PR #12's current head is
-`e540f5e7993f959872b8daeccf7d5859e228b5ac`, based on PR #13 at
-`be5e2c0c03ca06ba742c5abba5895a57173beb25`. That base is not PR #13's
-latest head. PR #12 remains draft/open and GitHub currently reports it as
-not mergeable; its dependency alignment must be resolved before merge.
-
-PR #9's current head is the latest commit on
-`feature/catalog-acceptance-operations`; its code/test head is
-`66d9880de681ee04990748e94db1264557ba9679`, with documentation-only commits
-since that point. Integrated CI run
-[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
-passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
-and all **20 Java-worker tests** on the integrated code/test head. Both jobs
-passed. The exact current PR #9 head has no CI run yet, so these results do
-not validate the latest documentation commits or the final merge candidate.
-
-PRs #9, #12 and #13 remain open/unmerged. These are feature-branch results,
-not a green build of the eventual merged main commit.
-
-Do not aggregate branch numbers into a single main result. A test is not
-accepted merely because a separate upstream PR passed CI.
+The abandoned-processing-run recovery mechanism is not implemented or tested
+yet. Existing catalog acceptance tests cover retry/replay for terminal runs,
+not crash recovery for a run left in processing.
 
 ## Tests present and passing on current main
 
@@ -82,7 +65,7 @@ accepted merely because a separate upstream PR passed CI.
 | Conflicting duplicate IDs quarantine every row in that group | `tests/partners/test_adapters.py::test_conflicting_duplicate_identifiers_quarantine_every_record_in_group` | Adapter contract | PR #10 CI 48782171718 |
 | Omitted fields remain omitted; explicit null and empty collections preserve patch semantics | `tests/partners/test_adapters.py` | Adapter contract | PR #10 CI 48782171718 |
 
-These rows passed on the current Account 2 draft branch head, not on current main.
+These rows were validated on the PR #10 candidate before merge and are now part of main; no separate post-merge main CI run is asserted here.
 
 ## Account 1 integrity correction coverage (merged into main)
 
@@ -163,8 +146,8 @@ HTTP 200 and a null last-run status for an empty run list.
   171 Python tests, 79% coverage and 20 Java tests. PR #13's latest-head CI
   48813946549 passed 181 Python tests, 79% coverage and 20 Java tests.
   Integrated PR #9 CI 48802872716 passed 299 Python tests, 86% coverage,
-  zero skips and 20 Java tests on code/test head 66d9880; the current PR #9
-  head has documentation-only commits after that run and still needs CI.
+  zero skips and 20 Java tests on code/test head 66d9880; the retargeted PR #9
+  candidate still needs exact-head CI.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
