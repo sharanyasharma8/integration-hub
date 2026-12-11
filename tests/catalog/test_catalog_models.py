@@ -191,45 +191,45 @@ def test_external_identifiers_are_unique_only_within_their_parent_scope():
         )
         db.add_all([store, other_store])
         db.flush()
-        db.add(
-            Merchant(owner_id=owner.id, external_merchant_id="shared-merchant", name="Duplicate")
-        )
-        with pytest.raises(IntegrityError):
-            db.flush()
-        db.rollback()
-
-        # A second Integration may use the same external product identifier.
-        owner, integration = _create_owner_and_integration(db)
-        merchant = Merchant(owner_id=owner.id, external_merchant_id="m", name="Merchant")
-        db.add(merchant)
-        db.flush()
-        store = Store(
-            merchant_id=merchant.id, external_store_id="s", name="Store", currency_code="USD"
-        )
-        db.add(store)
-        db.flush()
         db.add_all([
             _new_product(integration, store, "same-product-id"),
+            _new_product(other_integration, other_store, "same-product-id"),
         ])
         db.flush()
-        second_product = _new_product(other_integration, other_store, "same-product-id")
-        db.add(second_product)
-        db.commit()
 
-        duplicate_store = Store(
-            merchant_id=merchant.id, external_store_id="s",
-            name="Duplicate store", currency_code="USD",
-        )
-        db.add(duplicate_store)
         with pytest.raises(IntegrityError):
-            db.flush()
-        db.rollback()
+            with db.begin_nested():
+                db.add(
+                    Merchant(
+                        owner_id=owner.id,
+                        external_merchant_id="shared-merchant",
+                        name="Duplicate",
+                    )
+                )
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(
+                    Store(
+                        merchant_id=merchant.id,
+                        external_store_id="shared-store",
+                        name="Duplicate store",
+                        currency_code="USD",
+                    )
+                )
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(_new_product(integration, store, "same-product-id"))
+                db.flush()
+        db.commit()
     finally:
         db.rollback()
         db.close()
         for owner_id in owner_ids:
             _delete_owner(owner_id)
-
 
 def test_variant_modifier_and_catalog_connection_uniqueness_constraints():
     owner_id = None
@@ -249,23 +249,55 @@ def test_variant_modifier_and_catalog_connection_uniqueness_constraints():
             integration_id=integration.id, merchant_id=merchant.id, store_id=store.id,
             partner_type="partner", partner_schema_version="1",
         )
-        db.add(connection)
-        db.flush()
-        db.add(
-            CatalogConnection(
-                integration_id=integration.id, merchant_id=merchant.id, store_id=store.id,
-                partner_type="other", partner_schema_version="1",
-            )
+        product = _new_product(integration, store)
+        product.variants.append(ProductVariant(external_variant_id="v", name="Variant"))
+        group = ModifierGroup(
+            external_group_id="g", name="Group",
+            options=[ModifierOption(external_option_id="o", name="Option")],
         )
+        product.modifier_groups.append(group)
+        db.add_all([connection, product])
+        db.flush()
+
         with pytest.raises(IntegrityError):
-            db.flush()
-        db.rollback()
+            with db.begin_nested():
+                db.add(
+                    CatalogConnection(
+                        integration_id=integration.id,
+                        merchant_id=merchant.id,
+                        store_id=store.id,
+                        partner_type="other",
+                        partner_schema_version="1",
+                    )
+                )
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(ProductVariant(
+                    product_id=product.id, external_variant_id="v", name="Duplicate"
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(ModifierGroup(
+                    product_id=product.id, external_group_id="g", name="Duplicate"
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(ModifierOption(
+                    modifier_group_id=group.id, external_option_id="o", name="Duplicate"
+                ))
+                db.flush()
+        db.commit()
     finally:
         db.rollback()
         db.close()
         if owner_id is not None:
             _delete_owner(owner_id)
-
 
 def test_product_children_cascade_and_database_metadata_matches_models():
     owner_id = None

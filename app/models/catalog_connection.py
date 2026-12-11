@@ -56,7 +56,6 @@ class CatalogConnection(Base):
     )
 
     integration: Mapped["Integration"] = relationship("Integration")  # noqa: F821
-    merchant: Mapped["Merchant"] = relationship("Merchant", back_populates="catalog_connections")
     store: Mapped["Store"] = relationship("Store", back_populates="catalog_connections")
 
     def __repr__(self) -> str:

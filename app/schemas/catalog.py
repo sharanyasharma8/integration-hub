@@ -17,7 +17,7 @@ quarantine that record without rejecting the full response.
 """
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -70,7 +70,7 @@ class CanonicalProduct(CatalogContractModel):
     modifier_groups: list[CanonicalModifierGroup] | None = None
     present_fields: set[str]
 
-    _PATCHABLE_FIELDS = frozenset(
+    _PATCHABLE_FIELDS: ClassVar[frozenset[str]] = frozenset(
         {
             "product_name",
             "description",

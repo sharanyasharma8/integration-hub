@@ -51,7 +51,6 @@ def upgrade() -> None:
         sa.UniqueConstraint("id", "merchant_id", name="uq_stores_id_merchant_id"),
         sa.CheckConstraint("char_length(currency_code) = 3", name="ck_stores_currency_code_length"),
     )
-    op.create_index("ix_stores_merchant_id", "stores", ["merchant_id"])
 
     op.create_table(
         "catalog_connections",
@@ -105,7 +104,6 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_catalog_categories_canonical_key", "catalog_categories", ["canonical_category_key"])
-    op.create_index("ix_catalog_categories_integration_id", "catalog_categories", ["integration_id"])
 
     op.create_table(
         "catalog_products",
@@ -199,7 +197,6 @@ def upgrade() -> None:
         sa.CheckConstraint("minimum_selections >= 0", name="ck_modifier_groups_minimum_nonnegative"),
         sa.CheckConstraint("maximum_selections >= minimum_selections", name="ck_modifier_groups_selection_range"),
     )
-    op.create_index("ix_modifier_groups_product_id", "modifier_groups", ["product_id"])
 
     op.create_table(
         "modifier_options",
@@ -217,9 +214,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.UniqueConstraint("modifier_group_id", "external_option_id", name="uq_modifier_options_group_external_id"),
-        sa.CheckConstraint("price_adjustment >= 0", name="ck_modifier_options_price_adjustment_nonnegative"),
     )
-    op.create_index("ix_modifier_options_group_id", "modifier_options", ["modifier_group_id"])
 
     op.create_table(
         "catalog_ingestion_runs",

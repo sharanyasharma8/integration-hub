@@ -171,7 +171,6 @@ class ModifierGroup(Base):
         UniqueConstraint("product_id", "external_group_id", name="uq_modifier_groups_product_external_id"),
         CheckConstraint("minimum_selections >= 0", name="ck_modifier_groups_minimum_nonnegative"),
         CheckConstraint("maximum_selections >= minimum_selections", name="ck_modifier_groups_selection_range"),
-        Index("ix_modifier_groups_product_id", "product_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -214,8 +213,6 @@ class ModifierOption(Base):
         UniqueConstraint(
             "modifier_group_id", "external_option_id", name="uq_modifier_options_group_external_id"
         ),
-        CheckConstraint("price_adjustment >= 0", name="ck_modifier_options_price_adjustment_nonnegative"),
-        Index("ix_modifier_options_group_id", "modifier_group_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

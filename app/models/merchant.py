@@ -36,12 +36,6 @@ class Merchant(Base):
     stores: Mapped[list["Store"]] = relationship(  # noqa: F821
         "Store", back_populates="merchant", cascade="all, delete-orphan", passive_deletes=True
     )
-    catalog_connections: Mapped[list["CatalogConnection"]] = relationship(  # noqa: F821
-        "CatalogConnection",
-        back_populates="merchant",
-        cascade="all, delete-orphan",
-        passive_deletes=True,
-    )
 
     def __repr__(self) -> str:
         return f"<Merchant id={self.id} external_merchant_id={self.external_merchant_id}>"
