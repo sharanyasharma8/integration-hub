@@ -25,11 +25,13 @@ environment's partner settings. Alpha/Beta endpoints are deterministic
 simulators; no live merchant provider connectivity or production deployment is
 claimed.
 
-**Recovery is implemented in this code branch but must be deployed and
-scheduled before operational use.** Migration 0008 adds a database-backed
-lease and fencing token to processing runs. The recovery command is described
-in Section 9 and in `docs/CATALOG_INGESTION_RECOVERY.md`. It only terminalizes
-runs whose lease is expired according to the PostgreSQL clock. It never
+**Recovery is implemented in this code branch but must be deployed before
+operational use.** Migration 0008 adds a database-backed lease and fencing
+token to processing runs. The existing RQ worker runs the bounded recovery
+loop immediately at startup and every 60 seconds by default; it needs no
+additional service or scheduler dependency. The operator CLI is described in
+Section 11 and `docs/CATALOG_INGESTION_RECOVERY.md`. Recovery only terminalizes
+runs whose lease is expired according to PostgreSQL time. It never
 automatically retries a partner request or emits a successful completion event.
 
 Do not manually change run status, lease tokens or manufacture completion/
@@ -544,18 +546,25 @@ The metrics endpoint exposes
 `integrationhub_catalog_abandoned_runs_recovered_total`. The command returns
 the exact run identifiers in JSON for incident tracking.
 
-### Schedule and rollout
+### Automatic worker loop and rollout
 
-The repository intentionally does not add a scheduler dependency. Configure
-the deployed environment's existing cron/scheduler to execute the recovery
-command periodically. With a 300-second default lease, a one-minute cadence is
-a reasonable starting point. Use dry-run mode during rollout and monitor the
-recovered-run metric and audit details.
+The existing RQ worker starts the catalog recovery loop alongside the
+outbox dispatcher. It runs a sweep immediately when the worker starts and
+then every `CATALOG_SYNC_RECOVERY_INTERVAL_SECONDS` (default 60 seconds),
+processing at most `CATALOG_SYNC_RECOVERY_BATCH_SIZE` (default 100) runs.
+Multiple worker replicas are safe because the PostgreSQL recovery operation
+uses `FOR UPDATE SKIP LOCKED`. A transient database error is logged and the
+next pass retries automatically.
+
+Use `--dry-run` from the CLI to preview candidates before an operator-triggered
+batch. During rollout, inspect `integrationhub_catalog_abandoned_runs_recovered_total`
+and confirm that recovered runs have failed audit outcomes and no
+`catalog.sync.completed` delivery.
 
 Do not call this production-operational until all of the following are true:
 1. Alembic reports migration 0008 as current.
-2. The matching application revision is deployed.
-3. The recovery command has been scheduled in the target environment.
+2. The matching API and RQ worker revisions are deployed.
+3. The RQ worker is running and the periodic recovery loop has executed.
 4. A controlled expired-run recovery drill has been completed against
    PostgreSQL, including confirming that no completion event is emitted.
 
