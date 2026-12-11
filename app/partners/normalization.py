@@ -104,8 +104,13 @@ def _availability_bool(
     value: object,
     mapping: Mapping[str, str],
 ) -> bool | None:
+    """Normalize a supplied child availability while preserving unknown as None."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
     status = _availability_status(value, mapping)
-    if status is None:
+    if status is None or status == "unknown":
         return None
     if status in {"in_stock", "available", "preorder"}:
         return True
@@ -114,13 +119,24 @@ def _availability_bool(
     return None
 
 
+def _fingerprint(record: Mapping[str, Any]) -> str:
+    """Stable content fingerprint independent of JSON object key order."""
+    return json.dumps(
+        record,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+
+
 def normalize_snapshot(
     *,
     partner_type: str,
     supported_schema_versions: set[str],
     schema_version: object,
-    merchant_id: object,
-    store_id: object,
+    external_merchant_id: object,
+    external_store_id: object,
     catalog_updated_at: object,
     raw_products: object,
     parse_product: Callable[[Mapping[str, Any]], dict[str, Any]],
@@ -128,20 +144,29 @@ def normalize_snapshot(
     snapshot_factory: Callable[[dict[str, Any]], Any] | None = None,
     envelope_raw: object,
 ) -> Any:
-    """Build the shared snapshot shape; partner merchant/store scope stays with the connection."""
+    """Normalize a batch without inventing fields omitted by the source.
+
+    Duplicate detection is performed over the complete batch before any record
+    is accepted. Identical copies produce one accepted record and duplicate
+    no-op records. If one external ID has multiple distinct source records,
+    every record for that ID is quarantined.
+    """
     if not isinstance(schema_version, str) or schema_version not in supported_schema_versions:
         raise UnsupportedPartnerSchemaError(
             f"Unsupported {partner_type} schema version: {schema_version!r}.",
             PartnerFailureClassification.PERMANENT_SCHEMA_ERROR,
         )
-    if _text(merchant_id) is None:
+
+    merchant_id = _text(external_merchant_id)
+    if merchant_id is None:
         raise PartnerPayloadError(
-            "Partner catalog is missing its merchant identifier.",
+            "Partner catalog is missing a valid external merchant identifier.",
             PartnerFailureClassification.MALFORMED_RESPONSE,
         )
-    if _text(store_id) is None:
+    store_id = _text(external_store_id)
+    if store_id is None:
         raise PartnerPayloadError(
-            "Partner catalog is missing its store identifier.",
+            "Partner catalog is missing a valid external store identifier.",
             PartnerFailureClassification.MALFORMED_RESPONSE,
         )
     if not isinstance(raw_products, list):
@@ -161,7 +186,7 @@ def normalize_snapshot(
             )
 
     records: list[dict[str, Any]] = []
-    first_record_by_id: dict[str, str] = {}
+    records_by_external_id: dict[str, list[dict[str, Any]]] = {}
 
     for index, raw_record in enumerate(raw_products):
         errors: list[dict[str, str]] = []
@@ -209,16 +234,18 @@ def normalize_snapshot(
                 "external_product_id",
             )
 
-        product_name = _text(parsed.get("product_name"))
-        if product_name is None:
+        declared_presence = parsed.get("_present_fields", set())
+        if not isinstance(declared_presence, (set, frozenset)):
             _add_error(
                 errors,
-                "missing_product_name",
-                "Product has no usable product name.",
-                "product_name",
+                "invalid_field_presence",
+                "Adapter field-presence metadata must be a set of canonical field names.",
+                "present_fields",
             )
+            present_fields: set[str] = set()
+        else:
+            present_fields = set(declared_presence)
 
-        present_fields = set(parsed.get("_present_fields", set()))
         unsupported_fields = present_fields - PATCHABLE_FIELDS
         if unsupported_fields:
             _add_error(
@@ -232,43 +259,59 @@ def normalize_snapshot(
 
         normalized_values: dict[str, Any] = {}
 
-        # Required persisted values must be present and valid before a record
-        # can become a CanonicalProduct. Optional fields retain source presence.
-        price_value = parsed.get("price_amount")
-        price = _decimal(price_value)
-        if price is None:
-            _add_error(
-                errors,
-                "invalid_price",
-                "Product price is missing or is not a finite non-negative decimal amount.",
-                "price_amount",
-            )
-        elif "price_amount" in present_fields:
-            normalized_values["price_amount"] = price
+        # Validate values only when the partner actually supplied their source
+        # keys. An omitted field is not a malformed field and is not added to
+        # the DTO patch.
+        if "product_name" in present_fields:
+            product_name = _text(parsed.get("product_name"))
+            if product_name is None:
+                _add_error(
+                    errors,
+                    "invalid_product_name",
+                    "A supplied product name must be non-empty text; this canonical field cannot be cleared.",
+                    "product_name",
+                )
+            else:
+                normalized_values["product_name"] = product_name
 
-        currency = _currency(parsed.get("currency_code"))
-        if currency is None:
-            _add_error(
-                errors,
-                "invalid_currency",
-                "Currency must be a three-letter ASCII ISO currency code.",
-                "currency_code",
-            )
-        elif "currency_code" in present_fields:
-            normalized_values["currency_code"] = currency
+        if "price_amount" in present_fields:
+            price = _decimal(parsed.get("price_amount"))
+            if price is None:
+                _add_error(
+                    errors,
+                    "invalid_price",
+                    "A supplied product price must be a finite non-negative decimal amount.",
+                    "price_amount",
+                )
+            else:
+                normalized_values["price_amount"] = price
 
-        availability = _availability_status(
-            parsed.get("_availability_value"), availability_mapping
-        )
-        if availability is None:
-            _add_error(
-                errors,
-                "invalid_availability",
-                f"Unsupported availability value {parsed.get('_availability_value')!r}.",
-                "availability_status",
+        if "currency_code" in present_fields:
+            currency = _currency(parsed.get("currency_code"))
+            if currency is None:
+                _add_error(
+                    errors,
+                    "invalid_currency",
+                    "A supplied currency must be a three-letter ASCII ISO currency code.",
+                    "currency_code",
+                )
+            else:
+                normalized_values["currency_code"] = currency
+
+        if "availability_status" in present_fields:
+            raw_availability = parsed.get("_availability_value")
+            availability = _availability_status(
+                raw_availability, availability_mapping
             )
-        elif "availability_status" in present_fields:
-            normalized_values["availability_status"] = availability
+            if availability is None:
+                _add_error(
+                    errors,
+                    "invalid_availability",
+                    f"A supplied availability value is unsupported: {raw_availability!r}.",
+                    "availability_status",
+                )
+            else:
+                normalized_values["availability_status"] = availability
 
         for field in ("description", "external_category_id", "category_name"):
             if field not in present_fields:
@@ -277,12 +320,12 @@ def normalize_snapshot(
             if value is None:
                 normalized_values[field] = None
             elif isinstance(value, str):
-                normalized_values[field] = value.strip() or None
+                normalized_values[field] = value.strip()
             else:
                 _add_error(
                     errors,
                     f"invalid_{field}",
-                    f"{field} must be text or null.",
+                    f"A supplied {field} must be text or null.",
                     field,
                 )
 
@@ -296,7 +339,7 @@ def normalize_snapshot(
                     _add_error(
                         errors,
                         "invalid_product_timestamp",
-                        "Product update timestamp is not a valid ISO-8601 value.",
+                        "A supplied product update timestamp is not a valid ISO-8601 value.",
                         "source_updated_at",
                     )
                 else:
@@ -317,55 +360,74 @@ def normalize_snapshot(
             normalized_values["modifier_groups"] = modifier_groups
 
         product: dict[str, Any] | None = None
-        if not errors and external_id is not None and product_name is not None:
+        if external_id is not None and not errors:
             product = {
                 "external_product_id": external_id,
-                "product_name": product_name,
-                "present_fields": present_fields,
                 **normalized_values,
+                "present_fields": present_fields,
             }
 
         raw_copy = dict(record)
+        entry = {
+            "record_index": index,
+            "raw_payload": raw_copy,
+            "product": product,
+            "adapter_errors": errors,
+            "_external_product_id": external_id,
+            "_fingerprint": _fingerprint(raw_copy),
+        }
+        records.append(entry)
         if external_id is not None:
-            fingerprint = json.dumps(
-                raw_copy, sort_keys=True, separators=(",", ":"), default=str
-            )
-            previous = first_record_by_id.get(external_id)
-            if previous is not None:
-                duplicate_code = (
-                    "duplicate_identical_product"
-                    if previous == fingerprint
-                    else "conflicting_duplicate_product"
-                )
-                duplicate_message = (
-                    "An identical product identifier was repeated; this source record was skipped."
-                    if duplicate_code == "duplicate_identical_product"
-                    else "A product identifier was repeated with conflicting content; this source record was quarantined."
-                )
-                errors = []
+            records_by_external_id.setdefault(external_id, []).append(entry)
+
+    # Resolve duplicate groups only after seeing the entire batch. Conflicting
+    # content quarantines every row with that external ID, including the
+    # earliest and latest records; there is no first/last-wins policy.
+    for external_id, group in records_by_external_id.items():
+        distinct_fingerprints = {entry["_fingerprint"] for entry in group}
+        if len(distinct_fingerprints) > 1:
+            for entry in group:
                 _add_error(
-                    errors,
-                    duplicate_code,
-                    duplicate_message,
+                    entry["adapter_errors"],
+                    "conflicting_duplicate_product",
+                    "This external product identifier occurs with conflicting content; all records in the identifier group are quarantined.",
                     "external_product_id",
                 )
-                product = None
-            else:
-                first_record_by_id[external_id] = fingerprint
+                entry["product"] = None
+            continue
 
-        records.append(
-            {
-                "record_index": index,
-                "raw_payload": raw_copy,
-                "product": product,
-                "adapter_errors": errors,
-            }
-        )
+        # Identical source records are idempotent: retain the lowest-index
+        # occurrence and classify every additional occurrence as a no-op.
+        accepted = min(group, key=lambda entry: entry["record_index"])
+        for entry in group:
+            if entry is accepted:
+                continue
+            entry["product"] = None
+            entry["adapter_errors"] = []
+            _add_error(
+                entry["adapter_errors"],
+                "duplicate_identical_product",
+                "Identical product record already appears in this batch; this occurrence is a duplicate no-op.",
+                "external_product_id",
+            )
+
+    # Internal grouping metadata is deliberately not exposed in the canonical
+    # DTO. It is used only for deterministic batch duplicate decisions.
+    canonical_records = [
+        {
+            key: value
+            for key, value in record.items()
+            if not key.startswith("_")
+        }
+        for record in records
+    ]
 
     snapshot_data = {
         "schema_version": schema_version,
+        "external_merchant_id": merchant_id,
+        "external_store_id": store_id,
         "catalog_updated_at": snapshot_time,
-        "records": records,
+        "records": canonical_records,
     }
     factory = snapshot_factory or build_canonical_snapshot
     return factory(snapshot_data)
@@ -390,12 +452,13 @@ def _normalize_variants(
     output: list[dict[str, Any]] = []
     errors = []
     for index, value in enumerate(values):
+        field = f"variants[{index}]"
         if not isinstance(value, Mapping):
             _add_error(
                 errors,
                 "malformed_variant",
                 "Variant must be an object.",
-                f"variants[{index}]",
+                field,
             )
             continue
         variant_id = _text(value.get("external_variant_id"))
@@ -405,7 +468,7 @@ def _normalize_variants(
                 errors,
                 "invalid_variant_identity",
                 "Variant requires a non-empty partner identifier and name.",
-                f"variants[{index}]",
+                field,
             )
             continue
 
@@ -420,10 +483,10 @@ def _normalize_variants(
                     errors,
                     "invalid_variant_sku",
                     "Variant SKU must be text or null.",
-                    f"variants[{index}].sku",
+                    f"{field}.sku",
                 )
             else:
-                variant["sku"] = _text(sku)
+                variant["sku"] = sku.strip() if isinstance(sku, str) else None
 
         if "price_override" in value:
             raw_price = value.get("price_override")
@@ -436,7 +499,7 @@ def _normalize_variants(
                         errors,
                         "invalid_variant_price",
                         "Variant price override must be a finite non-negative decimal.",
-                        f"variants[{index}].price_override",
+                        f"{field}.price_override",
                     )
                 else:
                     variant["price_override"] = price
@@ -446,13 +509,15 @@ def _normalize_variants(
             if raw_availability is None:
                 variant["availability"] = None
             else:
-                available = _availability_bool(raw_availability, availability_mapping)
-                if available is None:
+                available = _availability_bool(
+                    raw_availability, availability_mapping
+                )
+                if available is None and raw_availability not in {"unknown"}:
                     _add_error(
                         errors,
                         "invalid_variant_availability",
                         "Variant availability is unsupported.",
-                        f"variants[{index}].availability",
+                        f"{field}.availability",
                     )
                 else:
                     variant["availability"] = available
@@ -549,6 +614,15 @@ def _normalize_modifier_groups(
             )
             minimum, maximum = 0, 1
 
+        if required_value is False and minimum > 0:
+            _add_error(
+                errors,
+                "invalid_modifier_required",
+                "A modifier group with a positive minimum selection count cannot be marked optional.",
+                f"{field}.is_required",
+            )
+        group_required = bool(required_value) or minimum > 0
+
         options: list[dict[str, Any]] = []
         for option_index, option in enumerate(raw_options):
             option_field = f"{field}.options[{option_index}]"
@@ -576,9 +650,7 @@ def _normalize_modifier_groups(
                 "external_option_id": option_id,
                 "name": option_name,
             }
-            if "price_adjustment" not in option:
-                option_value["price_adjustment"] = Decimal("0.00")
-            else:
+            if "price_adjustment" in option:
                 adjustment = _decimal(
                     option.get("price_adjustment"), allow_negative=True
                 )
@@ -600,7 +672,7 @@ def _normalize_modifier_groups(
                     available = _availability_bool(
                         raw_availability, availability_mapping
                     )
-                    if available is None:
+                    if available is None and raw_availability not in {"unknown"}:
                         _add_error(
                             errors,
                             "invalid_modifier_availability",
@@ -611,14 +683,6 @@ def _normalize_modifier_groups(
                         option_value["availability"] = available
             options.append(option_value)
 
-        if required_value is False and minimum > 0:
-            _add_error(
-                errors,
-                "invalid_modifier_required",
-                "A modifier group with a positive minimum selection count cannot be marked optional.",
-                f"{field}.is_required",
-            )
-        group_required = bool(required_value) or minimum > 0
         output.append(
             {
                 "external_group_id": group_id,
