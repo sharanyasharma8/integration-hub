@@ -354,6 +354,19 @@ def test_product_children_cascade_and_database_metadata_matches_models():
         assert {
             index["name"] for index in inspector.get_indexes("catalog_products")
         } >= {"ix_catalog_products_store_id", "ix_catalog_products_category_id"}
+        product_foreign_keys = {
+            constraint["name"]
+            for constraint in inspector.get_foreign_keys("catalog_products")
+        }
+        assert product_foreign_keys >= {
+            "fk_catalog_products_connection_integration_store",
+            "fk_catalog_products_category_integration",
+        }
+        connection_unique_constraints = {
+            constraint["name"]
+            for constraint in inspector.get_unique_constraints("catalog_connections")
+        }
+        assert "uq_catalog_connections_integration_store_id" in connection_unique_constraints
     finally:
         db.rollback()
         db.close()

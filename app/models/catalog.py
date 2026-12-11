@@ -58,8 +58,9 @@ class CatalogCategory(Base):
 
     products: Mapped[list["CatalogProduct"]] = relationship(
         "CatalogProduct",
-        back_populates="category",
+        primaryjoin="CatalogCategory.id == CatalogProduct.category_id",
         foreign_keys="CatalogProduct.category_id",
+        back_populates="category",
         passive_deletes=True,
     )
 
@@ -133,8 +134,9 @@ class CatalogProduct(Base):
     store: Mapped["Store"] = relationship("Store", back_populates="catalog_products")  # noqa: F821
     category: Mapped["CatalogCategory | None"] = relationship(
         "CatalogCategory",
-        back_populates="products",
+        primaryjoin="CatalogProduct.category_id == CatalogCategory.id",
         foreign_keys=[category_id],
+        back_populates="products",
     )
     variants: Mapped[list["ProductVariant"]] = relationship(
         "ProductVariant", back_populates="product", cascade="all, delete-orphan",
