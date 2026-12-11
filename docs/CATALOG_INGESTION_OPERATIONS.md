@@ -8,7 +8,7 @@ This runbook reflects `main` commit
 The catalog persistence schema and shared DTO contracts are implemented.
 The schema includes partner configuration, canonical catalog entities,
 ingestion run history and per-record outcomes. The Alpha/Beta adapter
-implementation is in open [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10).
+implementation is in draft [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10).
 The service/API that calls a partner, persists a complete snapshot, retries
 partner failures, and replays an ingestion is not yet present on `main`.
 Catalog metrics are also pending Account 3.
@@ -238,7 +238,7 @@ For the planned failure classes, use these distinctions:
 
 These are investigation categories, not a claim that the current catalog service
 implements these behaviours. Account 2's one-shot HTTP adapter client and
-status classifications are in open PR #10; retry orchestration is separate
+status classifications are in draft PR #10; retry orchestration is separate
 and remains pending.
 
 Never log authorization headers, API keys, partner secrets or full raw partner
@@ -359,7 +359,7 @@ bytes or secrets in routine investigations.
 
 | Boundary | Meaning | Current evidence |
 |---|---|---|
-| Failed partner HTTP request | Partner call did not yield a usable response | Adapter client is in open PR #10; workflow not merged |
+| Failed partner HTTP request | Partner call did not yield a usable response | Adapter client is in draft PR #10; workflow not merged |
 | Rejected individual product | One source record failed validation | DTO supports record-level errors; persistence workflow not merged |
 | Partially successful catalog run | Some accepted records plus some rejected/failed records | Run status/count schema exists; writer semantics not merged |
 | Fully failed ingestion | No accepted catalog result or terminal workflow failure | Status value exists; producer/transition logic not merged |

@@ -262,7 +262,7 @@ merchant, store or run IDs or raw error messages.
 At current `main`:
 - Canonical catalog schema, migration and DTO contracts are implemented and
   PostgreSQL-tested.
-- Account 2's simulated Alpha/Beta adapters are in open PR #10 and have
+- Account 2's simulated Alpha/Beta adapters are in draft PR #10 and have
   passing branch CI, but are not merged.
 - Account 3's orchestration workflow, catalog routes, retry/replay controls and
   catalog metrics are not yet integrated.

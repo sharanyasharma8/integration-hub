@@ -12,17 +12,16 @@ coverage**, and **20 Java tests**. These results describe that exact main
 commit and run.
 
 Account 4's refreshed branch is based on current main:
-[PR #9 CI run 48779471231](https://github.com/sharanyasharma8/integration-hub/actions/runs/48779471231)
-passed on commit `4704530c4178367ea75455cb764a04c2f05e2d15` with
+[PR #9 CI run 48779993660](https://github.com/sharanyasharma8/integration-hub/actions/runs/48779993660)
+passed on commit `445b4f0bb6ab42494862c798d600293e23e1fd29` with
 **92 Python tests**, **83% Python line coverage**, and **20 Java tests**.
-Both Python/PostgreSQL and Java worker jobs passed. This is branch evidence;
-the Account 4 changes have not yet merged into main.
+Both CI jobs passed, including Ruff and PostgreSQL migration/integration.
+This is branch evidence; the Account 4 changes have not yet merged into main.
 
 Account 2 adapter branch:
 [PR #10 CI run 48778868363](https://github.com/sharanyasharma8/integration-hub/actions/runs/48778868363)
 passed **136 Python tests**, **78% Python line coverage** and **20 Java
-tests** on head `d8348f38b2eb3a88138da85374dd0284acf700a8`. PR #10 is open
-and ready for review; its adapter files are not part of current `main`.
+tests** on head `d8348f38b2eb3a88138da85374dd0284acf700a8`. PR #10 remains a draft; its adapter files are not part of current `main`.
 
 A test is not marked integrated on main merely because a related draft PR
 passes CI.
@@ -58,22 +57,20 @@ passes CI.
 | Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | PR #10 branch CI 48778868363 |
 | Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | PR #10 branch CI 48778868363 |
 
-These rows are passing on the Account 2 branch head, not on current main.
+These rows are passing on the Account 2 draft branch head, not on current main.
 
 ## Account 4 regression coverage (draft PR #9)
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Unauthenticated integration requests are rejected; integration ownership enforced | `tests/test_api_regressions.py::test_api_key_http_lifecycle_and_tenant_boundaries` | FastAPI + PostgreSQL | PR #9 CI 48777845914 |
-| API-key create/list/rotate/revoke and secret non-disclosure | Same test | FastAPI + PostgreSQL | PR #9 CI 48777845914 |
-| Webhook create/list/deactivate and signing-secret non-disclosure | `tests/test_api_regressions.py::test_webhook_http_lifecycle_history_idempotency_and_manual_retry` | FastAPI + PostgreSQL | PR #9 CI 48777845914 |
-| Event idempotency, delivery history and manual retry | Same test | FastAPI + PostgreSQL | PR #9 CI 48777845914 |
-| Cross-tenant delivery history and retry are rejected | Same test | FastAPI + PostgreSQL | PR #9 CI 48777845914 |
-| Bounded webhook retry budget ends in EXHAUSTED without attempt three | `tests/test_webhook_exhaustion.py::test_retry_budget_exhaustion_stops_after_configured_attempts` | PostgreSQL + controlled receiver transport | PR #9 CI 48777845914 |
+| Unauthenticated integration requests are rejected; integration ownership enforced | `tests/test_api_regressions.py::test_api_key_http_lifecycle_and_tenant_boundaries` | FastAPI + PostgreSQL | PR #9 CI 48779993660 |
+| API-key create/list/rotate/revoke and secret non-disclosure | Same test | FastAPI + PostgreSQL | PR #9 CI 48779993660 |
+| Webhook create/list/deactivate and signing-secret non-disclosure | `tests/test_api_regressions.py::test_webhook_http_lifecycle_history_idempotency_and_manual_retry` | FastAPI + PostgreSQL | PR #9 CI 48779993660 |
+| Event idempotency, delivery history and manual retry | Same test | FastAPI + PostgreSQL | PR #9 CI 48779993660 |
+| Cross-tenant delivery history and retry are rejected | Same test | FastAPI + PostgreSQL | PR #9 CI 48779993660 |
+| Bounded webhook retry budget ends in EXHAUSTED without attempt three | `tests/test_webhook_exhaustion.py::test_retry_budget_exhaustion_stops_after_configured_attempts` | PostgreSQL + controlled receiver transport | PR #9 CI 48779993660 |
 
-These tests have passed on the pre-refresh Account 4 branch. The new PR CI
-after rebasing onto current main must be recorded before the changes are
-declared green against the combined tree.
+These tests have passed on the rebased Account 4 branch. The final PR-head CI evidence is recorded above.
 
 ## Catalog end-to-end and operational acceptance still blocked
 

@@ -194,7 +194,7 @@ The proposed contracts are intentionally different:
 ```
 
 These abbreviated payloads are copied from deterministic fixture examples in
-open [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
+draft [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
 their identifiers and prices are simulated. The complete mapping and failure
 scenarios are documented in the pending
 [partner adapter contract](https://github.com/sharanyasharma8/integration-hub/blob/feature/partner-adapters/docs/partner-adapters.md).
@@ -234,7 +234,7 @@ flowchart TD
 ```
 
 The catalog flow expresses the integration target. Partner adapter code is in
-open PR #10; the ingestion workflow and catalog metrics are not on main yet.
+draft PR #10; the ingestion workflow and catalog metrics are not on main yet.
 No atomic catalog-plus-webhook-outbox transaction is claimed.
 
 ### Code organization
