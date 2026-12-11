@@ -16,11 +16,11 @@ merchant/customer data, live partner traffic or production deployment is claimed
 
 ## Current implementation status
 
-The latest observed `main` commit is
-`39868350158d1eb650e63e03ac2c0725edf20276` (11 December 2026). It contains
-the complete synchronous catalog ingestion implementation, including
-partner adapters, authenticated routes, PostgreSQL persistence, retries/replay,
-transactional outbox integration and catalog metrics.
+The latest integrated main commit is
+`cb5d09305632bacd5e5248deffd1b00a54d7b624` (11 December 2026). It contains
+the catalog domain, Alpha/Beta partner adapters, the partner timeout follow-up,
+synchronous catalog ingestion API/service, PostgreSQL audit, retry/replay,
+transactional outbox integration, metrics and Account 4 acceptance layer.
 
 | Capability | Status |
 |---|---|
@@ -30,9 +30,10 @@ transactional outbox integration and catalog metrics.
 | Health checks, structured logs, request IDs and Prometheus metrics | Merged |
 | Catalog domain, ownership constraints and migrations 0006/0007 | Merged |
 | Alpha/Beta adapters, canonical mapping and safe one-shot HTTP client | Merged |
-| Catalog ingestion API/service, PostgreSQL audit, retry/replay and metrics | Merged in PR #12 |
-| PR #9 acceptance, operational regression and documentation layer | Open draft PR; final-head CI/review/merge outstanding |
-| Abandoned catalog-run recovery | Not implemented; separate reliability follow-up |
+| Catalog ingestion API/service, PostgreSQL audit, retry/replay and metrics | Merged |
+| Integrated Alpha/Beta acceptance, operational regressions and documentation | Merged |
+| Abandoned catalog-run lease recovery | Implemented on `feat/catalog-abandoned-run-recovery`; PR/CI pending |
+| Scheduled recovery execution and manual production drill | Not deployed/performed |
 
 ### Verified release evidence
 
@@ -42,20 +43,20 @@ transactional outbox integration and catalog metrics.
 - PR #12 merged as `39868350158d1eb650e63e03ac2c0725edf20276`. Exact retargeted
   candidate CI
   [#48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331)
-  passed **254 Python tests**, **82% repository coverage**, Ruff and Docker
-  checks, plus **20 Java tests** and the Java runtime image build.
-- PR #9's earlier integrated code/test head passed
-  [#48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
-  with **299 Python tests**, **86% coverage**, **zero skips** and **20 Java
-  tests**. That historical run does not validate PR #9's new retargeted head;
-  exact-candidate CI is still required.
-- The catalog recovery gap remains explicit: a process crash after the
-  durable run reservation can leave a run in `processing`. No lease-backed
-  recovery command/worker or PostgreSQL crash/concurrency tests exist yet.
+  passed 254 Python tests, 82% repository coverage, Ruff, PostgreSQL and Docker
+  checks, plus 20 Java tests and the runtime image build.
+- PR #9 merged as `cb5d09305632bacd5e5248deffd1b00a54d7b624`. Exact-head CI
+  [#48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
+  passed 303 Python tests, 86% coverage, zero skips, Ruff, PostgreSQL, Docker,
+  and 20 Java tests plus the runtime image build.
+- The recovery implementation is isolated on a new branch from that exact
+  main SHA. Its migration, service, heartbeat, CLI, metrics and PostgreSQL
+  tests still need fresh branch CI and review.
 
-The merge sequence for PRs #13 and #12 is complete. PR #9 remains the final
-acceptance/documentation PR. These results establish branch/merge-candidate
-CI, not live partner traffic or production deployment.
+These results establish CI and merge-candidate verification, not live partner
+traffic or production deployment. Recovery is not production-operational until
+migration 0008 is deployed, the command is scheduled by the target environment
+and a controlled PostgreSQL recovery drill has been completed.
 
 ## Why the system exists
 
