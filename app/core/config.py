@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     WEBHOOK_PROCESSING_LEASE_SECONDS: int = Field(default=300, ge=120)
 
     CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=180)
+    CATALOG_SYNC_LEASE_TTL_SECONDS: int = Field(default=300, ge=240, le=3600)
     CATALOG_SYNC_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=5)
     CATALOG_SYNC_RETRY_BASE_DELAY_SECONDS: float = Field(default=0.25, gt=0, le=10)
     CATALOG_SYNC_RETRY_MAX_DELAY_SECONDS: float = Field(default=3.0, gt=0, le=30)
@@ -107,6 +108,14 @@ class Settings(BaseSettings):
         if normalized not in {"fernet", "aes256gcm"}:
             raise ValueError("WEBHOOK_SECRET_ENCRYPTION_FORMAT must be fernet or aes256gcm.")
         return normalized
+
+    @model_validator(mode="after")
+    def validate_catalog_lease_settings(self) -> "Settings":
+        if self.CATALOG_SYNC_LEASE_TTL_SECONDS < self.CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS + 30:
+            raise ValueError(
+                "CATALOG_SYNC_LEASE_TTL_SECONDS must exceed the partner-fetch budget by at least 30 seconds."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_webhook_encryption_settings(self) -> "Settings":
