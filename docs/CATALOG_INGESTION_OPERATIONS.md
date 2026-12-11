@@ -2,8 +2,8 @@
 
 ## 1. Current operational boundary
 
-Current main is
-39868350158d1eb650e63e03ac2c0725edf20276. It includes migrations 0006/0007,
+Current integrated main is
+cb5d09305632bacd5e5248deffd1b00a54d7b624. It includes migrations 0006/0007,
 canonical catalog entities, Alpha/Beta adapters, the partner timeout
 follow-up, authenticated catalog connection/sync/replay/query routes,
 PostgreSQL record auditing, retry/Retry-After handling, transactional outbox
@@ -15,10 +15,9 @@ run 48825207876 passed. PR #12 merged as
 run 48825886331 passed 254 Python tests, 82% coverage, Ruff, PostgreSQL and
 Docker checks, 20 Java tests and the Java runtime image build.
 
-PR #9 contains the expanded acceptance, operational regression and
-documentation layer. Its historical integrated run 48802872716 passed 299
-Python tests, 86% coverage, zero skips and 20 Java tests. Its current
-retargeted head is newer than that run; exact-head CI remains required.
+PR #9 is merged. Its exact final CI run 48826983781 passed 303 Python tests,
+86% coverage, zero skips and 20 Java tests; Ruff, PostgreSQL, Docker and both
+workflow jobs passed.
 
 The code being merged is not proof of deployment. Before using these endpoints,
 record the deployed commit, verify Alembic is at head and confirm the target
