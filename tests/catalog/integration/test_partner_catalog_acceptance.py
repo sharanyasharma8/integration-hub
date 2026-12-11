@@ -18,7 +18,6 @@ from app.models.catalog import (
 )
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
 from app.models.catalog_connection import CatalogConnection
-from app.models.merchant import Merchant
 from app.models.store import Store
 from app.models.user import User
 from app.models.webhook import Webhook
