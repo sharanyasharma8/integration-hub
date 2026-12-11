@@ -16,13 +16,13 @@ contains migration 0007, the corrected snapshot identity/availability
 contract, Alpha/Beta adapters, the partner HTTP client and local simulators.
 
 PR #13's current head is
-`fd96b2bf4471963062466a0d42126ce5f62564a8`; CI run 48824648212 is
-currently in progress. Previous head `b907b47714464c8cf5db79832b0ecdb711d19942`
+`35352acab04a9928856e6a52a7d49e77675d7796`; CI run 48824800349 is
+currently in progress. The preceding head `b907b47714464c8cf5db79832b0ecdb711d19942`
 passed CI run 48813946549 (181 Python tests, 79% coverage and 20 Java tests),
 but a follow-up review identified that the request-wide deadline did not
-cover the pre-response/header phase. The current head documents this as a
-best-effort limitation and adds a regression; its CI and independent review
-are still pending.
+cover the pre-response/header phase. The current PR #13 revisions narrow
+that guarantee explicitly and add a trickling-header regression; exact-head
+CI and independent review are still pending.
 
 PR #12's current head is
 `e540f5e7993f959872b8daeccf7d5859e228b5ac`, based on PR #13 at
