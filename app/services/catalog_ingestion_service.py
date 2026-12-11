@@ -1620,8 +1620,12 @@ class CatalogIngestionService:
             raise NotFoundError(f"Catalog ingestion run '{run_id}' was not found.")
         if original.status not in {"failed", "completed_with_errors", "completed"}:
             raise ConflictError("Only completed or failed runs can be replayed.")
+        # Retry-After protects a future partner request only. A stored
+        # snapshot can be replayed locally without contacting the partner.
+        snapshot_json = original.raw_catalog_snapshot
+        requires_partner_fetch = not isinstance(snapshot_json, dict) or not snapshot_json
         retry_not_before_value = (original.error_info or {}).get("retry_not_before")
-        if isinstance(retry_not_before_value, str):
+        if requires_partner_fetch and isinstance(retry_not_before_value, str):
             try:
                 retry_not_before = datetime.fromisoformat(
                     retry_not_before_value.replace("Z", "+00:00")
@@ -1641,7 +1645,6 @@ class CatalogIngestionService:
                     f"{retry_not_before.astimezone(timezone.utc).isoformat()}."
                 )
         adapter = self._get_adapter(connection.partner_type)
-        snapshot_json = original.raw_catalog_snapshot
         request_key = f"replay-{original.id}"
         merchant = self.db.get(Merchant, connection.merchant_id)
         store = self.db.get(Store, connection.store_id)

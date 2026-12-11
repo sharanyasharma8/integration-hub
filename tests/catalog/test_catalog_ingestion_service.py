@@ -1335,6 +1335,17 @@ def test_replay_creates_a_linked_new_run_and_is_idempotent():
             owner_id=owner.id,
             idempotency_key=f"replay-source-{uuid.uuid4()}",
         )
+        assert original.raw_catalog_snapshot
+        original.error_info = {
+            **(original.error_info or {}),
+            "retry_not_before": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "retry_deferred": True,
+        }
+        db.add(original)
+        db.commit()
+
+        # A stored snapshot requires no partner request, so a Retry-After
+        # restriction must not block its local replay.
         replayed, reused = service.replay(
             integration_id=integration.id,
             owner_id=owner.id,
