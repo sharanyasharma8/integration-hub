@@ -2,12 +2,6 @@
 
 from __future__ import annotations
 
-@pytest.fixture(autouse=True)
-def require_integrated_catalog_stack():
-    pytest.importorskip("app.routes.v1.catalog")
-    pytest.importorskip("app.partners.client")
-
-
 from collections import Counter
 
 import pytest
@@ -30,6 +24,12 @@ from tests.catalog.integration.support import (
     delete_owner,
     trigger_catalog_sync,
 )
+
+
+@pytest.fixture(autouse=True)
+def require_integrated_catalog_stack():
+    pytest.importorskip("app.routes.v1.catalog")
+    pytest.importorskip("app.partners.client")
 
 
 def _sample_value(samples, name: str, labels: dict[str, str]) -> float:
