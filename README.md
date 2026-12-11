@@ -15,8 +15,8 @@ customers or production partner traffic.
 
 ## Current implementation status
 
-The current \`main\` commit is
-\`5809138b84a2ae964751f12486328513cbecf6ae\` (11 December 2026).
+The current `main` commit is
+`5809138b84a2ae964751f12486328513cbecf6ae` (11 December 2026).
 
 | Capability | Status on main |
 |---|---|
@@ -42,7 +42,7 @@ passed for the exact main commit above:
 - Ruff, PostgreSQL migration/integration checks, Docker build and Java worker
   verification passed.
 
-These are results for current \`main\`, not a claim that the unfinished
+These are results for current `main`, not a claim that the unfinished
 partner-to-database ingestion workflow has passed end-to-end acceptance.
 
 ## Why the system exists
@@ -76,7 +76,7 @@ ingestion orchestration is being built against that contract.
 - HMAC-SHA256 signatures over canonical request bytes.
 - Stable event IDs across subscribers/retries and unique delivery IDs per
   attempt.
-- Required \`Idempotency-Key\` on event triggers; reuse with a different
+- Required `Idempotency-Key` on event triggers; reuse with a different
   payload returns a conflict.
 - Attempt-level history, retry scheduling and manual delivery retry.
 
@@ -98,24 +98,24 @@ ingestion orchestration is being built against that contract.
 
 Webhook delivery is **at least once**, not exactly once. A receiver may have
 processed a request before the sender lost the response. Receivers should
-deduplicate by \`X-IntegrationHub-Event-ID\`.
+deduplicate by `X-IntegrationHub-Event-ID`.
 
 ## Catalog domain and canonical data contract
 
 The canonical catalog domain was merged in migration
-\`0006_catalog_domain\`:
+`0006_catalog_domain`:
 
 | Entity | Purpose |
 |---|---|
-| \`Merchant\` | User-owned merchant identity, unique by owner and external merchant ID |
-| \`Store\` | Merchant store, unique by merchant and external store ID |
-| \`CatalogConnection\` | One partner/store/merchant binding per Integration, with partner schema version and sync timestamp fields |
-| \`CatalogCategory\` | Partner category identity plus optional canonical mapping |
-| \`CatalogProduct\` | Integration-scoped product identity, price, currency, availability, category and source timestamp |
-| \`ProductVariant\` | Product variants with SKU and optional price override |
-| \`ModifierGroup\` / \`ModifierOption\` | Product customisation groups and selectable options |
-| \`CatalogIngestionRun\` | Run idempotency key, schema version, payload hash, state, counts and replay lineage |
-| \`CatalogIngestionRecord\` | Per-record outcome, raw record and structured validation errors |
+| `Merchant` | User-owned merchant identity, unique by owner and external merchant ID |
+| `Store` | Merchant store, unique by merchant and external store ID |
+| `CatalogConnection` | One partner/store/merchant binding per Integration, with partner schema version and sync timestamp fields |
+| `CatalogCategory` | Partner category identity plus optional canonical mapping |
+| `CatalogProduct` | Integration-scoped product identity, price, currency, availability, category and source timestamp |
+| `ProductVariant` | Product variants with SKU and optional price override |
+| `ModifierGroup` / `ModifierOption` | Product customisation groups and selectable options |
+| `CatalogIngestionRun` | Run idempotency key, schema version, payload hash, state, counts and replay lineage |
+| `CatalogIngestionRecord` | Per-record outcome, raw record and structured validation errors |
 
 Database unique constraints scope external IDs to their owning integration,
 merchant, product or modifier group. Money uses fixed-precision Numeric/
@@ -123,8 +123,8 @@ Decimal fields, and the migration adds checks for currency length,
 non-negative product prices, availability values and consistent modifier
 selection bounds.
 
-The shared \`app.schemas.catalog\` DTO contract uses
-\`CanonicalProduct.present_fields\` to distinguish:
+The shared `app.schemas.catalog` DTO contract uses
+`CanonicalProduct.present_fields` to distinguish:
 - An omitted field (leave existing data unchanged).
 - An explicitly supplied null (clear a nullable field).
 - An explicitly supplied empty collection (clear that collection).
@@ -147,9 +147,57 @@ routes are in [draft PR #10](https://github.com/sharanyasharma8/integration-hub/
 and are not yet in the current main branch.
 
 The proposed contracts are intentionally different:
-- **Alpha:** flat \`alpha-v1\` catalog payload.
-- **Beta:** nested \`beta-v2\` catalog payload.
+- **Alpha:** flat `alpha-v1` catalog payload.
+- **Beta:** nested `beta-v2` catalog payload.
 
+
+**Alpha fixture excerpt (flat `alpha-v1` shape):**
+
+```json
+{
+  "merchant_id": "merchant-alpha-01",
+  "store_id": "store-alpha-01",
+  "schema_version": "alpha-v1",
+  "catalog_updated_at": "2026-12-11T10:00:00Z",
+  "items": [{
+    "product_id": "alpha-100",
+    "product_name": "Classic Burger",
+    "product_price": "249.00",
+    "currency": "INR",
+    "stock_status": "in_stock",
+    "category_code": "burgers",
+    "variants": [{"variant_id": "alpha-100-single", "variant_name": "Single patty"}],
+    "modifier_groups": [{"group_id": "alpha-100-addons", "group_name": "Add-ons"}]
+  }]
+}
+```
+
+**Beta fixture excerpt (nested `beta-v2` shape):**
+
+```json
+{
+  "merchant": {"id": "merchant-beta-01"},
+  "location": {"id": "store-beta-01", "currency": "INR"},
+  "catalog": {
+    "version": "beta-v2",
+    "updated_at": "2026-12-11T10:00:00Z",
+    "products": [{
+      "item": {"sku": "BETA-200", "label": "Paneer Wrap"},
+      "amount": {"value": "199.00", "currency": "INR"},
+      "availability": {"state": "available"},
+      "taxonomy": {"code": "wraps", "label": "Wraps"},
+      "variants": [{"variant": {"sku": "BETA-200-REG", "label": "Regular"}}],
+      "modifier_sets": [{"selection": {"code": "BETA-200-EXTRAS", "label": "Extras"}}]
+    }]
+  }
+}
+```
+
+These abbreviated payloads are copied from deterministic fixture examples in
+open draft [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
+their identifiers and prices are simulated. The complete mapping and failure
+scenarios are documented in the pending
+[partner adapter contract](https://github.com/sharanyasharma8/integration-hub/blob/feature/partner-adapters/docs/partner-adapters.md).
 The adapters normalize both into the shared canonical DTO while preserving
 field-presence information, source IDs, decimal prices, product variants,
 modifier groups, availability and timestamps. Do not configure them as real
@@ -159,7 +207,7 @@ external partner endpoints.
 
 ### Existing webhook delivery flow
 
-\`\`\`mermaid
+```mermaid
 flowchart LR
     Client[Integration client] -->|API key + Idempotency-Key| API[FastAPI]
     API -->|commit delivery intent| DB[(PostgreSQL)]
@@ -168,11 +216,11 @@ flowchart LR
     Redis --> Worker[Python or Java worker]
     Worker -->|claim lease + persist attempt| DB
     Worker -->|validate, pin IP, sign| Receiver[Webhook receiver]
-\`\`\`
+```
 
 ### Intended catalog flow
 
-\`\`\`mermaid
+```mermaid
 flowchart TD
     Alpha[Simulated Partner Alpha] --> Adapter[Partner adapter boundary]
     Beta[Simulated Partner Beta] --> Adapter
@@ -183,7 +231,7 @@ flowchart TD
     CatalogDB --> Runs[Run history and outcome counts]
     Rejected --> Runs
     Runs --> Metrics[Catalog operational metrics]
-\`\`\`
+```
 
 The catalog flow expresses the integration target. Partner adapter code is in
 open PR #10; the ingestion workflow and catalog metrics are not on main yet.
@@ -191,7 +239,7 @@ No atomic catalog-plus-webhook-outbox transaction is claimed.
 
 ### Code organization
 
-\`\`\`text
+```text
 app/
   core/          settings, database, Redis, auth dependencies, rate limits, metrics
   exceptions/    typed domain exceptions
@@ -208,25 +256,25 @@ alembic/         versioned PostgreSQL migrations
 java-worker/     optional Java webhook-delivery worker
 tests/           unit and PostgreSQL/Redis integration tests
 docs/            design, operations, security and test traceability
-\`\`\`
+```
 
 ## API endpoints
 
-The current OpenAPI schema is served at \`/openapi.json\`; Swagger UI is at
-\`/docs\`. Catalog schema tables are implemented, but catalog management and
+The current OpenAPI schema is served at `/openapi.json`; Swagger UI is at
+`/docs`. Catalog schema tables are implemented, but catalog management and
 ingestion HTTP routes are not yet present on main.
 
 | Area | Existing route examples |
 |---|---|
-| Auth | \`POST /api/v1/auth/register\`, \`/login\`, \`/refresh\`, \`/logout\`; \`GET /api/v1/auth/me\` |
-| Integrations | \`POST/GET /api/v1/integrations\`; \`GET/PATCH/DELETE /api/v1/integrations/{id}\`; enable/disable actions |
-| API keys | \`POST/GET /api/v1/integrations/{id}/api-keys\`; rotate and revoke actions |
-| Webhooks | \`POST/GET /api/v1/integrations/{id}/webhooks\`; deactivate; delivery history and manual retry |
-| Event trigger | \`POST /api/v1/events/trigger\` |
-| Health | \`GET /api/v1/health/live\`, \`GET /api/v1/health/ready\` |
-| Metrics | \`GET /api/v1/metrics\` (production requires \`X-Metrics-Token\`) |
+| Auth | `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout`; `GET /api/v1/auth/me` |
+| Integrations | `POST/GET /api/v1/integrations`; `GET/PATCH/DELETE /api/v1/integrations/{id}`; enable/disable actions |
+| API keys | `POST/GET /api/v1/integrations/{id}/api-keys`; rotate and revoke actions |
+| Webhooks | `POST/GET /api/v1/integrations/{id}/webhooks`; deactivate; delivery history and manual retry |
+| Event trigger | `POST /api/v1/events/trigger` |
+| Health | `GET /api/v1/health/live`, `GET /api/v1/health/ready` |
+| Metrics | `GET /api/v1/metrics` (production requires `X-Metrics-Token`) |
 
-Use \`/docs\` or \`/openapi.json\` for the exact request and response schemas
+Use `/docs` or `/openapi.json` for the exact request and response schemas
 for the deployed revision. No catalog endpoint is listed until it exists in
 the current OpenAPI contract.
 
@@ -249,18 +297,18 @@ inspect persisted rows; they are not an ingestion or replay interface.
 Requirements: Python 3.12 and Docker Engine with the Docker Compose plugin.
 For non-Docker execution, use PostgreSQL 16 and Redis 7.
 
-\`\`\`bash
+```bash
 cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(64))"
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-\`\`\`
+```
 
-Set the generated values as \`JWT_SECRET_KEY\` and
-\`WEBHOOK_ENCRYPTION_KEY\` in \`.env\`, then start the services:
+Set the generated values as `JWT_SECRET_KEY` and
+`WEBHOOK_ENCRYPTION_KEY` in `.env`, then start the services:
 
-\`\`\`bash
+```bash
 docker compose up --build
-\`\`\`
+```
 
 The API applies Alembic migrations before Uvicorn starts; the webhook worker
 runs as a separate service.
@@ -271,37 +319,37 @@ runs as a separate service.
 - Liveness: [http://localhost:8000/api/v1/health/live](http://localhost:8000/api/v1/health/live)
 - Readiness: [http://localhost:8000/api/v1/health/ready](http://localhost:8000/api/v1/health/ready)
 
-Use \`docker compose down\` to stop services. Add \`--volumes\` only when
+Use `docker compose down` to stop services. Add `--volumes` only when
 local PostgreSQL data should intentionally be deleted.
 
 For a local non-Docker run:
 
-\`\`\`bash
+```bash
 python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 alembic upgrade head
 uvicorn app.main:app --reload
-\`\`\`
+```
 
-In another terminal, run \`python -m app.workers.worker\`.
+In another terminal, run `python -m app.workers.worker`.
 
 ## Tests
 
-\`\`\`bash
+```bash
 pip install -r requirements-dev.txt
 PYTHONPATH=. pytest -q
 PYTHONPATH=. pytest --cov=app --cov-report=term-missing
 ruff check app tests
-\`\`\`
+```
 
 Run the Java worker tests:
 
-\`\`\`bash
+```bash
 cd java-worker
 mvn --batch-mode --no-transfer-progress verify
-\`\`\`
+```
 
 GitHub Actions provisions PostgreSQL 16 and Redis 7, applies Alembic
 migrations, runs Python and Java tests, lints, validates Docker/Render

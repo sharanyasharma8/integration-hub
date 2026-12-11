@@ -11,20 +11,20 @@ transports or the local simulator, not public internet services.
 Requirements: Python 3.12, PostgreSQL 16, Redis 7, and (for Java tests) JDK 21
 with Maven.
 
-\`\`\`bash
+```bash
 pip install -r requirements-dev.txt
 alembic upgrade head
 PYTHONPATH=. pytest -q
 PYTHONPATH=. pytest --cov=app --cov-report=term-missing
 ruff check app tests
-\`\`\`
+```
 
 Run the Java worker tests:
 
-\`\`\`bash
+```bash
 cd java-worker
 mvn --batch-mode --no-transfer-progress verify
-\`\`\`
+```
 
 CI applies Alembic migrations, runs Ruff, validates Docker Compose and the
 Render Blueprint, builds the production image, runs Python tests with
@@ -33,7 +33,7 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Commit: \`5809138b84a2ae964751f12486328513cbecf6ae\`
+- Commit: `5809138b84a2ae964751f12486328513cbecf6ae`
 - CI run: [48777963070](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777963070)
 - Date: 11 December 2026
 - Python: **89 passed**, **76% line coverage**
@@ -48,11 +48,11 @@ These figures belong only to the exact main commit and run above.
 
 Draft PR #9 adds three PostgreSQL-backed test scenarios:
 
-- \`tests/test_api_regressions.py\`: API-key lifecycle, integration ownership,
+- `tests/test_api_regressions.py`: API-key lifecycle, integration ownership,
   webhook lifecycle, secret non-disclosure, event idempotency, delivery
   history, manual retry and cross-tenant access boundaries.
-- \`tests/test_webhook_exhaustion.py\`: controlled 503 responses through the
-  configured webhook retry limit, verifying \`EXHAUSTED\` and no extra attempt.
+- `tests/test_webhook_exhaustion.py`: controlled 503 responses through the
+  configured webhook retry limit, verifying `EXHAUSTED` and no extra attempt.
 
 The pre-refresh PR branch CI run
 [48777845914](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777845914)
@@ -63,9 +63,9 @@ commit.
 ## Catalog domain and adapter test coverage
 
 The canonical catalog model and DTO tests are now on main:
-- \`tests/catalog/test_catalog_models.py\`: PostgreSQL model relationships,
+- `tests/catalog/test_catalog_models.py`: PostgreSQL model relationships,
   uniqueness constraints, child cascades and database metadata alignment.
-- \`tests/catalog/test_catalog_schemas.py\`: DTO field-presence semantics,
+- `tests/catalog/test_catalog_schemas.py`: DTO field-presence semantics,
   explicit null/empty handling, record-level errors, whole-snapshot validation
   and Decimal values.
 
@@ -76,8 +76,8 @@ passed **123 Python tests**, **76% line coverage** and **20 Java tests**.
 
 ## Catalog end-to-end test boundary
 
-Catalog integration tests belong in \`tests/catalog/integration/\` and
-operational metric reconciliation tests in \`tests/catalog/operations/\`.
+Catalog integration tests belong in `tests/catalog/integration/` and
+operational metric reconciliation tests in `tests/catalog/operations/`.
 The catalog schema and canonical DTO are merged, but the ingestion
 orchestration, API/worker entrypoint, retry/replay workflow and catalog
 metrics are not yet on main. Do not add guessed imports, fake services or
