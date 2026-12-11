@@ -1,4 +1,4 @@
-"""Shared deterministic validation and canonical-field assembly."""
+"""Normalize partner records into Account 1's canonical catalog DTO contract."""
 
 from __future__ import annotations
 
@@ -16,21 +16,39 @@ from app.partners.errors import (
     UnsupportedPartnerSchemaError,
 )
 
-KNOWN_CATEGORY_CODES = {
-    "burgers", "wraps", "drinks", "sides", "desserts", "salads", "snacks",
-}
+PATCHABLE_FIELDS = frozenset(
+    {
+        "product_name",
+        "description",
+        "price_amount",
+        "currency_code",
+        "availability_status",
+        "external_category_id",
+        "category_name",
+        "source_updated_at",
+        "variants",
+        "modifier_groups",
+    }
+)
 
 
 def _mapping(value: object) -> Mapping[str, Any] | None:
     return value if isinstance(value, Mapping) else None
 
 
+def _text(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip()
+    return normalized or None
+
+
 def _decimal(value: object, *, allow_negative: bool = False) -> Decimal | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        amount = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
+        amount = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError, TypeError, AttributeError):
         return None
     if not amount.is_finite() or (amount < 0 and not allow_negative):
         return None
@@ -38,9 +56,10 @@ def _decimal(value: object, *, allow_negative: bool = False) -> Decimal | None:
 
 
 def _currency(value: object) -> str | None:
-    if not isinstance(value, str):
+    normalized = _text(value)
+    if normalized is None:
         return None
-    normalized = value.strip().upper()
+    normalized = normalized.upper()
     return normalized if re.fullmatch(r"[A-Z]{3}", normalized) else None
 
 
@@ -59,52 +78,40 @@ def _timestamp(value: object) -> datetime | None:
     return result.astimezone(timezone.utc)
 
 
-def _issue(
-    issues: list[dict[str, Any]],
-    *,
+def _add_error(
+    errors: list[dict[str, str]],
     code: str,
     message: str,
-    record_index: int | None = None,
-    partner_record_id: str | None = None,
     field: str | None = None,
-    raw_record: object = None,
-    severity: str = "error",
 ) -> None:
-    issues.append({
-        "code": code,
-        "message": message,
-        "record_index": record_index,
-        "partner_record_id": partner_record_id,
-        "field": field,
-        "severity": severity,
-        "raw_record": raw_record,
-    })
+    error = {"code": code, "message": message}
+    if field is not None:
+        error["field"] = field
+    errors.append(error)
 
 
-def _normalize_availability(
+def _availability_status(
     value: object,
-    *,
     mapping: Mapping[str, str],
-    issues: list[dict[str, Any]],
-    index: int,
-    record_id: str | None,
-    field: str,
-    raw_record: object,
-) -> str:
-    key = str(value).strip().lower() if value is not None else ""
-    normalized = mapping.get(key)
+) -> str | None:
+    normalized = _text(value)
     if normalized is None:
-        _issue(
-            issues,
-            code="invalid_availability",
-            message=f"Unsupported availability value {value!r}.",
-            record_index=index,
-            partner_record_id=record_id,
-            field=field,
-            raw_record=raw_record,
-        )
-        return "unknown"
-    return normalized
+        return None
+    return mapping.get(normalized.lower())
+
+
+def _availability_bool(
+    value: object,
+    mapping: Mapping[str, str],
+) -> bool | None:
+    status = _availability_status(value, mapping)
+    if status is None:
+        return None
+    if status in {"in_stock", "available", "preorder"}:
+        return True
+    if status in {"out_of_stock", "unavailable", "discontinued"}:
+        return False
+    return None
 
 
 def normalize_snapshot(
@@ -116,22 +123,23 @@ def normalize_snapshot(
     store_id: object,
     catalog_updated_at: object,
     raw_products: object,
-    parse_product: Callable[[Mapping[str, Any], list[dict[str, Any]], int], dict[str, Any]],
+    parse_product: Callable[[Mapping[str, Any]], dict[str, Any]],
     availability_mapping: Mapping[str, str],
     snapshot_factory: Callable[[dict[str, Any]], Any] | None = None,
     envelope_raw: object,
 ) -> Any:
+    """Build the shared snapshot shape; partner merchant/store scope stays with the connection."""
     if not isinstance(schema_version, str) or schema_version not in supported_schema_versions:
         raise UnsupportedPartnerSchemaError(
             f"Unsupported {partner_type} schema version: {schema_version!r}.",
             PartnerFailureClassification.PERMANENT_SCHEMA_ERROR,
         )
-    if not isinstance(merchant_id, str) or not merchant_id.strip():
+    if _text(merchant_id) is None:
         raise PartnerPayloadError(
             "Partner catalog is missing its merchant identifier.",
             PartnerFailureClassification.MALFORMED_RESPONSE,
         )
-    if not isinstance(store_id, str) or not store_id.strip():
+    if _text(store_id) is None:
         raise PartnerPayloadError(
             "Partner catalog is missing its store identifier.",
             PartnerFailureClassification.MALFORMED_RESPONSE,
@@ -142,480 +150,478 @@ def normalize_snapshot(
             PartnerFailureClassification.MALFORMED_RESPONSE,
         )
 
-    issues: list[dict[str, Any]] = []
-    snapshot_time = _timestamp(catalog_updated_at)
-    if snapshot_time is None:
-        _issue(
-            issues,
-            code="invalid_or_missing_catalog_timestamp",
-            message="Catalog update timestamp is missing or invalid.",
-            field="catalog_updated_at",
-            raw_record=envelope_raw,
-        )
+    if catalog_updated_at is None:
+        snapshot_time = None
+    else:
+        snapshot_time = _timestamp(catalog_updated_at)
+        if snapshot_time is None:
+            raise PartnerPayloadError(
+                "Partner catalog update timestamp is not a valid ISO-8601 value.",
+                PartnerFailureClassification.MALFORMED_RESPONSE,
+            )
 
-    products: list[dict[str, Any]] = []
-    seen: dict[str, str] = {}
+    records: list[dict[str, Any]] = []
+    first_record_by_id: dict[str, str] = {}
+
     for index, raw_record in enumerate(raw_products):
+        errors: list[dict[str, str]] = []
         record = _mapping(raw_record)
         if record is None:
-            _issue(
-                issues,
-                code="malformed_product_record",
-                message="Product record must be a JSON object.",
-                record_index=index,
-                raw_record=raw_record,
+            _add_error(
+                errors,
+                "malformed_product_record",
+                "Product record must be a JSON object.",
+            )
+            records.append(
+                {
+                    "record_index": index,
+                    "raw_payload": raw_record,
+                    "product": None,
+                    "adapter_errors": errors,
+                }
             )
             continue
 
-        parsed = parse_product(record, issues, index)
-        product_id = parsed.get("partner_product_id")
-        product_name = parsed.get("name")
-        raw_copy = dict(raw_record)
-
-        if not isinstance(product_id, str) or not product_id.strip():
-            _issue(
-                issues,
-                code="missing_product_identifier",
-                message="Product has no usable partner product identifier.",
-                record_index=index,
-                field="partner_product_id",
-                raw_record=raw_copy,
+        try:
+            parsed = parse_product(record)
+        except (TypeError, ValueError, KeyError) as exc:
+            _add_error(
+                errors,
+                "malformed_product_record",
+                f"Product record could not be mapped: {exc}",
             )
-            continue
-        if not isinstance(product_name, str) or not product_name.strip():
-            _issue(
-                issues,
-                code="missing_product_name",
-                message="Product has no usable product name.",
-                record_index=index,
-                partner_record_id=product_id,
-                field="name",
-                raw_record=raw_copy,
+            records.append(
+                {
+                    "record_index": index,
+                    "raw_payload": dict(record),
+                    "product": None,
+                    "adapter_errors": errors,
+                }
             )
             continue
 
-        price = _decimal(parsed.get("price_value"))
+        external_id = _text(parsed.get("external_product_id"))
+        if external_id is None:
+            _add_error(
+                errors,
+                "missing_product_identifier",
+                "Product has no usable partner product identifier.",
+                "external_product_id",
+            )
+
+        product_name = _text(parsed.get("product_name"))
+        if product_name is None:
+            _add_error(
+                errors,
+                "missing_product_name",
+                "Product has no usable product name.",
+                "product_name",
+            )
+
+        present_fields = set(parsed.get("_present_fields", set()))
+        unsupported_fields = present_fields - PATCHABLE_FIELDS
+        if unsupported_fields:
+            _add_error(
+                errors,
+                "unsupported_presence_field",
+                "Adapter declared unsupported canonical fields: "
+                + ", ".join(sorted(unsupported_fields)),
+                "present_fields",
+            )
+            present_fields -= unsupported_fields
+
+        normalized_values: dict[str, Any] = {}
+
+        # Required persisted values must be present and valid before a record
+        # can become a CanonicalProduct. Optional fields retain source presence.
+        price_value = parsed.get("price_amount")
+        price = _decimal(price_value)
         if price is None:
-            _issue(
-                issues,
-                code="invalid_price",
-                message="Product price is missing or is not a finite decimal amount.",
-                record_index=index,
-                partner_record_id=product_id,
-                field="price",
-                raw_record=raw_copy,
+            _add_error(
+                errors,
+                "invalid_price",
+                "Product price is missing or is not a finite non-negative decimal amount.",
+                "price_amount",
             )
+        elif "price_amount" in present_fields:
+            normalized_values["price_amount"] = price
 
-        currency = _currency(parsed.get("currency"))
+        currency = _currency(parsed.get("currency_code"))
         if currency is None:
-            _issue(
-                issues,
-                code="invalid_currency",
-                message="Currency must be a three-letter alphabetic code.",
-                record_index=index,
-                partner_record_id=product_id,
-                field="currency",
-                raw_record=raw_copy,
+            _add_error(
+                errors,
+                "invalid_currency",
+                "Currency must be a three-letter ASCII ISO currency code.",
+                "currency_code",
             )
-            currency = None
+        elif "currency_code" in present_fields:
+            normalized_values["currency_code"] = currency
 
-        availability = _normalize_availability(
-            parsed.get("availability_value"),
-            mapping=availability_mapping,
-            issues=issues,
-            index=index,
-            record_id=product_id,
-            field="availability",
-            raw_record=raw_copy,
+        availability = _availability_status(
+            parsed.get("_availability_value"), availability_mapping
         )
-
-        description_value = parsed.get("description")
-        if isinstance(description_value, str):
-            description = description_value.strip() or None
-        elif description_value is None:
-            description = None
-        else:
-            description = None
-            _issue(
-                issues,
-                code="invalid_description",
-                message="Product description must be text or null.",
-                record_index=index,
-                partner_record_id=product_id,
-                field="description",
-                raw_record=raw_copy,
+        if availability is None:
+            _add_error(
+                errors,
+                "invalid_availability",
+                f"Unsupported availability value {parsed.get('_availability_value')!r}.",
+                "availability_status",
             )
+        elif "availability_status" in present_fields:
+            normalized_values["availability_status"] = availability
 
-        category_value = parsed.get("category_code")
-        category_code = (
-            category_value.strip().lower()
-            if isinstance(category_value, str) and category_value.strip()
-            else None
-        )
-        category_name_value = parsed.get("category_name")
-        category_name = (
-            category_name_value.strip()
-            if isinstance(category_name_value, str) and category_name_value.strip()
-            else None
-        )
-        if category_code and category_code not in KNOWN_CATEGORY_CODES:
-            _issue(
-                issues,
-                code="unknown_category",
-                message=f"Category code {category_code!r} is not in the known demo taxonomy.",
-                record_index=index,
-                partner_record_id=product_id,
-                field="category_code",
-                raw_record=raw_copy,
-                severity="warning",
-            )
-
-        updated_at = _timestamp(parsed.get("updated_at"))
-        if updated_at is None:
-            _issue(
-                issues,
-                code="invalid_or_missing_product_timestamp",
-                message="Product update timestamp is missing or invalid.",
-                record_index=index,
-                partner_record_id=product_id,
-                field="updated_at",
-                raw_record=raw_copy,
-            )
-
-        normalized = {
-            "partner_product_id": product_id.strip(),
-            "name": product_name.strip(),
-            "description": description,
-            "price": price,
-            "currency": currency,
-            "availability": availability,
-            "category": {
-                "code": category_code,
-                "name": category_name,
-            },
-            "updated_at": updated_at,
-            "present_fields": sorted(set(parsed.get("present_fields") or [])),
-            "raw_record": raw_copy,
-            "variants": _normalize_variants(
-                parsed.get("variants"), issues, index, product_id, currency
-            ),
-            "modifier_groups": _normalize_modifier_groups(
-                parsed.get("modifier_groups"), issues, index, product_id, currency
-            ),
-        }
-
-        fingerprint = json.dumps(raw_copy, sort_keys=True, separators=(",", ":"), default=str)
-        previous = seen.get(product_id)
-        if previous is not None:
-            if previous == fingerprint:
-                _issue(
-                    issues,
-                    code="duplicate_identical_product",
-                    message="An identical product identifier was repeated; the duplicate was ignored.",
-                    record_index=index,
-                    partner_record_id=product_id,
-                    field="partner_product_id",
-                    raw_record=raw_copy,
-                    severity="warning",
-                )
+        for field in ("description", "external_category_id", "category_name"):
+            if field not in present_fields:
+                continue
+            value = parsed.get(field)
+            if value is None:
+                normalized_values[field] = None
+            elif isinstance(value, str):
+                normalized_values[field] = value.strip() or None
             else:
-                _issue(
-                    issues,
-                    code="conflicting_duplicate_product",
-                    message="A product identifier was repeated with conflicting content; the later record was ignored.",
-                    record_index=index,
-                    partner_record_id=product_id,
-                    field="partner_product_id",
-                    raw_record=raw_copy,
+                _add_error(
+                    errors,
+                    f"invalid_{field}",
+                    f"{field} must be text or null.",
+                    field,
                 )
-            continue
 
-        seen[product_id] = fingerprint
-        products.append(normalized)
+        if "source_updated_at" in present_fields:
+            source_updated_at = parsed.get("source_updated_at")
+            if source_updated_at is None:
+                normalized_values["source_updated_at"] = None
+            else:
+                timestamp = _timestamp(source_updated_at)
+                if timestamp is None:
+                    _add_error(
+                        errors,
+                        "invalid_product_timestamp",
+                        "Product update timestamp is not a valid ISO-8601 value.",
+                        "source_updated_at",
+                    )
+                else:
+                    normalized_values["source_updated_at"] = timestamp
 
-    data = {
-        "partner_type": partner_type,
-        "merchant_id": merchant_id.strip(),
-        "store_id": store_id.strip(),
+        if "variants" in present_fields:
+            variants, variant_errors = _normalize_variants(
+                parsed.get("variants"), availability_mapping
+            )
+            errors.extend(variant_errors)
+            normalized_values["variants"] = variants
+
+        if "modifier_groups" in present_fields:
+            modifier_groups, modifier_errors = _normalize_modifier_groups(
+                parsed.get("modifier_groups"), availability_mapping
+            )
+            errors.extend(modifier_errors)
+            normalized_values["modifier_groups"] = modifier_groups
+
+        product: dict[str, Any] | None = None
+        if not errors and external_id is not None and product_name is not None:
+            product = {
+                "external_product_id": external_id,
+                "product_name": product_name,
+                "present_fields": present_fields,
+                **normalized_values,
+            }
+
+        raw_copy = dict(record)
+        if external_id is not None:
+            fingerprint = json.dumps(
+                raw_copy, sort_keys=True, separators=(",", ":"), default=str
+            )
+            previous = first_record_by_id.get(external_id)
+            if previous is not None:
+                duplicate_code = (
+                    "duplicate_identical_product"
+                    if previous == fingerprint
+                    else "conflicting_duplicate_product"
+                )
+                duplicate_message = (
+                    "An identical product identifier was repeated; this source record was skipped."
+                    if duplicate_code == "duplicate_identical_product"
+                    else "A product identifier was repeated with conflicting content; this source record was quarantined."
+                )
+                errors = []
+                _add_error(
+                    errors,
+                    duplicate_code,
+                    duplicate_message,
+                    "external_product_id",
+                )
+                product = None
+            else:
+                first_record_by_id[external_id] = fingerprint
+
+        records.append(
+            {
+                "record_index": index,
+                "raw_payload": raw_copy,
+                "product": product,
+                "adapter_errors": errors,
+            }
+        )
+
+    snapshot_data = {
         "schema_version": schema_version,
         "catalog_updated_at": snapshot_time,
-        "products": products,
-        "errors": issues,
-        "raw_payload": envelope_raw,
+        "records": records,
     }
     factory = snapshot_factory or build_canonical_snapshot
-    return factory(data)
+    return factory(snapshot_data)
 
 
 def _normalize_variants(
     values: object,
-    issues: list[dict[str, Any]],
-    product_index: int,
-    product_id: str,
-    fallback_currency: str | None,
-) -> list[dict[str, Any]]:
+    availability_mapping: Mapping[str, str],
+) -> tuple[list[dict[str, Any]] | None, list[dict[str, str]]]:
     if values is None:
-        return []
+        return None, []
     if not isinstance(values, list):
-        _issue(
-            issues,
-            code="malformed_variants",
-            message="Variants must be an array.",
-            record_index=product_index,
-            partner_record_id=product_id,
-            field="variants",
+        errors: list[dict[str, str]] = []
+        _add_error(
+            errors,
+            "malformed_variants",
+            "Variants must be an array or null.",
+            "variants",
         )
-        return []
+        return [], errors
+
     output: list[dict[str, Any]] = []
-    for variant_index, value in enumerate(values):
+    errors = []
+    for index, value in enumerate(values):
         if not isinstance(value, Mapping):
-            _issue(
-                issues,
-                code="malformed_variant",
-                message="Variant must be an object.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"variants[{variant_index}]",
-                raw_record=value,
+            _add_error(
+                errors,
+                "malformed_variant",
+                "Variant must be an object.",
+                f"variants[{index}]",
             )
             continue
-        variant_id = value.get("partner_variant_id")
-        name = value.get("name")
-        if not isinstance(variant_id, str) or not variant_id.strip() or not isinstance(name, str) or not name.strip():
-            _issue(
-                issues,
-                code="invalid_variant_identity",
-                message="Variant requires an identifier and a name.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"variants[{variant_index}]",
-                raw_record=value.get("raw_record", value),
+        variant_id = _text(value.get("external_variant_id"))
+        name = _text(value.get("name"))
+        if variant_id is None or name is None:
+            _add_error(
+                errors,
+                "invalid_variant_identity",
+                "Variant requires a non-empty partner identifier and name.",
+                f"variants[{index}]",
             )
             continue
-        price = _decimal(value.get("price_value"))
-        if price is None:
-            _issue(
-                issues,
-                code="invalid_variant_price",
-                message="Variant price is missing or invalid.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"variants[{variant_index}].price",
-                raw_record=value.get("raw_record", value),
-            )
-        currency = _currency(value.get("currency") or fallback_currency)
-        if currency is None:
-            _issue(
-                issues,
-                code="invalid_variant_currency",
-                message="Variant currency must be a three-letter alphabetic code.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"variants[{variant_index}].currency",
-                raw_record=value.get("raw_record", value),
-            )
-            currency = None
-        variant_fields = set(value.get("present_fields") or [])
-        variant_availability = value.get("availability") or "unknown"
-        if variant_availability == "unknown" and {
-            "stock_status", "availability.state"
-        }.intersection(variant_fields):
-            _issue(
-                issues,
-                code="invalid_variant_availability",
-                message="Variant availability value is unsupported.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"variants[{variant_index}].availability",
-                raw_record=value.get("raw_record", value),
-            )
-        output.append({
-            "partner_variant_id": variant_id.strip(),
-            "name": name.strip(),
-            "price": price,
-            "currency": currency,
-            "availability": variant_availability,
-            "present_fields": sorted(variant_fields),
-            "raw_record": value.get("raw_record", value),
-        })
-    return output
+
+        variant: dict[str, Any] = {
+            "external_variant_id": variant_id,
+            "name": name,
+        }
+        if "sku" in value:
+            sku = value.get("sku")
+            if sku is not None and not isinstance(sku, str):
+                _add_error(
+                    errors,
+                    "invalid_variant_sku",
+                    "Variant SKU must be text or null.",
+                    f"variants[{index}].sku",
+                )
+            else:
+                variant["sku"] = _text(sku)
+
+        if "price_override" in value:
+            raw_price = value.get("price_override")
+            if raw_price is None:
+                variant["price_override"] = None
+            else:
+                price = _decimal(raw_price)
+                if price is None:
+                    _add_error(
+                        errors,
+                        "invalid_variant_price",
+                        "Variant price override must be a finite non-negative decimal.",
+                        f"variants[{index}].price_override",
+                    )
+                else:
+                    variant["price_override"] = price
+
+        if "_availability_value" in value:
+            raw_availability = value.get("_availability_value")
+            if raw_availability is None:
+                variant["availability"] = None
+            else:
+                available = _availability_bool(raw_availability, availability_mapping)
+                if available is None:
+                    _add_error(
+                        errors,
+                        "invalid_variant_availability",
+                        "Variant availability is unsupported.",
+                        f"variants[{index}].availability",
+                    )
+                else:
+                    variant["availability"] = available
+
+        output.append(variant)
+    return output, errors
 
 
 def _normalize_modifier_groups(
     values: object,
-    issues: list[dict[str, Any]],
-    product_index: int,
-    product_id: str,
-    fallback_currency: str | None,
-) -> list[dict[str, Any]]:
+    availability_mapping: Mapping[str, str],
+) -> tuple[list[dict[str, Any]] | None, list[dict[str, str]]]:
     if values is None:
-        return []
+        return None, []
     if not isinstance(values, list):
-        _issue(
-            issues,
-            code="malformed_modifier_groups",
-            message="Modifier groups must be an array.",
-            record_index=product_index,
-            partner_record_id=product_id,
-            field="modifier_groups",
+        errors: list[dict[str, str]] = []
+        _add_error(
+            errors,
+            "malformed_modifier_groups",
+            "Modifier groups must be an array or null.",
+            "modifier_groups",
         )
-        return []
+        return [], errors
+
     output: list[dict[str, Any]] = []
+    errors = []
     for group_index, group in enumerate(values):
+        field = f"modifier_groups[{group_index}]"
         if not isinstance(group, Mapping):
-            _issue(
-                issues,
-                code="malformed_modifier_group",
-                message="Modifier group must be an object.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"modifier_groups[{group_index}]",
-                raw_record=group,
+            _add_error(
+                errors,
+                "malformed_modifier_group",
+                "Modifier group must be an object.",
+                field,
             )
             continue
-        group_id = group.get("partner_group_id")
-        group_name = group.get("name")
-        if not isinstance(group_id, str) or not group_id.strip() or not isinstance(group_name, str) or not group_name.strip():
-            _issue(
-                issues,
-                code="invalid_modifier_group_identity",
-                message="Modifier group requires an identifier and a name.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"modifier_groups[{group_index}]",
-                raw_record=group.get("raw_record", group),
+
+        group_id = _text(group.get("external_group_id"))
+        name = _text(group.get("name"))
+        if group_id is None or name is None:
+            _add_error(
+                errors,
+                "invalid_modifier_group_identity",
+                "Modifier group requires a non-empty identifier and name.",
+                field,
             )
             continue
-        options: list[dict[str, Any]] = []
-        option_values = group.get("options") or []
-        if not isinstance(option_values, list):
-            _issue(
-                issues,
-                code="malformed_modifier_options",
-                message="Modifier options must be an array.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"modifier_groups[{group_index}].options",
-                raw_record=option_values,
-            )
-            option_values = []
-        for option_index, option in enumerate(option_values):
-            if not isinstance(option, Mapping):
-                _issue(
-                    issues,
-                    code="malformed_modifier_option",
-                    message="Modifier option must be an object.",
-                    record_index=product_index,
-                    partner_record_id=product_id,
-                    field=f"modifier_groups[{group_index}].options[{option_index}]",
-                    raw_record=option,
-                )
-                continue
-            option_id = option.get("partner_option_id")
-            option_name = option.get("name")
-            if not isinstance(option_id, str) or not option_id.strip() or not isinstance(option_name, str) or not option_name.strip():
-                _issue(
-                    issues,
-                    code="invalid_modifier_option_identity",
-                    message="Modifier option requires an identifier and a name.",
-                    record_index=product_index,
-                    partner_record_id=product_id,
-                    field=f"modifier_groups[{group_index}].options[{option_index}]",
-                    raw_record=option.get("raw_record", option),
-                )
-                continue
-            adjustment_value = option.get("price_adjustment_value")
-            adjustment = (
-                Decimal("0")
-                if adjustment_value is None
-                else _decimal(adjustment_value, allow_negative=True)
-            )
-            if adjustment is None:
-                _issue(
-                    issues,
-                    code="invalid_modifier_price_adjustment",
-                    message="Modifier price adjustment is not a finite decimal amount.",
-                    record_index=product_index,
-                    partner_record_id=product_id,
-                    field=f"modifier_groups[{group_index}].options[{option_index}].price_adjustment",
-                    raw_record=option.get("raw_record", option),
-                )
-            adjustment_currency = _currency(option.get("currency") or fallback_currency)
-            if adjustment_currency is None:
-                _issue(
-                    issues,
-                    code="invalid_modifier_currency",
-                    message="Modifier currency must be a three-letter ISO currency code.",
-                    record_index=product_index,
-                    partner_record_id=product_id,
-                    field=f"modifier_groups[{group_index}].options[{option_index}].currency",
-                    raw_record=option.get("raw_record", option),
-                )
-            options.append({
-                "partner_option_id": option_id.strip(),
-                "name": option_name.strip(),
-                "price_adjustment": adjustment,
-                "currency": adjustment_currency,
-                "present_fields": sorted(set(option.get("present_fields") or [])),
-                "raw_record": option.get("raw_record", option),
-            })
 
-        required_value = group.get("required", False)
-        if not isinstance(required_value, bool):
-            _issue(
-                issues,
-                code="invalid_modifier_required",
-                message="Modifier group required flag must be a boolean.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"modifier_groups[{group_index}].required",
-                raw_record=group.get("raw_record", group),
+        raw_options = group.get("options", [])
+        if not isinstance(raw_options, list):
+            _add_error(
+                errors,
+                "malformed_modifier_options",
+                "Modifier group options must be an array.",
+                f"{field}.options",
             )
-            required_value = False
+            raw_options = []
 
-        min_selections = group.get("min_selections")
-        max_selections = group.get("max_selections")
-        if min_selections is None:
-            min_selections = 1 if required_value else 0
-        if max_selections is None:
-            max_selections = max(1, len(options)) if required_value else len(options)
+        minimum = group.get("minimum_selections")
+        maximum = group.get("maximum_selections")
+        required_value = group.get("is_required")
+        if required_value is not None and not isinstance(required_value, bool):
+            _add_error(
+                errors,
+                "invalid_modifier_required",
+                "Modifier group required flag must be a boolean.",
+                f"{field}.is_required",
+            )
+            required_value = None
 
-        invalid_limits = (
-            isinstance(min_selections, bool)
-            or not isinstance(min_selections, int)
-            or isinstance(max_selections, bool)
-            or not isinstance(max_selections, int)
-            or min_selections < 0
-            or max_selections < 0
-            or min_selections > max_selections
-            or max_selections > len(options)
+        if minimum is None:
+            minimum = 1 if required_value is True else 0
+        if maximum is None:
+            maximum = max(1, minimum)
+
+        valid_limits = (
+            isinstance(minimum, int)
+            and not isinstance(minimum, bool)
+            and isinstance(maximum, int)
+            and not isinstance(maximum, bool)
+            and minimum >= 0
+            and maximum >= minimum
         )
-        if invalid_limits:
-            _issue(
-                issues,
-                code="invalid_modifier_selection_limits",
-                message="Modifier min/max selections must be non-negative integers, min must not exceed max, and max cannot exceed the option count.",
-                record_index=product_index,
-                partner_record_id=product_id,
-                field=f"modifier_groups[{group_index}].selection",
-                raw_record=group.get("raw_record", group),
+        if not valid_limits:
+            _add_error(
+                errors,
+                "invalid_modifier_selection_limits",
+                "Modifier selection limits must be non-negative integers and maximum must be >= minimum.",
+                f"{field}.selection",
             )
-            # Keep the DTO payload internally consistent while retaining the
-            # original invalid values and error details in raw_record/issues.
-            min_selections = 1 if required_value and options else 0
-            max_selections = len(options)
-        required = min_selections > 0
-        output.append({
-            "partner_group_id": group_id.strip(),
-            "name": group_name.strip(),
-            "required": required,
-            "min_selections": min_selections,
-            "max_selections": max_selections,
-            "options": options,
-            "present_fields": sorted(set(group.get("present_fields") or [])),
-            "raw_record": group.get("raw_record", group),
-        })
-    return output
+            minimum, maximum = 0, 1
+
+        options: list[dict[str, Any]] = []
+        for option_index, option in enumerate(raw_options):
+            option_field = f"{field}.options[{option_index}]"
+            if not isinstance(option, Mapping):
+                _add_error(
+                    errors,
+                    "malformed_modifier_option",
+                    "Modifier option must be an object.",
+                    option_field,
+                )
+                continue
+
+            option_id = _text(option.get("external_option_id"))
+            option_name = _text(option.get("name"))
+            if option_id is None or option_name is None:
+                _add_error(
+                    errors,
+                    "invalid_modifier_option_identity",
+                    "Modifier option requires a non-empty identifier and name.",
+                    option_field,
+                )
+                continue
+
+            option_value: dict[str, Any] = {
+                "external_option_id": option_id,
+                "name": option_name,
+            }
+            if "price_adjustment" not in option:
+                option_value["price_adjustment"] = Decimal("0.00")
+            else:
+                adjustment = _decimal(
+                    option.get("price_adjustment"), allow_negative=True
+                )
+                if adjustment is None:
+                    _add_error(
+                        errors,
+                        "invalid_modifier_price_adjustment",
+                        "Modifier price adjustment must be a finite decimal amount.",
+                        f"{option_field}.price_adjustment",
+                    )
+                else:
+                    option_value["price_adjustment"] = adjustment
+
+            if "_availability_value" in option:
+                raw_availability = option.get("_availability_value")
+                if raw_availability is None:
+                    option_value["availability"] = None
+                else:
+                    available = _availability_bool(
+                        raw_availability, availability_mapping
+                    )
+                    if available is None:
+                        _add_error(
+                            errors,
+                            "invalid_modifier_availability",
+                            "Modifier option availability is unsupported.",
+                            f"{option_field}.availability",
+                        )
+                    else:
+                        option_value["availability"] = available
+            options.append(option_value)
+
+        group_required = (
+            required_value if required_value is not None else minimum > 0
+        )
+        output.append(
+            {
+                "external_group_id": group_id,
+                "name": name,
+                "minimum_selections": minimum,
+                "maximum_selections": maximum,
+                "is_required": group_required,
+                "options": options,
+            }
+        )
+
+    return output, errors
 
 
 def require_object(payload: object, partner_type: str) -> Mapping[str, Any]:
