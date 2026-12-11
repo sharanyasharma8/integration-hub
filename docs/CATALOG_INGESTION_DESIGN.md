@@ -14,7 +14,7 @@ The catalog **domain and persistence contract are implemented**:
 - Additive PostgreSQL migration `0006_catalog_domain`.
 
 The Partner Alpha/Beta adapters and deterministic simulator code are in open
-[draft PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
+[PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
 they are not yet part of `main`.
 
 The partner-to-database ingestion service/API, retry/replay orchestration and

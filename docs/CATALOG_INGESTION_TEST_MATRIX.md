@@ -19,10 +19,10 @@ Both Python/PostgreSQL and Java worker jobs passed. This is branch evidence;
 the Account 4 changes have not yet merged into main.
 
 Account 2 adapter branch:
-[PR #10 CI run 48777795287](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777795287)
-passed **123 Python tests**, **76% Python line coverage** and **20 Java
-tests** on its branch head. Those adapter files are in draft PR #10 and are
-not part of current `main`.
+[PR #10 CI run 48778868363](https://github.com/sharanyasharma8/integration-hub/actions/runs/48778868363)
+passed **136 Python tests**, **78% Python line coverage** and **20 Java
+tests** on head `d8348f38b2eb3a88138da85374dd0284acf700a8`. PR #10 is open
+and ready for review; its adapter files are not part of current `main`.
 
 A test is not marked integrated on main merely because a related draft PR
 passes CI.
@@ -49,14 +49,14 @@ passes CI.
 | Structured log credential redaction | `tests/test_logging_redaction.py` | Unit/security | Main CI 48777963070 |
 | Python/Java crypto contract | `tests/test_webhook_contracts.py`, Java `CryptoContractTest.java` | Unit/contract | Main CI 48777963070 |
 
-## Account 2 adapter coverage (draft PR #10 only)
+## Account 2 adapter coverage (PR #10 only)
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48777795287 |
-| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48777795287 |
-| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | PR #10 branch CI 48777795287 |
-| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | PR #10 branch CI 48777795287 |
+| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48778868363 |
+| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | PR #10 branch CI 48778868363 |
+| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | PR #10 branch CI 48778868363 |
+| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | PR #10 branch CI 48778868363 |
 
 These rows are passing on the Account 2 branch head, not on current main.
 

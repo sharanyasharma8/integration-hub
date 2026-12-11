@@ -78,10 +78,11 @@ The canonical catalog model and DTO tests are now on main:
   explicit null/empty handling, record-level errors, whole-snapshot validation
   and Decimal values.
 
-Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in draft
-PR #10, not current main. Its branch CI run
-[48777795287](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777795287)
-passed **123 Python tests**, **76% line coverage** and **20 Java tests**.
+Account 2's Alpha/Beta adapter, HTTP client and simulator tests are in
+open PR #10, not current main. Its latest branch CI run
+[48778868363](https://github.com/sharanyasharma8/integration-hub/actions/runs/48778868363)
+passed **136 Python tests**, **78% line coverage** and **20 Java tests** on
+head `d8348f38b2eb3a88138da85374dd0284acf700a8`.
 
 ## Catalog end-to-end test boundary
 

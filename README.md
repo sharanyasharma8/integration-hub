@@ -143,7 +143,7 @@ workflow behaviour.
 
 Partner Alpha and Partner Beta are simulated partner systems, not live
 providers. Their adapter code, fixture payloads and opt-in local simulator
-routes are in [draft PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10)
+routes are in [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10)
 and are not yet in the current main branch.
 
 The proposed contracts are intentionally different:
@@ -194,7 +194,7 @@ The proposed contracts are intentionally different:
 ```
 
 These abbreviated payloads are copied from deterministic fixture examples in
-open draft [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
+open [PR #10](https://github.com/sharanyasharma8/integration-hub/pull/10);
 their identifiers and prices are simulated. The complete mapping and failure
 scenarios are documented in the pending
 [partner adapter contract](https://github.com/sharanyasharma8/integration-hub/blob/feature/partner-adapters/docs/partner-adapters.md).

@@ -7,7 +7,7 @@ The canonical catalog domain and DTOs are now on `main`:
 - Shared DTOs in `app.schemas.catalog`, including authoritative
   `present_fields` semantics and structured record-level adapter errors.
 
-The Alpha/Beta adapter implementations are in open draft PR #10; they are not
+The Alpha/Beta adapter implementations are in open PR #10; they are not
 yet merged. The ingestion workflow/API, persistence orchestration, retry and
 replay paths are not yet present on main. Do not introduce speculative module
 imports or fake service classes to make tests import.
