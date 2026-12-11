@@ -1014,6 +1014,8 @@ class CatalogIngestionService:
         else:
             run.status = "completed"
         run.completed_at = self.clock()
+        run.lease_token = None
+        run.lease_expires_at = None
         run.error_info = {
             **(run.error_info or {}),
             "retry_count": retry_count,
@@ -1781,10 +1783,10 @@ class CatalogIngestionService:
                         source_records=list(snapshot.records) if snapshot is not None else [],
                         record_error=exc.as_dict() if isinstance(exc, CatalogRecordRejected) else None,
                         retry_not_before=getattr(exc, "retry_not_before", None),
-                        retry_after_seconds=getattr(exc, "retry_after_seconds", None),
+                    retry_after_seconds=getattr(exc, "retry_after_seconds", None),
                     )
                     return replay_run, False
-    
+
             try:
                 snapshot = adapter.normalize(snapshot_json)
                 self._validate_snapshot_identity(
