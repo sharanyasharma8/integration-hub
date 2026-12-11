@@ -559,8 +559,16 @@ def test_variant_and_modifier_option_availability_persist_unknown_and_explicit_s
 
         variant_column = inspect(engine).get_columns("product_variants")
         option_column = inspect(engine).get_columns("modifier_options")
-        assert next(c for c in variant_column if c["name"] == "is_available")["nullable"] is True
-        assert next(c for c in option_column if c["name"] == "is_available")["nullable"] is True
+        variant_availability = next(
+            c for c in variant_column if c["name"] == "is_available"
+        )
+        option_availability = next(
+            c for c in option_column if c["name"] == "is_available"
+        )
+        assert variant_availability["nullable"] is True
+        assert option_availability["nullable"] is True
+        assert variant_availability["default"] is None
+        assert option_availability["default"] is None
     finally:
         db.rollback()
         db.close()

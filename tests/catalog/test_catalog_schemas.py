@@ -176,3 +176,13 @@ def test_snapshot_requires_nonempty_partner_merchant_and_store_identity():
                 "records": [],
             }
         )
+
+    with pytest.raises(ValidationError):
+        CanonicalCatalogSnapshot.model_validate(
+            {
+                "schema_version": "1.0",
+                "external_merchant_id": "merchant-external-1",
+                "external_store_id": "",
+                "records": [],
+            }
+        )
