@@ -54,12 +54,15 @@ Account 3's current head
 run 48802582146 passed 178 Python tests, 79% coverage, 20 Java tests, Ruff
 and both workflow jobs.
 
-The integrated Account 4 PR #9 head
+The integrated Account 4 PR #9 code/test head
 `66d9880de681ee04990748e94db1264557ba9679` is based on that PR #12 head.
 CI run [48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
 passed **299 Python tests**, **86% repository coverage**, **0 skipped tests**
 and all **20 Java-worker tests**. Ruff, Python compilation, PostgreSQL
 migrations/integration, Docker validation and both workflow jobs passed.
+PR #9 has since advanced through four documentation-only commits to
+`d33af8bc9c38c2477fd111b15b35fe86497a8312`; the exact current head has not
+yet been rerun through CI.
 
 The integrated PR #12 branch includes:
 - Real Alpha/Beta adapter + HTTP-client + PostgreSQL ingestion tests.
