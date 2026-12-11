@@ -181,17 +181,37 @@ def test_equivalent_alpha_and_beta_envelopes_create_equivalent_canonical_entitie
             external_store_id="store-test",
         )
         owner_id = context.owner.id
-        beta_integration = create_additional_integration(db, context.owner, "Beta equivalent")
+        beta_integration = create_additional_integration(
+            db, context.owner, "Beta equivalent"
+        )
+        beta_merchant = Merchant(
+            owner_id=context.owner.id,
+            external_merchant_id="merchant-beta-equivalent",
+            name="Beta equivalent merchant",
+        )
+        db.add(beta_merchant)
+        db.flush()
+        beta_store = Store(
+            merchant_id=beta_merchant.id,
+            external_store_id="store-beta-equivalent",
+            name="Beta equivalent store",
+            currency_code="INR",
+        )
+        db.add(beta_store)
+        db.commit()
         beta_context = type(context)(
             owner=context.owner,
             integration=beta_integration,
-            merchant=context.merchant,
-            store=context.store,
+            merchant=beta_merchant,
+            store=beta_store,
         )
+        beta_payload = load_partner_fixture("beta_equivalent.json")
+        beta_payload["merchant"]["id"] = beta_merchant.external_merchant_id
+        beta_payload["location"]["id"] = beta_store.external_store_id
         replies = PartnerReplyQueue(
             [
                 PartnerReply(payload=load_partner_fixture("alpha_equivalent.json")),
-                PartnerReply(payload=load_partner_fixture("beta_equivalent.json")),
+                PartnerReply(payload=beta_payload),
             ]
         )
         with catalog_api_client(monkeypatch, db, context.owner, replies) as client:
@@ -609,7 +629,11 @@ def test_unexpected_partner_merchant_or_store_identity_is_rejected_before_any_ca
             )
             assert detail.status_code == 200
             assert detail.json()["successful_record_count"] == 0
-            assert detail.json()["records"] == []
+            assert detail.json()["rejected_record_count"] == 1
+            records = detail.json()["records"]
+            assert len(records) == 1
+            assert records[0]["outcome_status"] == "rejected"
+            assert records[0]["validation_errors"][0]["code"] == expected_code
     finally:
         db.rollback()
         db.close()
@@ -621,12 +645,19 @@ def test_catalog_products_and_completion_outbox_roll_back_together_on_commit_fai
 ):
     owner_id = None
     db = SessionLocal()
-    commit_count = 0
+    injected = False
 
     def fail_catalog_commit(session):
-        nonlocal commit_count
-        commit_count += 1
-        if commit_count == 2:
+        nonlocal injected
+        if injected or session.in_nested_transaction():
+            return
+        candidates = list(session.identity_map.values()) + list(session.new) + list(session.dirty)
+        if any(
+            isinstance(item, CatalogIngestionRun)
+            and item.status in {"completed", "completed_with_errors"}
+            for item in candidates
+        ):
+            injected = True
             raise RuntimeError("controlled final catalog transaction failure")
 
     try:
@@ -1001,7 +1032,7 @@ def test_completion_outbox_event_is_eligible_only_when_at_least_one_record_succe
         delete_owner(owner_id)
 
 
-def test_partner_retry_after_longer_than_configured_maximum_is_capped(
+def test_partner_retry_after_longer_than_configured_maximum_is_deferred(
     monkeypatch,
 ):
     owner_id = None
@@ -1036,10 +1067,17 @@ def test_partner_retry_after_longer_than_configured_maximum_is_capped(
             run = trigger_catalog_sync(
                 client, context.integration.id, "retry-after-cap-key"
             )
-            assert run["status"] == "completed"
-            assert run["error_info"]["retry_count"] == 1
-            assert delays == [3.0]
-            assert len(replies.requests) == 2
+            assert run["status"] == "failed"
+            assert run["error_info"]["error"]["code"] == "partner_retry_deferred"
+            assert run["error_info"]["retry_count"] == 0
+            assert run["error_info"]["retry_deferred"] is True
+            assert run["error_info"]["retry_after_seconds"] == 90.0
+            retry_not_before = datetime.fromisoformat(
+                run["error_info"]["retry_not_before"]
+            )
+            assert retry_not_before > datetime.now(timezone.utc)
+            assert delays == []
+            assert len(replies.requests) == 1
     finally:
         db.rollback()
         db.close()
@@ -1062,16 +1100,16 @@ def test_manual_replay_cannot_bypass_partner_retry_after_still_in_force(monkeypa
                 PartnerReply(
                     status_code=429,
                     payload={"error": "rate limited"},
-                    headers={"Retry-After": "90"},
+                    headers={"Retry-After": "0.05"},
                 ),
                 PartnerReply(
                     status_code=429,
                     payload={"error": "still rate limited"},
-                    headers={"Retry-After": "90"},
+                    headers={"Retry-After": "0.05"},
                 ),
                 PartnerReply(
                     status_code=429,
-                    payload={"error": "still rate limited"},
+                    payload={"error": "partner requested a longer pause"},
                     headers={"Retry-After": "90"},
                 ),
                 PartnerReply(
@@ -1089,7 +1127,10 @@ def test_manual_replay_cannot_bypass_partner_retry_after_still_in_force(monkeypa
                 client, context.integration.id, "retry-after-original"
             )
             assert failed["status"] == "failed"
+            assert failed["error_info"]["error"]["code"] == "partner_retry_deferred"
             assert failed["error_info"]["retry_count"] == 2
+            assert failed["error_info"]["retry_deferred"] is True
+            assert failed["error_info"]["retry_after_seconds"] == 90.0
             assert len(replies.requests) == 3
 
             replay = client.post(
@@ -1629,7 +1670,13 @@ def test_equal_timestamp_identical_product_is_unchanged_and_conflicting_product_
 
             assert first["status"] == "completed"
             assert same["status"] == "completed"
-            assert same["skipped_record_count"] == 1
+            assert same["successful_record_count"] == 1
+            assert same["skipped_record_count"] == 0
+            same_detail = client.get(
+                f"/api/v1/integrations/{context.integration.id}/catalog/ingestions/{same['id']}"
+            )
+            assert same_detail.status_code == 200
+            assert same_detail.json()["records"][0]["outcome_status"] == "unchanged"
             assert conflict["status"] == "completed_with_errors"
             assert conflict["rejected_record_count"] == 1
             detail = client.get(
