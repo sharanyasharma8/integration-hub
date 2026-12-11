@@ -34,9 +34,8 @@ passed the Prometheus parser and PostgreSQL reconciliation test as part of
 passed.
 
 The run validated code/test head
-`66d9880de681ee04990748e94db1264557ba9679`. Current PR #9 head
-`565007510cac94f1f67d2aa2ba6efb5a09a7d906` adds documentation-only commits
-after that tested code/test head, so a fresh CI run is still required for the
-exact current head. PR #12 and PR #13 remain unmerged; this is feature-branch
-evidence, not proof that catalog metrics are available on `main` or in
-production.
+`66d9880de681ee04990748e94db1264557ba9679`. Documentation-only commits have
+since advanced PR #9 beyond that tested code/test head, so a fresh CI run is
+still required for the exact current head. PR #12 and PR #13 remain unmerged;
+this is feature-branch evidence, not proof that catalog metrics are available
+on `main` or in production.
