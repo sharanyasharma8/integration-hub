@@ -8,53 +8,54 @@ recovery, observability and deployable operations.
 
 The existing platform supports authenticated integrations, scoped API keys,
 signed webhook delivery and a PostgreSQL transactional outbox. The catalog
-domain, integrity corrections and Alpha/Beta adapter layer are now on main.
-Catalog ingestion orchestration and API routes are implemented on the
-integrated PR #12 branch and remain under review. Alpha/Beta are deterministic
-simulated partners, not live providers. No production merchant/customer data,
-live partner traffic or production deployment is claimed.
+domain, integrity corrections, Alpha/Beta adapters and synchronous catalog
+ingestion workflow are now merged into main. PR #9 adds the integrated
+acceptance, operations regression and documentation layer. Alpha/Beta are
+deterministic simulated partners, not live providers. No production
+merchant/customer data, live partner traffic or production deployment is claimed.
 
 ## Current implementation status
 
-The verified main commit is `c87bac887126ca00306c257a31c06d4565639bf1`
-(11 December 2026). Catalog ingestion is not yet merged into main.
+The latest observed `main` commit is
+`39868350158d1eb650e63e03ac2c0725edf20276` (11 December 2026). It contains
+the complete synchronous catalog ingestion implementation, including
+partner adapters, authenticated routes, PostgreSQL persistence, retries/replay,
+transactional outbox integration and catalog metrics.
 
-| Capability | Status on main |
+| Capability | Status |
 |---|---|
-| FastAPI integration platform, auth, API keys and webhooks | Implemented |
-| PostgreSQL, SQLAlchemy and Alembic | Implemented |
-| Redis/RQ outbound webhook worker and transactional outbox | Implemented |
-| Health checks, structured logs, request IDs and HTTP/webhook Prometheus metrics | Implemented |
-| Catalog domain and migration 0006 | Implemented |
-| Catalog ownership constraints, migration 0007 and nullable child availability | Implemented |
-| Alpha/Beta adapters, canonical mapping, one-shot HTTP client and deterministic simulators | Implemented |
-| Catalog sync/replay API and ingestion service | Draft PR #12, based on PR #13; included in integrated PR #9 CI (299 Python passed, 86% coverage, 0 skipped, 20 Java passed); not merged |
-| Catalog acceptance and metrics/database reconciliation | Draft PR #9; integrated CI run 48802872716 passed 299 Python tests, 86% coverage, 0 skips, and 20 Java tests |
+| FastAPI integration platform, auth, API keys and webhooks | Merged |
+| PostgreSQL, SQLAlchemy and Alembic | Merged |
+| Redis/RQ outbound webhook worker and transactional outbox | Merged |
+| Health checks, structured logs, request IDs and Prometheus metrics | Merged |
+| Catalog domain, ownership constraints and migrations 0006/0007 | Merged |
+| Alpha/Beta adapters, canonical mapping and safe one-shot HTTP client | Merged |
+| Catalog ingestion API/service, PostgreSQL audit, retry/replay and metrics | Merged in PR #12 |
+| PR #9 acceptance, operational regression and documentation layer | Open draft PR; final-head CI/review/merge outstanding |
+| Abandoned catalog-run recovery | Not implemented; separate reliability follow-up |
 
-### Verified branch and main CI evidence
+### Verified release evidence
 
-Main CI for commit `c87bac887126ca00306c257a31c06d4565639bf1`:
-[run 48794032806](https://github.com/sharanyasharma8/integration-hub/actions/runs/48794032806)
-passed 171 Python tests, 79% repository coverage and 20 Java tests.
+- PR #13 merged as `3d474eae4ae0a6de8b53382e7cf3739584ceeaa7`. Exact-head CI
+  [#48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
+  passed both Python/PostgreSQL/Ruff/Docker and Java worker jobs.
+- PR #12 merged as `39868350158d1eb650e63e03ac2c0725edf20276`. Exact retargeted
+  candidate CI
+  [#48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331)
+  passed **254 Python tests**, **82% repository coverage**, Ruff and Docker
+  checks, plus **20 Java tests** and the Java runtime image build.
+- PR #9's earlier integrated code/test head passed
+  [#48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+  with **299 Python tests**, **86% coverage**, **zero skips** and **20 Java
+  tests**. That historical run does not validate PR #9's new retargeted head;
+  exact-candidate CI is still required.
+- The catalog recovery gap remains explicit: a process crash after the
+  durable run reservation can leave a run in `processing`. No lease-backed
+  recovery command/worker or PostgreSQL crash/concurrency tests exist yet.
 
-| PR | Scope | Current evidence | Status |
-|---|---|---|---|
-| [#11](https://github.com/sharanyasharma8/integration-hub/pull/11) | Domain integrity and migration 0007 | Merged into main; validated by CI 48782206991 | Merged |
-| [#10](https://github.com/sharanyasharma8/integration-hub/pull/10) | Alpha/Beta adapters, HTTP client, simulators | Merged into main; CI 48793630888 passed 171 Python tests, 79% coverage and 20 Java tests | Merged |
-| [#13](https://github.com/sharanyasharma8/integration-hub/pull/13) | Partner HTTP client best-effort request budget | Current head `35352ac`; CI 48824800349 running; previous head `b907b47` had 181 Python and 20 Java tests green but a pre-response budget limitation, now documented with a regression | Open, not merged |
-| [#12](https://github.com/sharanyasharma8/integration-hub/pull/12) | Catalog ingestion service, APIs, retry/replay, outbox and metrics | Head `e540f5e`, based on earlier PR #13 head `be5e2c0`; base needs reconciliation with latest PR #13 head | Draft, not mergeable |
-| [#9](https://github.com/sharanyasharma8/integration-hub/pull/9) | Catalog E2E acceptance, metrics reconciliation, demo setup and docs | Code/test head `66d9880` passed CI 48802872716 (299 Python, 86% coverage, 0 skips, 20 Java); later docs-only commits still need CI | Draft, not merged |
-
-The dependency chain is now PR #13 → PR #12 → PR #9; PRs #10 and #11 are
-already merged into main. Integrated CI run 48802872716 passed 299 Python
-tests with 86% repository coverage, zero skips and all 20 Java-worker tests
-on code/test head `66d9880`. Documentation-only commits have since advanced
-PR #9; the exact current head still needs CI. PR #12 also needs its base
-reconciled with the latest PR #13 head before the stack can be merged. The
-feature PRs remain unmerged, so these capabilities are not yet on main.
-
-Main's own CI result and the feature-branch result are separate evidence.
-Do not combine their test counts into a single main result.
+The merge sequence for PRs #13 and #12 is complete. PR #9 remains the final
+acceptance/documentation PR. These results establish branch/merge-candidate
+CI, not live partner traffic or production deployment.
 
 ## Why the system exists
 
@@ -146,8 +147,8 @@ validation. See [Catalog ingestion design](docs/CATALOG_INGESTION_DESIGN.md).
 
 **Scope note:** main now contains the catalog domain, migration 0007 and the
 Alpha/Beta adapter layer. The ingestion orchestration and catalog APIs remain
-in draft PR #12. Do not describe those endpoints as deployed or merged until
-PR #12 is merged and the application is deployed with the required migrations.
+The catalog routes are merged into main through PR #12. Do not treat them
+as deployed until the application and required Alembic migrations are applied.
 
 ## Simulated partner systems
 
@@ -249,7 +250,7 @@ savepoint record processing, retry/replay, outbox notification intents and
 catalog metrics. Its current head is the base of PR #9 and is covered by the
 green integrated CI run 48802872716: 299 Python tests passed, repository
 coverage was 86%, no tests were skipped, and the Java worker passed 20 tests.
-PR #12 remains unmerged. No live partner traffic or production deployment is
+PR #12 is merged. No live partner traffic or production deployment is
 claimed.
 
 ### Code organization
@@ -276,8 +277,7 @@ docs/            design, operations, security and test traceability
 ## API endpoints
 
 The current main OpenAPI schema is served at `/openapi.json`; Swagger UI is at
-`/docs`. The catalog routes below are implemented on draft PR #12 and are
-not yet on main.
+`/docs`. The catalog routes below are merged into main through PR #12.
 
 | Area | Existing route examples |
 |---|---|
@@ -293,7 +293,7 @@ Use `/docs` or `/openapi.json` for the exact request and response schemas
 for the deployed revision. No catalog endpoint is listed until it exists in
 the current OpenAPI contract.
 
-### Catalog routes in PR #12 (not on main yet)
+### Catalog routes
 
 All catalog routes require an authenticated user and enforce Integration
 ownership. Partner endpoint URLs and credentials are server configuration,
@@ -378,7 +378,7 @@ the adapter re-normalizes and processes that envelope; a transport-failed run
 without a snapshot performs a new bounded partner fetch. Replaying the same
 original again returns the existing replay run.
 
-### Catalog Prometheus names in PR #12 (not on main)
+### Catalog Prometheus names
 
 - `integrationhub_catalog_ingestion_duration_seconds{partner_type,status}` (histogram)
 - `integrationhub_catalog_partner_request_duration_seconds{partner_type,outcome}` (histogram)
