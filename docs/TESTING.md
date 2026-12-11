@@ -61,11 +61,11 @@ Draft PR #9 adds three PostgreSQL-backed test scenarios:
   configured webhook retry limit, verifying `EXHAUSTED` and no extra attempt.
 
 The latest Account 4 PR-head CI run
-[48782116096](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782116096)
-passed on commit `445b4f0bb6ab42494862c798d600293e23e1fd29` with
-**92 Python tests**, **83% line coverage** and **20 Java tests**. Ruff,
-PostgreSQL migration/integration, Docker and Java worker checks passed.
-These are branch results and are not yet part of main.
+[48789752951](https://github.com/sharanyasharma8/integration-hub/actions/runs/48789752951)
+passed on commit `7485797a47e7b46cdb9c8a3a1a2133c734b6c5b8` with
+**92 Python tests**, **13 skipped**, **83% line coverage** and **20 Java
+tests**. Ruff, PostgreSQL migration/integration, Docker and Java checks passed.
+The 13 skips are the unmerged catalog acceptance cases.
 
 ## Catalog domain and adapter test coverage
 
@@ -109,7 +109,7 @@ The real catalog acceptance implementation now exists in:
 
 These modules use pytest `importorskip` guards while the main-based PR #9
 branch lacks the unmerged PR #10/12 routes and partner client. That is why all
-13 parameter-expanded catalog cases are skipped in run 48787872314. Do not
+13 parameter-expanded catalog cases are skipped in run 48789752951. Do not
 treat the skips as passing E2E evidence. Once upstream PRs are rebased/merged
 into the PR #9 test base, the guards will resolve and tests will execute
 against PostgreSQL/Alembic and the real adapter/service code. No fake
@@ -120,9 +120,12 @@ application implementation or public network dependency is used.
 - PR #11: run 48782206991 passed 93 Python tests, 76% coverage and 20 Java.
 - PR #10 source: run 48782496379 passed 153 Python tests (one skipped), 79%
   coverage and 20 Java. The current PR head adds docs only over that source.
-- PR #12 latest head: run 48786834343 failed one Python test (121 passed,
-  79% coverage); Java passed. The failed-run counter remains incorrect in the
-  returned result. The no-run health route is also defective.
+- PR #12 latest head `e27704d5294cc2ec773ca7972b94ffa0589844eb`: run
+  [48790136702](https://github.com/sharanyasharma8/integration-hub/actions/runs/48790136702)
+  passed 135 Python tests, skipped 4, reported 80% coverage and passed 20
+  Java tests. The earlier transaction-failure counter and omitted-child-
+  availability regressions now pass. PR #12 remains based on main rather than
+  PR #10, so integrated Alpha/Beta tests remain pending.
 - PR #12 currently targets main, not PR #10. Rebase it onto PR #10 before
   running the combined Alpha/Beta acceptance matrix.
 

@@ -272,8 +272,10 @@ def test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_web
             # Database series expose bounded partner/status/outcome labels only.
             for sample in samples:
                 if sample.name.startswith("integrationhub_catalog_"):
+                    # Histogram samples add the reserved Prometheus "le"
+                    # bucket label; it is not a user-provided high-cardinality label.
                     assert set(sample.labels).issubset(
-                        {"partner_type", "status", "outcome", "classification"}
+                        {"partner_type", "status", "outcome", "classification", "le"}
                     )
                     assert not {
                         "integration_id",

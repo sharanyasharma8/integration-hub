@@ -29,7 +29,7 @@ main and is not yet a completed release.
 | Canonical product/category/variant/modifier DTOs and field presence | Implemented |
 | Migration 0007, partner identity and composite product ownership FKs | Open PR #11; CI passed |
 | Real Alpha/Beta adapters, HTTP client and deterministic simulators | Open PR #10; CI passed |
-| Catalog sync/replay API and service | Open PR #12; latest CI has one failing Python test |
+| Catalog sync/replay API and service | Open draft PR #12; latest CI passes 135 Python tests, 4 skipped, 80% coverage, 20 Java tests; not merged |
 | Catalog E2E and Prometheus parser/database reconciliation | Authored in PR #9; 13 cases skipped until upstream stack is integrated |
 
 ### Verified branch and main CI evidence
@@ -40,18 +40,20 @@ The verified main commit remains `5809138b84a2ae964751f12486328513cbecf6ae`.
 |---|---|---|---|
 | [#11](https://github.com/sharanyasharma8/integration-hub/pull/11) | `fix/catalog-domain-integrity` | [CI 48782206991](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782206991): 93 Python tests, 76% coverage, 20 Java tests | Open, not merged |
 | [#10](https://github.com/sharanyasharma8/integration-hub/pull/10) | `feature/partner-adapters`, based on PR #11 | [CI 48782496379](https://github.com/sharanyasharma8/integration-hub/actions/runs/48782496379): 153 Python tests (one skipped), 79% coverage, 20 Java tests | Open, not merged |
-| [#12](https://github.com/sharanyasharma8/integration-hub/pull/12) | `feature/catalog-ingestion`, currently based on main rather than PR #10 | [CI 48786834343](https://github.com/sharanyasharma8/integration-hub/actions/runs/48786834343): 121 Python passed / 1 failed, 79% coverage; Java job passed | Draft, not merged |
+| [#12](https://github.com/sharanyasharma8/integration-hub/pull/12) | `feature/catalog-ingestion`, still based on main rather than PR #10 | [CI 48790136702](https://github.com/sharanyasharma8/integration-hub/actions/runs/48790136702): 135 Python passed / 4 skipped, 80% coverage, 20 Java passed | Draft, not merged |
 
-PR #12's current failing Python test is
-`test_failed_database_commit_rolls_back_products_and_outbox_but_persists_failed_run`;
-the returned run reports `failed_record_count=0` where the test expects 1.
-The catalog health route also still fails when no ingestion run exists.
-Account 4 has reported both defects. PR #12 must also be rebased onto PR #10
-so the real adapters are in its commit ancestry.
+The previous transaction-failure counter and omitted-child-availability
+failures are corrected on the latest PR #12 head, whose CI is green. PR #12
+still does not contain PR #10 in its ancestry and must be rebased onto
+`feature/partner-adapters` before the real Alpha/Beta integration can be
+accepted. Account 4 has corrected its earlier health-route report: the current
+`list_runs(...)[0]` expression selects the items list and guards the empty
+case. The dedicated no-run regression remains unexecuted until the upstream
+service is on the PR #9 test base.
 
 Account 4's current PR #9 head is
-`9d07a297bae3287497e2c20991415c0b73a2739b`.
-[CI run 48787872314](https://github.com/sharanyasharma8/integration-hub/actions/runs/48787872314)
+`7485797a47e7b46cdb9c8a3a1a2133c734b6c5b8`.
+[CI run 48789752951](https://github.com/sharanyasharma8/integration-hub/actions/runs/48789752951)
 passed with **92 Python tests**, **13 skipped**, **83% line coverage**, and
 **20 Java tests**. The 13 skipped cases are the new catalog partner and
 metrics acceptance cases: the required routes/partner modules are not in
@@ -254,9 +256,9 @@ flowchart TD
 
 The catalog implementation exists in the unmerged PR stack. PR #12 implements
 the synchronous ingestion service/API, savepoint record processing, replay,
-outbox notification intents and catalog metrics. Its latest head is still
-draft and has a failing transaction-counter test plus a known empty-history
-health-route defect. No catalog production acceptance is claimed.
+outbox notification intents and catalog metrics. Its latest CI is green
+(135 Python passed, 4 skipped, 80% coverage, 20 Java passed), but it still
+targets main rather than PR #10. No catalog production acceptance is claimed.
 
 ### Code organization
 
@@ -369,8 +371,9 @@ WebhookDelivery outbox rows are committed in one final SQLAlchemy transaction.
 The event is created only when at least one record succeeded and contains
 aggregate counts/IDs, not raw catalog data. A transaction-level failure is
 intended to roll those writes back and persist a failed run separately, but
-the latest PR #12 CI still fails the assertion that the returned
-`failed_record_count` is 1. This counter path is not accepted yet.
+PR #12's latest CI passed the transaction-failure counter regression. The
+remaining integration condition is to run it with PR #10's actual adapters
+after the branch is rebased.
 
 Replay creates a new run with `replay_of_run_id` and a stable key
 `replay-{original_run_id}`. When the original run has a stored raw snapshot,

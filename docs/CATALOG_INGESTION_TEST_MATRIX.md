@@ -2,16 +2,16 @@
 
 ## Evidence policy
 
-Current \`main\` commit:
-\`5809138b84a2ae964751f12486328513cbecf6ae\`.
+Current `main` commit:
+`5809138b84a2ae964751f12486328513cbecf6ae`.
 
 Main CI:
 [Run 48777963070](https://github.com/sharanyasharma8/integration-hub/actions/runs/48777963070)
 passed with **89 Python tests**, **76% line coverage**, and **20 Java tests**.
 
 Account 4's latest PR #9 head is
-\`9d07a297bae3287497e2c20991415c0b73a2739b\`.
-[CI run 48787872314](https://github.com/sharanyasharma8/integration-hub/actions/runs/48787872314)
+`7485797a47e7b46cdb9c8a3a1a2133c734b6c5b8`.
+[CI run 48789752951](https://github.com/sharanyasharma8/integration-hub/actions/runs/48789752951)
 passed with **92 Python tests**, **13 skipped**, **83% coverage**, and
 **20 Java tests**. The 13 skips are the new catalog acceptance tests because
 PR #9 is still based on main, where the catalog routes/partner modules do not
@@ -20,12 +20,13 @@ exist. They did not execute and are not acceptance passes.
 Account 1 PR #11 CI 48782206991 passed 93 Python / 76% coverage / 20 Java.
 Account 2 PR #10 source CI 48782496379 passed 153 Python (one skipped) /
 79% coverage / 20 Java.
-Account 3 PR #12 latest CI 48786834343 is **not green**: 121 Python passed,
-one failed, 79% coverage; its Java job passed. The failed test is
-\`test_failed_database_commit_rolls_back_products_and_outbox_but_persists_failed_run\`;
-the returned \`failed_record_count\` is 0 rather than 1. The empty-history
-catalog health route is also known to be defective. PR #12 remains draft,
-targets main rather than PR #10, and must be rebased/retargeted.
+Account 3 PR #12 latest CI [48790136702](https://github.com/sharanyasharma8/integration-hub/actions/runs/48790136702) is green on head
+`e27704d5294cc2ec773ca7972b94ffa0589844eb`: **135 Python passed, 4 skipped, 80% coverage, 20 Java passed**.
+The earlier transaction-counter and omitted-child-availability failures have
+been corrected. PR #12 remains draft and targets main rather than PR #10;
+rebase/retarget it so the real Alpha/Beta adapters are in its ancestry.
+The Account 4 no-run health regression has not yet executed against the
+combined route stack.
 
 Do not aggregate these branch numbers as a single main result. A test is not
 marked integrated merely because an adjacent PR passes CI.
@@ -101,33 +102,33 @@ These tests have passed on the rebased Account 4 branch. The final PR-head CI ev
 
 | Requirement / behaviour | Test path | Type | Current evidence |
 |---|---|---|---|
-| Alpha flat \`alpha-v1\` full catalog persisted via real adapter/service/API | \`tests/catalog/integration/test_partner_catalog_acceptance.py::test_partner_alpha_and_beta_api_sync_persist_full_catalog_and_reuse_idempotency_key\` | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped on PR #9 main-based CI |
-| Beta nested \`beta-v2\` full catalog persisted via real adapter/service/API | Same parameterized Alpha/Beta test | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped |
-| Equivalent Alpha/Beta envelopes yield equivalent canonical products and child entities | \`test_equivalent_alpha_and_beta_envelopes_create_equivalent_canonical_entities\` | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped |
+| Alpha flat `alpha-v1` full catalog persisted via real adapter/service/API | `tests/catalog/integration/test_partner_catalog_acceptance.py::test_partner_alpha_and_beta_api_sync_persist_full_catalog_and_reuse_idempotency_key` | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped on PR #9 main-based CI |
+| Beta nested `beta-v2` full catalog persisted via real adapter/service/API | Same parameterized Alpha/Beta test | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped |
+| Equivalent Alpha/Beta envelopes yield equivalent canonical products and child entities | `test_equivalent_alpha_and_beta_envelopes_create_equivalent_canonical_entities` | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped |
 | Idempotency-key repeat reuses run and creates no duplicate products | Full catalog sync test | FastAPI + PostgreSQL | Authored; skipped |
-| Newer partial update preserves omitted attributes/children | \`test_partial_updates_explicit_null_empty_collections_malformed_records_and_stale_snapshot\` | PostgreSQL | Authored; skipped |
+| Newer partial update preserves omitted attributes/children | `test_partial_updates_explicit_null_empty_collections_malformed_records_and_stale_snapshot` | PostgreSQL | Authored; skipped |
 | Explicit null clears nullable description; explicit empty lists clear variants/modifiers | Same data-quality test | PostgreSQL | Authored; skipped |
 | Malformed product quarantined while valid product is ingested | Same data-quality test | PostgreSQL | Authored; skipped |
 | Older snapshot is recorded stale and cannot regress product state | Same data-quality test | PostgreSQL | Authored; skipped |
-| Timeout, 429, 503 retry; 401 is terminal | \`test_partner_timeout_429_503_and_authentication_failure_classification\` | HTTPX MockTransport + PostgreSQL | Authored; four parameter cases skipped |
-| Retry exhaustion, replay after partner recovery, replay idempotency and no duplicates | \`test_retry_exhaustion_then_replay_recovers_once_without_duplicate_products\` | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped |
-| Unexpected merchant/store identity rejected before catalog writes | \`test_unexpected_partner_merchant_or_store_identity_is_rejected_before_any_catalog_write\` | FastAPI + PostgreSQL | Authored; two parameter cases skipped |
-| Product and completion outbox roll back together on commit failure | \`test_catalog_products_and_completion_outbox_roll_back_together_on_commit_failure\` | PostgreSQL fault injection | Authored; skipped |
-| Empty-history health returns null last-run status | \`test_health_endpoint_returns_null_last_run_when_catalog_has_not_synced\` | FastAPI + PostgreSQL | Authored regression; expected to expose current PR #12 route defect |
-| Prometheus output parses and DB-derived metrics reconcile with PostgreSQL | \`tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series\` | FastAPI + PostgreSQL + Prometheus text parser | Authored; skipped |
+| Timeout, 429, 503 retry; 401 is terminal | `test_partner_timeout_429_503_and_authentication_failure_classification` | HTTPX MockTransport + PostgreSQL | Authored; four parameter cases skipped |
+| Retry exhaustion, replay after partner recovery, replay idempotency and no duplicates | `test_retry_exhaustion_then_replay_recovers_once_without_duplicate_products` | FastAPI + PostgreSQL + controlled HTTP | Authored; skipped |
+| Unexpected merchant/store identity rejected before catalog writes | `test_unexpected_partner_merchant_or_store_identity_is_rejected_before_any_catalog_write` | FastAPI + PostgreSQL | Authored; two parameter cases skipped |
+| Product and completion outbox roll back together on commit failure | `test_catalog_products_and_completion_outbox_roll_back_together_on_commit_failure` | PostgreSQL fault injection | Authored; skipped |
+| Empty-history health returns null last-run status | `test_health_endpoint_returns_null_last_run_when_catalog_has_not_synced` | FastAPI + PostgreSQL | Authored regression; not yet executed against PR #12 in PR #9's test base |
+| Prometheus output parses and DB-derived metrics reconcile with PostgreSQL | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus text parser | Authored; skipped |
 
 The acceptance support module uses the real FastAPI app, Account 3's
-\`CatalogIngestionService\`, the default Alpha/Beta adapter registry and the
-real \`PartnerHttpClient\`. Only the HTTP transport is replaced by an
-\`httpx.MockTransport\` reply queue. The tests use PostgreSQL models and the
+`CatalogIngestionService`, the default Alpha/Beta adapter registry and the
+real `PartnerHttpClient`. Only the HTTP transport is replaced by an
+`httpx.MockTransport` reply queue. The tests use PostgreSQL models and the
 Alembic-provisioned CI schema; no fake application service or public partner
 network is used.
 
 The 13 parameter-expanded acceptance tests above are skipped on current PR #9
 because the branch is based on main, where PR #10's partner client and PR #12's
 catalog routes/service are not available. They must execute only after the
-ordered upstream stack is merged/rebased. The health regression is expected
-to fail until Account 3 fixes the no-run case.
+ordered upstream stack is merged/rebased. The health regression must then
+verify HTTP 200 and a null last-run status for an empty run list.
 
 
 ## Evidence categories
@@ -143,7 +144,8 @@ to fail until Account 3 fixes the no-run case.
   with deterministic timeout/status/JSON fixtures. No public partner endpoint
   is contacted.
 - **CI:** cite the exact commit/run. PR #9's latest CI passed 92 tests and
-  skipped 13 catalog cases; PR #12's latest CI has one Python failure.
+  skipped 13 catalog cases. PR #12's latest CI passed 135 Python tests, skipped
+  4, reported 80% coverage and passed 20 Java tests.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
