@@ -291,7 +291,7 @@ def normalize_snapshot(
                 _add_error(
                     errors,
                     "invalid_currency",
-                    "A supplied currency must be a three-letter ASCII ISO currency code.",
+                    "A supplied currency must be a three-letter ASCII currency code.",
                     "currency_code",
                 )
             else:
