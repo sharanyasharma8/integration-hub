@@ -79,8 +79,13 @@ def recover_abandoned_catalog_runs(
             continue
 
         recovered_at = now
-        received_count = max(run.received_record_count, len(records))
         by_index = {record.record_index: record for record in records}
+        highest_index = max(by_index, default=-1)
+        received_count = max(
+            run.received_record_count,
+            len(records),
+            highest_index + 1,
+        )
 
         for record in records:
             if record.processing_started_at is None:
