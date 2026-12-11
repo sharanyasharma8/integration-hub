@@ -273,7 +273,9 @@ def test_variant_modifier_and_catalog_connection_uniqueness_constraints():
             options=[ModifierOption(external_option_id="o", name="Option")],
         )
         product.modifier_groups.append(group)
-        db.add_all([connection, product])
+        db.add(connection)
+        db.flush()
+        db.add(product)
         db.flush()
 
         with pytest.raises(IntegrityError):
@@ -522,6 +524,7 @@ def test_variant_and_modifier_option_availability_persist_unknown_and_explicit_s
                 partner_schema_version="1",
             )
         )
+        db.flush()
         product = _new_product(integration, store, "availability-product")
         product.variants.extend(
             [
