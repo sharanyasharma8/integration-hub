@@ -16,135 +16,77 @@ class PartnerAlphaAdapter:
     supported_schema_versions = {"alpha-v1"}
     availability_mapping = {
         "in_stock": "in_stock",
+        "available": "in_stock",
         "out_of_stock": "out_of_stock",
+        "unavailable": "out_of_stock",
+        "sold_out": "out_of_stock",
         "preorder": "preorder",
+        "backorder": "preorder",
         "discontinued": "discontinued",
+        "retired": "discontinued",
     }
 
-    def __init__(self, snapshot_factory: Callable[[dict[str, Any]], Any] | None = None) -> None:
+    def __init__(
+        self,
+        snapshot_factory: Callable[[dict[str, Any]], Any] | None = None,
+    ) -> None:
         self._snapshot_factory = snapshot_factory
 
     def normalize(self, payload: object) -> CanonicalCatalogSnapshot:
         root = require_object(payload, self.partner_type)
         if "items" not in root:
-            from app.partners.errors import PartnerFailureClassification, PartnerPayloadError
+            from app.partners.errors import (
+                PartnerFailureClassification,
+                PartnerPayloadError,
+            )
 
             raise PartnerPayloadError(
                 "Alpha catalog response is missing its items array.",
                 PartnerFailureClassification.MALFORMED_RESPONSE,
             )
 
-        def parse_product(
-            record: Mapping[str, Any],
-            issues: list[dict[str, Any]],
-            index: int,
-        ) -> dict[str, Any]:
-            variants = record.get("variants")
-            if variants is None:
-                variants = []
-            elif not isinstance(variants, list):
-                issues.append({
-                    "code": "malformed_variants",
-                    "message": "Alpha variants must be an array.",
-                    "record_index": index,
-                    "partner_record_id": record.get("product_id"),
-                    "field": "variants",
-                    "severity": "error",
-                    "raw_record": variants,
-                })
-                variants = []
-
-            normalized_variants: list[dict[str, Any]] = []
-            for variant in variants:
-                if not isinstance(variant, Mapping):
-                    normalized_variants.append(variant)
-                    continue
-                raw_status = variant.get("stock_status")
-                normalized_variants.append({
-                    "partner_variant_id": variant.get("variant_id"),
-                    "name": variant.get("variant_name"),
-                    "price_value": variant.get("product_price"),
-                    "currency": variant.get("currency") or record.get("currency"),
-                    "availability": self.availability_mapping.get(
-                        str(raw_status).lower(), "unknown"
-                    ),
-                    "present_fields": list(variant.keys()),
-                    "raw_record": dict(variant),
-                })
-
-            groups = record.get("modifier_groups")
-            if groups is None:
-                groups = []
-            elif not isinstance(groups, list):
-                issues.append({
-                    "code": "malformed_modifier_groups",
-                    "message": "Alpha modifier_groups must be an array.",
-                    "record_index": index,
-                    "partner_record_id": record.get("product_id"),
-                    "field": "modifier_groups",
-                    "severity": "error",
-                    "raw_record": groups,
-                })
-                groups = []
-
-            normalized_groups: list[dict[str, Any]] = []
-            for group in groups:
-                if not isinstance(group, Mapping):
-                    normalized_groups.append(group)
-                    continue
-                option_values = group.get("options")
-                if option_values is None:
-                    option_values = []
-                elif not isinstance(option_values, list):
-                    issues.append({
-                        "code": "malformed_modifier_options",
-                        "message": "Alpha modifier group options must be an array.",
-                        "record_index": index,
-                        "partner_record_id": record.get("product_id"),
-                        "field": "modifier_groups.options",
-                        "severity": "error",
-                        "raw_record": option_values,
-                    })
-                    option_values = []
-                options: list[dict[str, Any]] = []
-                for option in option_values:
-                    if not isinstance(option, Mapping):
-                        options.append(option)
-                        continue
-                    options.append({
-                        "partner_option_id": option.get("option_id"),
-                        "name": option.get("option_name"),
-                        "price_adjustment_value": option.get("price_adjustment"),
-                        "currency": option.get("currency") or record.get("currency"),
-                        "present_fields": list(option.keys()),
-                        "raw_record": dict(option),
-                    })
-                normalized_groups.append({
-                    "partner_group_id": group.get("group_id"),
-                    "name": group.get("group_name"),
-                    "required": group.get("required", False),
-                    "min_selections": group.get("min_selections"),
-                    "max_selections": group.get("max_selections"),
-                    "options": options,
-                    "present_fields": list(group.keys()),
-                    "raw_record": dict(group),
-                })
-
-            return {
-                "partner_product_id": record.get("product_id"),
-                "name": record.get("product_name"),
-                "description": record.get("description"),
-                "price_value": record.get("product_price"),
-                "currency": record.get("currency"),
-                "availability_value": record.get("stock_status"),
-                "category_code": record.get("category_code"),
-                "category_name": record.get("category_name"),
-                "updated_at": record.get("updated_at"),
-                "present_fields": list(record.keys()),
-                "raw_record": dict(record),
-                "variants": normalized_variants,
-                "modifier_groups": normalized_groups,
+        def parse_product(record: Mapping[str, Any]) -> dict[str, Any]:
+            parsed: dict[str, Any] = {
+                "external_product_id": record.get("product_id"),
+                "product_name": record.get("product_name"),
+                "price_amount": record.get("product_price"),
+                "currency_code": record.get("currency"),
+                "_availability_value": record.get("stock_status"),
             }
+            presence_map = {
+                "product_name": "product_name",
+                "description": "description",
+                "product_price": "price_amount",
+                "currency": "currency_code",
+                "stock_status": "availability_status",
+                "category_code": "external_category_id",
+                "category_name": "category_name",
+                "updated_at": "source_updated_at",
+                "variants": "variants",
+                "modifier_groups": "modifier_groups",
+            }
+            present_fields = {
+                canonical_name
+                for source_name, canonical_name in presence_map.items()
+                if source_name in record
+            }
+            if "description" in record:
+                parsed["description"] = record.get("description")
+            if "category_code" in record:
+                parsed["external_category_id"] = record.get("category_code")
+            if "category_name" in record:
+                parsed["category_name"] = record.get("category_name")
+            if "updated_at" in record:
+                parsed["source_updated_at"] = record.get("updated_at")
+
+            if "variants" in record:
+                parsed["variants"] = _map_variants(record.get("variants"))
+            if "modifier_groups" in record:
+                parsed["modifier_groups"] = _map_modifier_groups(
+                    record.get("modifier_groups")
+                )
+            parsed["_present_fields"] = present_fields
+            return parsed
 
         return normalize_snapshot(
             partner_type=self.partner_type,
@@ -159,3 +101,79 @@ class PartnerAlphaAdapter:
             snapshot_factory=self._snapshot_factory,
             envelope_raw=dict(root),
         )
+
+
+def _map_variants(value: object) -> object:
+    if value is None or not isinstance(value, list):
+        return value
+    output: list[Any] = []
+    for variant in value:
+        if not isinstance(variant, Mapping):
+            output.append(variant)
+            continue
+        mapped: dict[str, Any] = {
+            "external_variant_id": variant.get("variant_id"),
+            "name": variant.get("variant_name"),
+        }
+        if "sku" in variant:
+            mapped["sku"] = variant.get("sku")
+        if "product_price" in variant:
+            mapped["price_override"] = variant.get("product_price")
+        if "stock_status" in variant:
+            mapped["_availability_value"] = variant.get("stock_status")
+        output.append(mapped)
+    return output
+
+
+def _map_modifier_groups(value: object) -> object:
+    if value is None or not isinstance(value, list):
+        return value
+    output: list[Any] = []
+    for group in value:
+        if not isinstance(group, Mapping):
+            output.append(group)
+            continue
+        mapped: dict[str, Any] = {
+            "external_group_id": group.get("group_id"),
+            "name": group.get("group_name"),
+        }
+        if "required" in group:
+            mapped["is_required"] = group.get("required")
+        if "min_selections" in group:
+            mapped["minimum_selections"] = group.get("min_selections")
+        elif "min_select" in group:
+            mapped["minimum_selections"] = group.get("min_select")
+        if "max_selections" in group:
+            mapped["maximum_selections"] = group.get("max_selections")
+        elif "max_select" in group:
+            mapped["maximum_selections"] = group.get("max_select")
+
+        raw_options = group.get("options", [])
+        if raw_options is None or not isinstance(raw_options, list):
+            mapped["options"] = raw_options
+        else:
+            options: list[Any] = []
+            for option in raw_options:
+                if not isinstance(option, Mapping):
+                    options.append(option)
+                    continue
+                option_data: dict[str, Any] = {
+                    "external_option_id": option.get("option_id"),
+                    "name": option.get("option_name"),
+                }
+                if "price_adjustment" in option:
+                    option_data["price_adjustment"] = option.get(
+                        "price_adjustment"
+                    )
+                if "stock_status" in option:
+                    option_data["_availability_value"] = option.get(
+                        "stock_status"
+                    )
+                elif "availability" in option:
+                    option_data["_availability_value"] = option.get(
+                        "availability"
+                    )
+                options.append(option_data)
+            mapped["options"] = options
+        output.append(mapped)
+    return output
