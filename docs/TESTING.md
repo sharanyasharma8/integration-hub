@@ -50,13 +50,14 @@ Catalog ingestion routes and orchestration remain in PR #12 until merged.
 ## Integrated catalog implementation evidence
 
 PR #13's current head is
-`fd96b2bf4471963062466a0d42126ce5f62564a8`. Its CI run
-[48824648212](https://github.com/sharanyasharma8/integration-hub/actions/runs/48824648212)
+`35352acab04a9928856e6a52a7d49e77675d7796`. Its CI run
+[48824800349](https://github.com/sharanyasharma8/integration-hub/actions/runs/48824800349)
 is in progress. Previous head `b907b47714464c8cf5db79832b0ecdb711d19942`
 passed CI run 48813946549 (181 Python tests, 79% coverage, 20 Java tests),
 but a follow-up review identified incomplete request-budget coverage before
-response headers. The current revision narrows the documented guarantee and
-adds a regression. PR #13 still needs current-head CI and independent review.
+response headers. The current revisions narrow the documented guarantee and
+add a trickling-header regression. PR #13 still needs exact-head CI and
+independent review.
 PR #12 is based on an earlier PR #13 head and still needs dependency alignment.
 
 The integrated Account 4 PR #9 code/test head
