@@ -308,6 +308,7 @@ class CatalogIngestionService:
             idempotency_key=idempotency_key,
             partner_schema_version=connection.partner_schema_version,
             request_identity=identity,
+            partner_type=connection.partner_type,
         )
         if not created:
             return run, True
@@ -447,6 +448,18 @@ class CatalogIngestionService:
         merchant_id = getattr(snapshot, "merchant_id", None)
         store_id = getattr(snapshot, "store_id", None)
         schema_version = getattr(snapshot, "schema_version", None)
+        if (
+            not isinstance(partner_type, str)
+            or not isinstance(merchant_id, str)
+            or not isinstance(store_id, str)
+            or not partner_type.strip()
+            or not merchant_id.strip()
+            or not store_id.strip()
+        ):
+            raise CatalogRecordRejected(
+                "snapshot_identity_metadata_missing",
+                "Partner adapter snapshot must expose partner type and external merchant/store identifiers.",
+            )
         if partner_type != connection.partner_type:
             raise CatalogRecordRejected(
                 "partner_type_mismatch", "Partner adapter returned a different partner identity."
@@ -1326,6 +1339,7 @@ class CatalogIngestionService:
             idempotency_key=request_key,
             partner_schema_version=connection.partner_schema_version,
             request_identity=identity,
+            partner_type=connection.partner_type,
             replay_of_run_id=original.id,
         )
         if not created:

@@ -79,17 +79,17 @@ def metrics(
             )
         )
 
+    run_partner_type = func.coalesce(
+        CatalogIngestionRun.error_info["partner_type"].astext,
+        "unknown",
+    )
     run_counts = db.execute(
         select(
-            CatalogConnection.partner_type,
+            run_partner_type,
             CatalogIngestionRun.status,
             func.count(),
         )
-        .join(
-            CatalogConnection,
-            CatalogConnection.integration_id == CatalogIngestionRun.integration_id,
-        )
-        .group_by(CatalogConnection.partner_type, CatalogIngestionRun.status)
+        .group_by(run_partner_type, CatalogIngestionRun.status)
     ).all()
     lines.append("# HELP integrationhub_catalog_ingestion_runs_total Catalog ingestion runs by partner and status.\n")
     lines.append("# TYPE integrationhub_catalog_ingestion_runs_total gauge\n")
@@ -104,7 +104,7 @@ def metrics(
 
     record_counts = db.execute(
         select(
-            CatalogConnection.partner_type,
+            run_partner_type,
             CatalogIngestionRecord.outcome_status,
             func.count(),
         )
@@ -112,11 +112,7 @@ def metrics(
             CatalogIngestionRun,
             CatalogIngestionRun.id == CatalogIngestionRecord.run_id,
         )
-        .join(
-            CatalogConnection,
-            CatalogConnection.integration_id == CatalogIngestionRun.integration_id,
-        )
-        .group_by(CatalogConnection.partner_type, CatalogIngestionRecord.outcome_status)
+        .group_by(run_partner_type, CatalogIngestionRecord.outcome_status)
     ).all()
     lines.append("# HELP integrationhub_catalog_ingestion_records_total Catalog source record outcomes.\n")
     lines.append("# TYPE integrationhub_catalog_ingestion_records_total gauge\n")
@@ -130,13 +126,13 @@ def metrics(
     )
 
     retry_value = cast(CatalogIngestionRun.error_info["retry_count"].astext, Integer)
+    retry_partner_type = func.coalesce(
+        CatalogIngestionRun.error_info["partner_type"].astext,
+        "unknown",
+    )
     retry_counts = db.execute(
-        select(CatalogConnection.partner_type, func.coalesce(func.sum(retry_value), 0))
-        .join(
-            CatalogConnection,
-            CatalogConnection.integration_id == CatalogIngestionRun.integration_id,
-        )
-        .group_by(CatalogConnection.partner_type)
+        select(retry_partner_type, func.coalesce(func.sum(retry_value), 0))
+        .group_by(retry_partner_type)
     ).all()
     lines.append("# HELP integrationhub_catalog_sync_retries_total Persisted retry attempts per partner.\n")
     lines.append("# TYPE integrationhub_catalog_sync_retries_total gauge\n")
@@ -150,18 +146,14 @@ def metrics(
     )
 
     rejected_counts = db.execute(
-        select(CatalogConnection.partner_type, func.count())
+        select(run_partner_type, func.count())
         .select_from(CatalogIngestionRecord)
         .join(
             CatalogIngestionRun,
             CatalogIngestionRun.id == CatalogIngestionRecord.run_id,
         )
-        .join(
-            CatalogConnection,
-            CatalogConnection.integration_id == CatalogIngestionRun.integration_id,
-        )
         .where(CatalogIngestionRecord.outcome_status == "rejected")
-        .group_by(CatalogConnection.partner_type)
+        .group_by(run_partner_type)
     ).all()
     lines.append("# HELP integrationhub_catalog_rejected_records_total Rejected catalog records per partner.\n")
     lines.append("# TYPE integrationhub_catalog_rejected_records_total gauge\n")

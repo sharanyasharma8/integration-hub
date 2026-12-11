@@ -103,6 +103,7 @@ class CatalogRepository:
         idempotency_key: str,
         partner_schema_version: str,
         request_identity: str,
+        partner_type: str,
         replay_of_run_id: uuid.UUID | None = None,
     ) -> tuple[CatalogIngestionRun, bool]:
         """Reserve a unique idempotency key before partner I/O begins."""
@@ -116,7 +117,11 @@ class CatalogRepository:
                 raw_catalog_snapshot={},
                 payload_hash=EMPTY_PAYLOAD_HASH,
                 status="processing",
-                error_info={"request_identity": request_identity, "retry_count": 0},
+                error_info={
+                    "request_identity": request_identity,
+                    "partner_type": partner_type,
+                    "retry_count": 0,
+                },
                 replay_of_run_id=replay_of_run_id,
             )
             .on_conflict_do_nothing(

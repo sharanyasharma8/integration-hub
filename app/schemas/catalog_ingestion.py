@@ -71,6 +71,8 @@ class CatalogProductResponse(BaseModel):
 
 
 class CatalogIngestionRecordResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
     run_id: uuid.UUID
     record_index: int

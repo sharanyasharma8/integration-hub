@@ -16,13 +16,7 @@ from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.catalog import (
-    CatalogCategory,
-    CatalogProduct,
-    ModifierGroup,
-    ModifierOption,
-    ProductVariant,
-)
+from app.models.catalog import CatalogProduct
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun
 from app.models.integration import Integration
 from app.models.merchant import Merchant
@@ -386,7 +380,7 @@ def test_partner_identity_metadata_is_required_not_inferred_from_connection():
             idempotency_key=f"identity-missing-{uuid.uuid4()}",
         )
         assert run.status == "failed"
-        assert run.error_info["error"]["code"] == "partner_type_mismatch"
+        assert run.error_info["error"]["code"] == "snapshot_identity_metadata_missing"
     finally:
         db.rollback()
         db.close()
