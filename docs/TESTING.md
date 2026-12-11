@@ -33,7 +33,7 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Latest integrated main commit: `cb5d09305632bacd5e5248deffd1b00a54d7b624`.
+- Latest integrated main commit: `f33354d356f9dafc502bbb72104fb7673952ff29`.
 - PR #13 timeout follow-up is merged; exact-head CI
   [48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
   passed both configured workflow jobs.
