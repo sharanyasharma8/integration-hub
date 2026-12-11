@@ -290,3 +290,57 @@ def test_total_timeout_caps_each_network_read_by_the_remaining_budget() -> None:
     assert "total time budget" in str(raised.value)
     assert request_count == 1
     assert elapsed < total_timeout + 0.18
+
+
+def test_total_timeout_detects_but_does_not_cancel_trickling_response_headers() -> None:
+    class TricklingHeaderHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            # Each byte arrives well within the per-read inactivity timeout,
+            # but the complete header block takes longer than total_timeout.
+            header = (
+                b"HTTP/1.1 200 OK\\r\\n"
+                b"Content-Type: application/json\\r\\n"
+                b"Content-Length: 12\\r\\n"
+                b"Connection: close\\r\\n"
+                b"\\r\\n"
+            )
+            for byte in header:
+                self.wfile.write(bytes((byte,)))
+                self.wfile.flush()
+                time.sleep(0.01)
+            self.wfile.write(b'{"items":[]}')
+            self.wfile.flush()
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), TricklingHeaderHandler)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    endpoint = f"http://127.0.0.1:{server.server_port}/catalog"
+    total_timeout = 0.1
+
+    try:
+        started = time.monotonic()
+        with PartnerHttpClient(
+            endpoint,
+            connect_timeout=1.0,
+            read_timeout=1.0,
+            total_timeout=total_timeout,
+        ) as client:
+            with pytest.raises(PartnerTransportError) as raised:
+                client.get_json()
+        elapsed = time.monotonic() - started
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=1.0)
+
+    assert raised.value.classification == PartnerFailureClassification.TRANSIENT
+    assert "total time budget" in str(raised.value)
+    # This is intentionally a detection contract, not a hard cancellation
+    # contract: HTTPX finishes parsing the trickled headers, then get_json()
+    # observes that the overall budget has already elapsed.
+    assert elapsed > total_timeout
