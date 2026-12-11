@@ -1539,7 +1539,6 @@ class CatalogIngestionService:
                 # Back-populate the ORM collection so later updates in this
                 # Session see the group without requiring an explicit refresh.
                 product.modifier_groups.append(row)
-                self.db.flush()
             row.name = value["name"]
             row.minimum_selections = value["minimum_selections"]
             row.maximum_selections = value["maximum_selections"]
