@@ -75,8 +75,9 @@ class PartnerBetaAdapter:
             availability = _mapping_or_empty(record.get("availability"))
             taxonomy = _mapping_or_empty(record.get("taxonomy"))
 
-            currency_value = amount.get("currency")
-            if currency_value is None:
+            if "currency" in amount:
+                currency_value = amount.get("currency")
+            else:
                 currency_value = location.get("currency")
 
             parsed: dict[str, Any] = {
