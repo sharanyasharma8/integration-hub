@@ -317,12 +317,17 @@ remains open and requires exact-head CI before it can be considered complete.
 
 The following operational/product limitations remain:
 
-- **Abandoned processing runs:** reservation is committed before partner I/O.
-  A process crash in that window can leave a run in processing. There is no
-  catalog execution lease, fencing token, stale-run recovery command or
-  recovery worker yet. Replay accepts terminal runs only. This is the next
-  reliability implementation and must be backed by PostgreSQL crash and
-  concurrency tests.
+- **Abandoned processing runs:** migration 0008 adds a database-backed
+  lease expiry and UUID fencing token. Sync/replay renew on a separate session;
+  product/outbox persistence and failure finalization lock the run using the
+  expected unexpired token. The recovery service uses PostgreSQL
+  `FOR UPDATE SKIP LOCKED`, atomically terminalizes expired runs as failed,
+  reconciles record audit counts, preserves retry count and does not emit a
+  completion event or automatically retry the partner. The operator entry
+  point is `scripts/recover_abandoned_catalog_runs.py`; an environment-owned
+  cron/scheduler must invoke it periodically. CI exercises PostgreSQL
+  concurrency and rollback. Production operation still requires deployment of
+  migration 0008, scheduling the command and a controlled recovery drill.
 - **Partner timeout:** the HTTP client performs best-effort timeout detection
   and constrains default HTTP/1.1 response-body reads by remaining budget.
   Connect, request-write and response-header operations use inactivity
