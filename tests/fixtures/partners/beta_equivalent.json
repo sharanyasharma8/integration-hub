@@ -1,0 +1,35 @@
+{
+  "merchant": {"id": "merchant-test"},
+  "location": {"id": "store-test", "currency": "INR"},
+  "catalog": {
+    "version": "beta-v2",
+    "updated_at": "2026-12-11T10:00:00+00:00",
+    "products": [
+      {
+        "item": {"sku": "logical-product-1", "label": "Paneer Wrap", "details": "Fresh paneer wrap"},
+        "amount": {"value": "199.00", "currency": "INR"},
+        "availability": {"state": "available"},
+        "taxonomy": {"code": "wraps", "label": "Wraps"},
+        "updated": "2026-12-11T09:58:00Z",
+        "variants": [
+          {
+            "variant": {"sku": "logical-variant-1", "label": "Regular"},
+            "amount": {"value": "199.00", "currency": "INR"},
+            "availability": {"state": "available"}
+          }
+        ],
+        "modifier_sets": [
+          {
+            "selection": {"code": "logical-group-1", "label": "Extras", "required": false, "min": 0, "max": 1},
+            "choices": [
+              {
+                "option": {"code": "logical-option-1", "label": "Extra cheese"},
+                "surcharge": {"value": "20.00", "currency": "INR"}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

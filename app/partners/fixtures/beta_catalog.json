@@ -1,0 +1,64 @@
+{
+  "merchant": {"id": "merchant-beta-01"},
+  "location": {"id": "store-beta-01", "currency": "INR"},
+  "catalog": {
+    "version": "beta-v2",
+    "updated_at": "2026-12-11T10:00:00Z",
+    "products": [
+      {
+        "item": {"sku": "BETA-200", "label": "Paneer Wrap", "details": "Fresh paneer wrap"},
+        "amount": {"value": "199.00", "currency": "INR"},
+        "availability": {"state": "available"},
+        "taxonomy": {"code": "wraps", "label": "Wraps"},
+        "updated": "2026-12-11T09:58:00Z",
+        "variants": [
+          {
+            "variant": {"sku": "BETA-200-REG", "label": "Regular"},
+            "amount": {"value": "199.00", "currency": "INR"},
+            "availability": {"state": "available"}
+          },
+          {
+            "variant": {"sku": "BETA-200-LARGE", "label": "Large"},
+            "amount": {"value": "239.00", "currency": "INR"},
+            "availability": {"state": "available"}
+          }
+        ],
+        "modifier_sets": [
+          {
+            "selection": {
+              "code": "BETA-200-EXTRAS",
+              "label": "Extras",
+              "required": false,
+              "min": 0,
+              "max": 2
+            },
+            "choices": [
+              {
+                "option": {"code": "BETA-EXTRA-CHEESE", "label": "Extra cheese"},
+                "surcharge": {"value": "20.00", "currency": "INR"}
+              },
+              {
+                "option": {"code": "BETA-EXTRA-PANEER", "label": "Extra paneer"},
+                "surcharge": {"value": "45.00", "currency": "INR"}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "item": {"sku": "BETA-201", "label": "Mango Lassi", "details": "Chilled mango yoghurt drink"},
+        "amount": {"value": "89.00", "currency": "INR"},
+        "availability": {"state": "available"},
+        "taxonomy": {"code": "drinks", "label": "Drinks"},
+        "updated": "2026-12-11T09:56:00Z"
+      },
+      {
+        "item": {"sku": "BETA-202", "label": "Chocolate Brownie"},
+        "amount": {"value": "119.00", "currency": "INR"},
+        "availability": {"state": "unavailable"},
+        "taxonomy": {"code": "desserts", "label": "Desserts"},
+        "updated": "2026-12-11T09:54:00Z"
+      }
+    ]
+  }
+}

@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
@@ -56,7 +57,11 @@ class CatalogCategory(Base):
     )
 
     products: Mapped[list["CatalogProduct"]] = relationship(
-        "CatalogProduct", back_populates="category"
+        "CatalogProduct",
+        primaryjoin="CatalogCategory.id == CatalogProduct.category_id",
+        foreign_keys="CatalogProduct.category_id",
+        back_populates="category",
+        passive_deletes=True,
     )
 
     def __repr__(self) -> str:
@@ -68,6 +73,19 @@ class CatalogProduct(Base):
     __table_args__ = (
         UniqueConstraint(
             "integration_id", "external_product_id", name="uq_catalog_products_integration_external_id"
+        ),
+        ForeignKeyConstraint(
+            ["integration_id", "store_id"],
+            ["catalog_connections.integration_id", "catalog_connections.store_id"],
+            name="fk_catalog_products_connection_integration_store",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["category_id", "integration_id"],
+            ["catalog_categories.id", "catalog_categories.integration_id"],
+            name="fk_catalog_products_category_integration",
+            deferrable=True,
+            initially="DEFERRED",
         ),
         CheckConstraint("price_amount >= 0", name="ck_catalog_products_price_nonnegative"),
         CheckConstraint("char_length(currency_code) = 3", name="ck_catalog_products_currency_code_length"),
@@ -99,7 +117,9 @@ class CatalogProduct(Base):
     currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
     availability_status: Mapped[str] = mapped_column(String(32), nullable=False)
     category_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("catalog_categories.id", ondelete="SET NULL"), nullable=True
+        UUID(as_uuid=True),
+        ForeignKey("catalog_categories.id", ondelete="SET NULL"),
+        nullable=True,
     )
     source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_ingested_at: Mapped[datetime] = mapped_column(
@@ -115,7 +135,12 @@ class CatalogProduct(Base):
     )
 
     store: Mapped["Store"] = relationship("Store", back_populates="catalog_products")  # noqa: F821
-    category: Mapped["CatalogCategory | None"] = relationship("CatalogCategory", back_populates="products")
+    category: Mapped["CatalogCategory | None"] = relationship(
+        "CatalogCategory",
+        primaryjoin="CatalogProduct.category_id == CatalogCategory.id",
+        foreign_keys=[category_id],
+        back_populates="products",
+    )
     variants: Mapped[list["ProductVariant"]] = relationship(
         "ProductVariant", back_populates="product", cascade="all, delete-orphan",
         passive_deletes=True,
@@ -150,8 +175,8 @@ class ProductVariant(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     sku: Mapped[str | None] = mapped_column(String(128), nullable=True)
     price_override: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
-    is_available: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true"), nullable=False
+    is_available: Mapped[bool | None] = mapped_column(
+        Boolean, default=None, nullable=True
     )
     source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -226,8 +251,8 @@ class ModifierOption(Base):
     price_adjustment: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), default=Decimal("0.00"), server_default=text("0"), nullable=False
     )
-    is_available: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true"), nullable=False
+    is_available: Mapped[bool | None] = mapped_column(
+        Boolean, default=None, nullable=True
     )
 
     created_at: Mapped[datetime] = mapped_column(

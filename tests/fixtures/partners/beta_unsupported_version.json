@@ -1,0 +1,5 @@
+{
+  "merchant": {"id": "merchant-beta-test"},
+  "location": {"id": "store-beta-test", "currency": "INR"},
+  "catalog": {"version": "beta-v99", "updated_at": "2026-12-11T10:00:00Z", "products": []}
+}
