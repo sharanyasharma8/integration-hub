@@ -8,6 +8,7 @@ database-derived catalog and webhook samples to PostgreSQL rows created by
 controlled ingestion runs.
 
 It verifies:
+
 - Run counts by partner/status.
 - Per-record counts by partner/outcome.
 - Persisted partner retry totals and rejected-record counts.
@@ -20,10 +21,22 @@ Partner responses use deterministic HTTPX MockTransport responses. The test
 does not contact public partner endpoints and does not inject metric values
 from mocks; database-backed series are reconciled against persisted rows.
 
-**Current execution boundary:** the test is guarded while PR #9's main-based
-branch does not contain PR #12's metrics route/service and PR #10's adapters.
-It is one of the 13 skipped cases in PR #9 CI run 48787872314 and has not
-produced a parser/reconciliation pass. PR #12 contains the newline-format fix
-and low-cardinality metrics, but its latest CI is not green and it is not
-integrated with PR #10. Do not call operations accepted until the integrated
-test executes and passes.
+## Execution evidence and boundary
+
+The test directly imports the integrated catalog routes, models and shared
+acceptance support. It does not use `pytest.importorskip` to skip missing
+application modules.
+
+The integrated PR #9 run
+[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
+passed the Prometheus parser and PostgreSQL reconciliation test as part of
+299 Python tests, with zero skips and 86% repository coverage. Both CI jobs
+passed.
+
+The run validated code/test head
+`66d9880de681ee04990748e94db1264557ba9679`. Current PR #9 head
+`565007510cac94f1f67d2aa2ba6efb5a09a7d906` adds documentation-only commits
+after that tested code/test head, so a fresh CI run is still required for the
+exact current head. PR #12 and PR #13 remain unmerged; this is feature-branch
+evidence, not proof that catalog metrics are available on `main` or in
+production.
