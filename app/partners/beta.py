@@ -24,6 +24,7 @@ class PartnerBetaAdapter:
         "preorder": "preorder",
         "retired": "discontinued",
         "discontinued": "discontinued",
+        "unknown": "unknown",
     }
 
     def __init__(
@@ -122,8 +123,8 @@ class PartnerBetaAdapter:
             partner_type=self.partner_type,
             supported_schema_versions=self.supported_schema_versions,
             schema_version=catalog.get("version"),
-            merchant_id=merchant.get("id"),
-            store_id=location.get("id"),
+            external_merchant_id=merchant.get("id"),
+            external_store_id=location.get("id"),
             catalog_updated_at=catalog.get("updated_at"),
             raw_products=catalog.get("products"),
             parse_product=parse_product,
