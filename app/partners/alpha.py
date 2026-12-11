@@ -124,6 +124,8 @@ def _map_variants(value: object) -> object:
             mapped["price_override"] = variant.get("variant_price")
         if "stock_status" in variant:
             mapped["_availability_value"] = variant.get("stock_status")
+        elif "availability" in variant:
+            mapped["_availability_value"] = variant.get("availability")
         output.append(mapped)
     return output
 
