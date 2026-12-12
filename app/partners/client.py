@@ -1,6 +1,6 @@
 """One-shot bounded HTTP client for configured merchant catalog endpoints.
 
-No retry loop lives here: Account 3 owns retry orchestration. The client never
+No retry loop lives here; the catalog ingestion service owns retry orchestration. The client never
 follows redirects, never accepts a destination URL per request and never logs
 request headers or response bodies.
 """

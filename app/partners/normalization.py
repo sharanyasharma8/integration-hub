@@ -1,4 +1,4 @@
-"""Normalize partner records into Account 1's canonical catalog DTO contract."""
+"""Normalize partner records into the canonical catalog DTO contract."""
 
 from __future__ import annotations
 

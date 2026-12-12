@@ -190,7 +190,7 @@ def validate_product(
 
 
 def record_errors(record: Any) -> list[dict[str, Any]]:
-    """Convert Account 2's adapter errors to safe canonical error dictionaries."""
+    """Convert adapter errors to safe canonical error dictionaries."""
     errors: list[dict[str, Any]] = []
     for error in getattr(record, "adapter_errors", []) or []:
         if hasattr(error, "model_dump"):
