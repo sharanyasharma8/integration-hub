@@ -2,8 +2,8 @@
 
 ## 1. Scope and verified integration status
 
-The latest observed main commit is
-39868350158d1eb650e63e03ac2c0725edf20276. It includes the catalog domain
+The latest integrated main commit is
+f33354d356f9dafc502bbb72104fb7673952ff29. It includes the catalog domain
 and integrity migrations 0006/0007, Alpha/Beta adapters, the partner HTTP
 client and its explicitly best-effort timeout behaviour, and the synchronous
 catalog ingestion service/API, PostgreSQL persistence, retry/replay,
@@ -21,13 +21,16 @@ passed CI
 254 Python tests, 82% repository coverage, Ruff, PostgreSQL integration,
 Docker checks, 20 Java tests and Java runtime image build.
 
-**PR #9** contains the expanded end-to-end Alpha/Beta acceptance, API/webhook
-regressions, metrics/database reconciliation, demo setup security tests and
-documentation. Its historical integrated code/test run
-[48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
-passed 299 Python tests, 86% coverage, zero skips and 20 Java tests. The
-current retargeted PR #9 head is newer than that tested head; final exact-head
-CI and review/merge remain outstanding.
+**PR #9** (integrated Alpha/Beta acceptance, API/webhook regressions,
+metrics/database reconciliation, demo setup security and documentation) is
+merged. Its exact final-head CI
+[48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
+passed 303 Python tests, 86% coverage, zero skips, 20 Java tests, Ruff,
+PostgreSQL and Docker checks.
+
+**PR #15** adds abandoned-run recovery and is the current open reliability
+candidate. Its exact-head CI is being corrected following initial test
+failures; no passing result is claimed yet.
 
 Alpha and Beta are deterministic simulated partners. No live partner traffic,
 production merchant data, production deployment or production load test is
@@ -119,9 +122,9 @@ individual record can be represented with its `raw_payload`, no canonical
 product, and structured adapter errors so a later workflow can quarantine
 that record without discarding other valid records.
 
-These DTO semantics are consumed by the Account 2 Alpha/Beta adapters on
-`main` and by the Account 3 ingestion service on the merged catalog ingestion implementation. The ingestion service is not yet merged into `main`; its integrated
-acceptance is being validated in PR #9.
+These DTO semantics are consumed by the merged Alpha/Beta adapters and
+catalog ingestion service on `main`. The Account 4 end-to-end acceptance and
+documentation layer is also merged through PR #9.
 
 ## 5. Partner adapter boundary
 
@@ -163,10 +166,13 @@ The merged catalog ingestion service implements the following workflow:
 7. Product/run history, quarantine, health and bounded metrics expose the
    resulting state.
 
-The API remains synchronous. A catalog background worker or scheduler has
-not been introduced. Run reservation is durable before partner I/O; a process
-termination between reservation and finalization can leave a run in
-`processing`, and there is currently no stale-processing reaper.
+The catalog sync API remains synchronous. PR #15 adds lease renewal and
+fencing to live sync/replay requests, plus an immediate-and-periodic recovery
+sweep hosted by the existing RQ worker. The recovery sweep is independent of
+the webhook job queue and uses PostgreSQL `FOR UPDATE SKIP LOCKED`; it is not a
+catalog ingestion worker and does not retry partner requests. Until PR #15 is
+merged and deployed with migration 0008 and the RQ worker revision, the
+recovery feature is not available in the target environment.
 
 ## 7. Idempotency and duplicate handling
 
@@ -282,14 +288,13 @@ as catalog products, record audit rows and the terminal run status.
 A successful notification intent must not survive rollback of that
 transaction. A transaction-level commit exception is caught and the service attempts to
 persist a failed run and failed record audit outcomes in a separate transaction
-after rolling back catalog/outbox writes. The integrated PR #9 CI run 48802872716 passed the corresponding
-transaction-failure regression together with the real Alpha/Beta adapter
-acceptance. This remains branch evidence until the feature PRs are merged.
+after rolling back catalog/outbox writes. The exact PR #9 CI run 48826983781 passed the corresponding transaction-
+failure regression together with the real Alpha/Beta adapter acceptance.
 
 ## 12. Observability
 
-Main exposes HTTP and webhook metrics through `GET /api/v1/metrics`;
-production requires `X-Metrics-Token`. PR #12 adds:
+Main exposes HTTP, webhook and catalog metrics through `GET /api/v1/metrics`;
+production requires `X-Metrics-Token`. PR #12 added:
 - `integrationhub_catalog_ingestion_duration_seconds{partner_type,status}` histogram.
 - `integrationhub_catalog_partner_request_duration_seconds{partner_type,outcome}` histogram.
 - `integrationhub_catalog_partner_retries_total{partner_type,classification}` counter.
@@ -298,31 +303,40 @@ production requires `X-Metrics-Token`. PR #12 adds:
 - `integrationhub_catalog_sync_retries_total{partner_type}` DB-derived gauge.
 - `integrationhub_catalog_rejected_records_total{partner_type}` DB-derived gauge.
 - `integrationhub_catalog_unmapped_categories_total{partner_type}` DB-derived gauge.
+- PR #15 adds `integrationhub_catalog_abandoned_runs_recovered_total`, a
+  database-derived gauge for runs terminalized by lease recovery.
 
 The database-derived gauges query PostgreSQL at scrape time. All labels are
 bounded partner/status/outcome/classification values. No product, merchant,
 store, integration or run IDs or raw error messages are used as labels.
 
 The merged catalog metric formatter uses real newline delimiters and fixes
-the previously identified webhook exposition defect. PR #9 includes a
-Prometheus text parser regression and database reconciliation test. The
-test is present in PR #9's acceptance branch and passed in historical combined
-CI run 48802872716; the final retargeted PR #9 head still needs CI.
+the previously identified webhook exposition defect. PR #9's Prometheus text
+parser regression and database reconciliation test passed in exact-head CI
+run 48826983781.
 
 ## 13. Limitations and next acceptance boundary
 
 The catalog domain, adapters and synchronous ingestion implementation are
-merged into main. The expanded Account 4 acceptance/documentation PR #9
-remains open and requires exact-head CI before it can be considered complete.
+merged into main. The Account 4 acceptance/documentation PR #9 is merged; its final exact-head
+CI run 48826983781 passed 303 Python tests, zero skips and 86% coverage, plus
+20 Java tests and the Docker/Ruff/PostgreSQL checks.
 
 The following operational/product limitations remain:
 
-- **Abandoned processing runs:** reservation is committed before partner I/O.
-  A process crash in that window can leave a run in processing. There is no
-  catalog execution lease, fencing token, stale-run recovery command or
-  recovery worker yet. Replay accepts terminal runs only. This is the next
-  reliability implementation and must be backed by PostgreSQL crash and
-  concurrency tests.
+- **Abandoned processing runs:** migration 0008 adds a database-backed
+  lease expiry and UUID fencing token. Sync/replay renew on a separate session;
+  product/outbox persistence and failure finalization lock the run using the
+  expected unexpired token. The recovery service uses PostgreSQL
+  `FOR UPDATE SKIP LOCKED`, atomically terminalizes expired runs as failed,
+  reconciles record audit counts, preserves retry count and does not emit a
+  completion event or automatically retry the partner. The operator entry
+  point is `scripts/recover_abandoned_catalog_runs.py`. The existing RQ
+  worker executes a bounded recovery sweep at startup and every 60 seconds by
+  default; multiple replicas are safe through `SKIP LOCKED`. CI exercises
+  PostgreSQL concurrency and rollback. Production operation still requires
+  migration 0008, deployment of the RQ worker revision and a controlled
+  recovery drill.
 - **Partner timeout:** the HTTP client performs best-effort timeout detection
   and constrains default HTTP/1.1 response-body reads by remaining budget.
   Connect, request-write and response-header operations use inactivity
@@ -342,8 +356,9 @@ The following operational/product limitations remain:
   traffic, production load test, Render deployment or manual recovery drill is
   claimed.
 
-The PR #9 combined CI run 48802872716 is historical branch evidence only. The
-exact retargeted PR #9 head must pass CI before merge. After code integration,
-the target environment still needs an actual deployment, migration check and
-controlled operational acceptance.
+PR #15 remains open, but its exact-head CI run 48832043696 passed 314 Python
+tests at 86% coverage, Ruff, PostgreSQL and Docker checks, plus the Java worker
+quality job. After merge, the target environment still needs migration 0008,
+the matching API/RQ worker revision, confirmation that the periodic recovery
+loop is running, and a controlled PostgreSQL recovery drill.
 

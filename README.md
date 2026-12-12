@@ -9,18 +9,18 @@ recovery, observability and deployable operations.
 The existing platform supports authenticated integrations, scoped API keys,
 signed webhook delivery and a PostgreSQL transactional outbox. The catalog
 domain, integrity corrections, Alpha/Beta adapters and synchronous catalog
-ingestion workflow are now merged into main. PR #9 adds the integrated
+ingestion workflow are merged into main. PR #9 also merged the integrated
 acceptance, operations regression and documentation layer. Alpha/Beta are
 deterministic simulated partners, not live providers. No production
 merchant/customer data, live partner traffic or production deployment is claimed.
 
 ## Current implementation status
 
-The latest observed `main` commit is
-`39868350158d1eb650e63e03ac2c0725edf20276` (11 December 2026). It contains
-the complete synchronous catalog ingestion implementation, including
-partner adapters, authenticated routes, PostgreSQL persistence, retries/replay,
-transactional outbox integration and catalog metrics.
+The latest integrated main commit is
+`f33354d356f9dafc502bbb72104fb7673952ff29` (11 December 2026). It contains
+the catalog domain, Alpha/Beta partner adapters, the partner timeout follow-up,
+synchronous catalog ingestion API/service, PostgreSQL audit, retry/replay,
+transactional outbox integration, metrics and Account 4 acceptance layer.
 
 | Capability | Status |
 |---|---|
@@ -30,9 +30,10 @@ transactional outbox integration and catalog metrics.
 | Health checks, structured logs, request IDs and Prometheus metrics | Merged |
 | Catalog domain, ownership constraints and migrations 0006/0007 | Merged |
 | Alpha/Beta adapters, canonical mapping and safe one-shot HTTP client | Merged |
-| Catalog ingestion API/service, PostgreSQL audit, retry/replay and metrics | Merged in PR #12 |
-| PR #9 acceptance, operational regression and documentation layer | Open draft PR; final-head CI/review/merge outstanding |
-| Abandoned catalog-run recovery | Not implemented; separate reliability follow-up |
+| Catalog ingestion API/service, PostgreSQL audit, retry/replay and metrics | Merged |
+| Integrated Alpha/Beta acceptance, operational regressions and documentation | Merged |
+| Abandoned catalog-run lease recovery and worker scheduler | Implemented in PR #15; exact-head CI passed; merge pending |
+| Production migration rollout and controlled recovery drill | Not deployed/performed |
 
 ### Verified release evidence
 
@@ -42,20 +43,24 @@ transactional outbox integration and catalog metrics.
 - PR #12 merged as `39868350158d1eb650e63e03ac2c0725edf20276`. Exact retargeted
   candidate CI
   [#48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331)
-  passed **254 Python tests**, **82% repository coverage**, Ruff and Docker
-  checks, plus **20 Java tests** and the Java runtime image build.
-- PR #9's earlier integrated code/test head passed
-  [#48802872716](https://github.com/sharanyasharma8/integration-hub/actions/runs/48802872716)
-  with **299 Python tests**, **86% coverage**, **zero skips** and **20 Java
-  tests**. That historical run does not validate PR #9's new retargeted head;
-  exact-candidate CI is still required.
-- The catalog recovery gap remains explicit: a process crash after the
-  durable run reservation can leave a run in `processing`. No lease-backed
-  recovery command/worker or PostgreSQL crash/concurrency tests exist yet.
+  passed 254 Python tests, 82% repository coverage, Ruff, PostgreSQL and Docker
+  checks, plus 20 Java tests and the runtime image build.
+- PR #9 merged as `cb5d09305632bacd5e5248deffd1b00a54d7b624`. Exact-head CI
+  [#48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
+  passed 303 Python tests, 86% coverage, zero skips, Ruff, PostgreSQL, Docker,
+  and 20 Java tests plus the runtime image build.
+- PR #15 adds migration 0008, lease/fencing, an immediate-and-periodic sweep
+  in the existing RQ worker, an operator CLI, metrics and PostgreSQL tests.
+  Exact-head CI run [#48832043696](https://github.com/sharanyasharma8/integration-hub/actions/runs/48832043696)
+  passed 314 Python tests, 86% coverage, Ruff, PostgreSQL and Docker checks,
+  plus the Java worker quality job. The PR remains open and is not yet in main.
 
-The merge sequence for PRs #13 and #12 is complete. PR #9 remains the final
-acceptance/documentation PR. These results establish branch/merge-candidate
-CI, not live partner traffic or production deployment.
+These results establish CI and merge-candidate verification, not live partner
+traffic or production deployment. After PR #15 is merged, recovery still
+requires migration 0008 and the matching API/RQ worker revision to be deployed,
+the worker recovery loop to be confirmed running, and a controlled PostgreSQL
+recovery drill to be completed. The CLI is for preview and operator-triggered
+recovery; automatic sweeps run in the existing RQ worker.
 
 ## Why the system exists
 
@@ -247,12 +252,13 @@ flowchart TD
 
 The synchronous ingestion service/API, savepoint record processing,
 retry/replay, outbox notification intents and catalog metrics are merged into
-main through PR #12. Its exact retargeted candidate passed CI run 48825886331
-with 254 Python tests, 82% coverage and 20 Java tests. The broader PR #9
-acceptance layer has historical combined-branch evidence from CI run
-48802872716 (299 Python tests, 86% coverage, zero skips), but its final
-retargeted head still requires its own exact-head CI. No live partner traffic
-or production deployment is claimed.
+main through PR #12. PR #9's acceptance layer is also merged; exact-head CI
+run 48826983781 passed 303 Python tests, zero skips and 86% coverage, plus
+20 Java tests, Ruff, PostgreSQL and Docker checks. PR #15's abandoned-run
+recovery candidate passed exact-head CI run 48832043696 with 314 Python tests,
+86% coverage, Ruff, PostgreSQL and Docker checks, plus a successful Java worker
+job. PR #15 remains open, so recovery is not yet part of main. No live partner
+traffic or production deployment is claimed.
 
 ### Code organization
 
@@ -330,7 +336,7 @@ timestamps, received/successful/rejected/skipped/failed counts, optional
 connection fingerprint returns the same run with `reused=true`; reusing it
 with another partner/schema/merchant/store fingerprint conflicts.
 
-### Retry, failure and transaction contract in PR #12
+### Catalog retry, failure and transaction contract
 
 Default settings:
 - `CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS=30`
@@ -366,12 +372,11 @@ quarantined while independent valid records continue. Final catalog rows,
 record audit rows, completed run status and `catalog.sync.completed`
 WebhookDelivery outbox rows are committed in one final SQLAlchemy transaction.
 The event is created only when at least one record succeeded and contains
-aggregate counts/IDs, not raw catalog data. A transaction-level failure is
-intended to roll those writes back and persist a failed run separately, but
-The integrated PR #9 CI run 48802872716 passed the transaction-failure
-audit/counter regression together with the actual Alpha/Beta adapter tests.
-The CI suite also executes the no-run health and Prometheus parser/database
-reconciliation regressions.
+aggregate counts/IDs, not raw catalog data. A transaction-level failure rolls
+those writes back and persists a failed run and audit record separately. The
+PR #9 exact-head CI run 48826983781 passed the transaction-failure audit,
+Alpha/Beta acceptance, no-run health and Prometheus/database reconciliation
+regressions: 303 Python tests passed with zero skips.
 
 Replay creates a new run with `replay_of_run_id` and a stable key
 `replay-{original_run_id}`. When the original run has a stored raw snapshot,
@@ -389,19 +394,22 @@ original again returns the existing replay run.
 - `integrationhub_catalog_sync_retries_total{partner_type}` (DB-derived gauge)
 - `integrationhub_catalog_rejected_records_total{partner_type}` (DB-derived gauge)
 - `integrationhub_catalog_unmapped_categories_total{partner_type}` (DB-derived gauge)
+- `integrationhub_catalog_abandoned_runs_recovered_total` (DB-derived gauge; added in PR #15)
 
 Database-derived metric labels are bounded partner/status/outcome values; they
 must not include product, merchant, store, integration or run IDs. PR #12
-corrects the metrics route's newline formatting. The Prometheus parser and PostgreSQL reconciliation test is present in the
-integrated PR #9 branch and passed in CI run 48802872716.
+corrects the metrics route's newline formatting. The Prometheus parser and
+PostgreSQL reconciliation test passed in exact-head PR #9 CI run 48826983781.
+The recovered-run gauge is implemented in PR #15; its exact-head CI passed in
+run 48832043696. The PR is still open and the metric is not yet on main.
 
 ## Observability
 
-Main currently exposes HTTP and webhook metrics only. PR #12 adds
-the catalog series listed above and fixes the custom metric newline formatter.
-PR #9 contains a Prometheus parser/database reconciliation test on top of the
-integrated PR #12 code. The exact combined PR #9 CI run 48802872716 passed
-with no skipped tests.
+Main exposes HTTP, webhook and catalog metrics. The custom database-derived
+catalog metric formatter and Prometheus parser/database reconciliation
+acceptance are merged. Exact PR #9 CI run 48826983781 passed 303 Python tests
+with no skips. PR #15 adds the abandoned-run recovery gauge; exact-head CI
+run 48832043696 passed, but the feature remains unmerged until PR #15 lands.
 
 For operational investigation, use the
 [Catalog ingestion operations runbook](docs/CATALOG_INGESTION_OPERATIONS.md).

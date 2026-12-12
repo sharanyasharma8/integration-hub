@@ -70,6 +70,7 @@ A `catalog.sync.completed` event is created only when at least one catalog recor
 | `integrationhub_catalog_sync_retries_total` | DB-derived gauge | `partner_type` |
 | `integrationhub_catalog_rejected_records_total` | DB-derived gauge | `partner_type` |
 | `integrationhub_catalog_unmapped_categories_total` | DB-derived gauge | `partner_type` |
+| `integrationhub_catalog_abandoned_runs_recovered_total` | DB-derived gauge | none |
 
 Only bounded partner/status/outcome/classification values are labels. Merchant, store, integration, run and product IDs are not labels.
 
@@ -82,18 +83,36 @@ The Account 2 simulator router mounts at the application root in development/dem
 
 Simulator routes are not mounted in production; the catalog API remains under `/api/v1`.
 
-## Abandoned processing-run limitation
+## Abandoned processing-run recovery status
 
-The synchronous endpoint commits its idempotency reservation before partner
-network I/O. This protects duplicate requests, but it also means a process
-crash after reservation can leave a run with `status = 'processing'`.
+The recovery implementation is developed in PR #15 and has passed its
+exact-head CI run 48832043696 (314 Python tests, 86% coverage, Ruff,
+PostgreSQL and Docker checks, plus the Java worker quality job). It is not
+part of `main` until PR #15 is merged. Do not treat this feature as deployed
+or production-operational before the matching release is rolled out.
 
-The current ingestion implementation does **not** yet include an execution
-lease, stale-run recovery command or automated recovery worker. The replay
-endpoint intentionally accepts only terminal runs, so it cannot recover this
-state. Treat an unexpectedly old processing run as an operational incident;
-do not directly rewrite catalog tables, create a completion outbox event or
-change the run status by hand. The separately tracked abandoned-run recovery
-change must add database-backed ownership fencing, an idempotent PostgreSQL
-recovery operation and crash/concurrency integration tests before this
-workflow is considered operationally complete.
+## Abandoned processing-run recovery
+
+The reservation is committed before partner network I/O. Each processing run
+now has a database-backed lease expiry and UUID fencing token. Live sync/replay
+requests renew the lease from a separate database session; product/audit/outbox
+persistence and failure finalization lock the run with the expected unexpired
+token. A stale request cannot overwrite a recovery decision or commit product
+side effects after losing its lease.
+
+The operator command
+`PYTHONPATH=. python scripts/recover_abandoned_catalog_runs.py --dry-run --limit 100`
+previews expired runs. Remove `--dry-run` to atomically terminalize the batch
+as failed, reconcile record audit rows/counts, clear leases and record
+`abandoned_run_recovered`. The command does not retry the partner and does not
+emit a successful completion/outbox event. Concurrent invocations use
+PostgreSQL `FOR UPDATE SKIP LOCKED`; repeated runs are idempotent.
+
+The existing RQ worker runs a bounded recovery sweep immediately at startup
+and every `CATALOG_SYNC_RECOVERY_INTERVAL_SECONDS` (default 60 seconds), up to
+`CATALOG_SYNC_RECOVERY_BATCH_SIZE` runs per pass. The CLI is retained for
+read-only previews and operator-triggered recovery. Recovery is not
+production-operational until PR #15 is merged, migration 0008 and the matching
+API/worker revisions are deployed, the worker loop is confirmed running, and
+a controlled PostgreSQL recovery drill has been completed. See
+`docs/CATALOG_INGESTION_RECOVERY.md` and Section 11 of the operations runbook.

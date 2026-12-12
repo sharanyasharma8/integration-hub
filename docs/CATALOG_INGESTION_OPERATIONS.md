@@ -2,8 +2,8 @@
 
 ## 1. Current operational boundary
 
-Current main is
-39868350158d1eb650e63e03ac2c0725edf20276. It includes migrations 0006/0007,
+Current integrated main is
+f33354d356f9dafc502bbb72104fb7673952ff29. It includes migrations 0006/0007,
 canonical catalog entities, Alpha/Beta adapters, the partner timeout
 follow-up, authenticated catalog connection/sync/replay/query routes,
 PostgreSQL record auditing, retry/Retry-After handling, transactional outbox
@@ -15,10 +15,9 @@ run 48825207876 passed. PR #12 merged as
 run 48825886331 passed 254 Python tests, 82% coverage, Ruff, PostgreSQL and
 Docker checks, 20 Java tests and the Java runtime image build.
 
-PR #9 contains the expanded acceptance, operational regression and
-documentation layer. Its historical integrated run 48802872716 passed 299
-Python tests, 86% coverage, zero skips and 20 Java tests. Its current
-retargeted head is newer than that run; exact-head CI remains required.
+PR #9 is merged. Its exact final CI run 48826983781 passed 303 Python tests,
+86% coverage, zero skips and 20 Java tests; Ruff, PostgreSQL, Docker and both
+workflow jobs passed.
 
 The code being merged is not proof of deployment. Before using these endpoints,
 record the deployed commit, verify Alembic is at head and confirm the target
@@ -26,12 +25,18 @@ environment's partner settings. Alpha/Beta endpoints are deterministic
 simulators; no live merchant provider connectivity or production deployment is
 claimed.
 
-**Important unresolved reliability boundary:** a process crash after durable
-run reservation can leave a catalog run in processing. There is currently no
-catalog lease/fencing mechanism or stale-run recovery command. Replay only
-accepts terminal runs. Do not manually change run status or manufacture
-completion/outbox data in SQL; retain the run ID and use the separately tracked
-catalog recovery implementation once it is merged and deployed.
+**Recovery is implemented in this code branch but must be deployed before
+operational use.** Migration 0008 adds a database-backed lease and fencing
+token to processing runs. The existing RQ worker runs the bounded recovery
+loop immediately at startup and every 60 seconds by default; it needs no
+additional service or scheduler dependency. The operator CLI is described in
+Section 11 and `docs/CATALOG_INGESTION_RECOVERY.md`. Recovery only terminalizes
+runs whose lease is expired according to PostgreSQL time. It never
+automatically retries a partner request or emits a successful completion event.
+
+Do not manually change run status, lease tokens or manufacture completion/
+outbox data in SQL. Use the controlled recovery command after migration 0008
+and the corresponding application revision are deployed.
 
 The SQL in this document is read-only unless explicitly labelled. Never write
 directly to catalog tables to repair an ingestion result. Use the authenticated
@@ -376,17 +381,19 @@ records are rejected.
 
 ### Limitations requiring operator awareness
 
-The sync is synchronous, not a background job. Run reservation commits before
-partner I/O; process termination between reservation and finalization can
-leave a `processing` run. PR #12 has no stale-processing reaper or automatic
-replay scheduler. Do not assume such a run self-recovers; preserve its ID and
-escalate for application-level recovery.
+The sync endpoint remains synchronous, and its durable reservation can leave
+a `processing` run when a process terminates before finalization. PR #15 adds
+lease-based recovery in the existing RQ worker: it sweeps expired leases at
+startup and every 60 seconds by default. This implementation is not available
+on `main` until PR #15 is merged and deployed with migration 0008 and the
+matching worker revision. Before that rollout, preserve the run ID and do not
+assume an old processing run will self-recover.
 
 The transaction-failure audit/counter regression passed in the current
-integrated Account 3 CI. Account 4's no-run health regression passed in integrated PR #9 CI run
-48802872716. The suite also passed the real Alpha/Beta end-to-end, transaction
-rollback and Prometheus parser/database reconciliation tests. Branch CI is
-not production operational acceptance.
+integrated Account 3 CI. Account 4's no-run health regression, real Alpha/Beta end-to-end tests,
+transaction rollback and Prometheus parser/database reconciliation passed in
+exact-head PR #9 CI run 48826983781. PR #15's recovery tests passed in exact-head
+CI run 48832043696. Branch CI is not production operational acceptance.
 
 
 
@@ -420,9 +427,9 @@ newline characters. The Account 4 parser regression is in
 `tests/catalog/operations/test_catalog_metrics_acceptance.py`; it scrapes
 `/api/v1/metrics`, parses with
 `prometheus_client.parser.text_string_to_metric_families` and reconciles
-series with PostgreSQL. The parser/reconciliation test is in PR #9's acceptance branch beside the
-actual ingestion service and adapters. It passed in historical combined CI
-historical combined CI run 48802872716; the final retargeted PR #9 head still needs CI.
+series with PostgreSQL. The parser/reconciliation test is merged with the Account 4 acceptance layer
+and passed exact-head PR #9 CI run 48826983781. PR #15 adds the recovered-run
+gauge and needs its own exact-head CI.
 
 ### Useful structured log fields
 
@@ -475,18 +482,20 @@ bytes or secrets in routine investigations.
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. The ingestion implementation is merged, but PR #9's final acceptance head
-still needs validation and merge. No production availability is implied until
-the target environment is deployed and verified.
+is not proof that a sync is running. The ingestion implementation and Account 4 acceptance layer are merged. PR
+#15's abandoned-run recovery implementation has passed exact-head CI but
+remains open and unmerged. No production availability is implied until
+migration 0008, the matching API/RQ worker revision and a controlled recovery
+drill are complete.
 
 ## 10. Release handoff checklist
 
 Before declaring catalog operations production-ready, verify all of the
-following against merged code and passing tests:
+following against the intended release revision and passing tests:
 
 - Actual partner adapter and simulator paths, configuration and safe payload
   handling.
-- Catalog ingestion API/worker entrypoint and authorization.
+- Catalog ingestion API, operator recovery command and authorization boundaries.
 - Exact partner retry classification, retry timing, cap and exhaustion state.
 - Run/record transaction boundaries and partial-success definition.
 - Idempotent upsert, duplicate-event and stale-update behaviour.
@@ -495,3 +504,71 @@ following against merged code and passing tests:
 - Redis interruption and worker restart tests for catalog-linked outbox events,
   if that connection is implemented.
 - Data retention and access policy for JSONB source snapshots and raw records.
+
+## 11. Abandoned processing-run recovery
+
+### Understand the lease
+
+A newly reserved processing run receives a UUID fencing token and a database
+expiry. The live sync/replay request renews the lease on a separate database
+session while partner I/O and snapshot processing are active. The default TTL
+is 300 seconds and configuration validation requires it to exceed the maximum
+configured partner-fetch budget by at least 30 seconds.
+
+The final product/audit/outbox transaction locks the run using its exact token
+before writing and clears the token in the same transaction as the terminal
+status. A request that resumes after a recovery decision cannot write products
+or overwrite the recovered run.
+
+### Preview candidates
+
+Run this from the deployed application revision with its normal database
+environment:
+
+```bash
+PYTHONPATH=. python scripts/recover_abandoned_catalog_runs.py --dry-run --limit 100
+```
+
+Review the emitted run IDs, integration IDs, partner types and lease expiries.
+The command is read-only in dry-run mode.
+
+### Recover an approved batch
+
+```bash
+PYTHONPATH=. python scripts/recover_abandoned_catalog_runs.py --limit 100
+```
+
+The operation selects expired processing rows using PostgreSQL row locks with
+`SKIP LOCKED`. It atomically marks runs failed with
+`abandoned_run_recovered`, reconciles per-record audit outcomes and counts,
+clears the lease, and preserves the actual retry count. Missing durable audit
+rows are represented by failed placeholders without invented partner payloads
+or product IDs. No partner request is issued and no success outbox event is
+created. Repeated invocation is safe.
+
+The metrics endpoint exposes
+`integrationhub_catalog_abandoned_runs_recovered_total`. The command returns
+the exact run identifiers in JSON for incident tracking.
+
+### Automatic worker loop and rollout
+
+The existing RQ worker starts the catalog recovery loop alongside the
+outbox dispatcher. It runs a sweep immediately when the worker starts and
+then every `CATALOG_SYNC_RECOVERY_INTERVAL_SECONDS` (default 60 seconds),
+processing at most `CATALOG_SYNC_RECOVERY_BATCH_SIZE` (default 100) runs.
+Multiple worker replicas are safe because the PostgreSQL recovery operation
+uses `FOR UPDATE SKIP LOCKED`. A transient database error is logged and the
+next pass retries automatically.
+
+Use `--dry-run` from the CLI to preview candidates before an operator-triggered
+batch. During rollout, inspect `integrationhub_catalog_abandoned_runs_recovered_total`
+and confirm that recovered runs have failed audit outcomes and no
+`catalog.sync.completed` delivery.
+
+Do not call this production-operational until all of the following are true:
+1. Alembic reports migration 0008 as current.
+2. The matching API and RQ worker revisions are deployed.
+3. The RQ worker is running and the periodic recovery loop has executed.
+4. A controlled expired-run recovery drill has been completed against
+   PostgreSQL, including confirming that no completion event is emitted.
+

@@ -14,4 +14,7 @@ def test_catalog_integrity_revision_follows_catalog_domain_revision():
     integrity = revisions.get_revision("0007_catalog_integrity")
     assert integrity is not None
     assert integrity.down_revision == "0006_catalog_domain"
-    assert revisions.get_current_head() == "0007_catalog_integrity"
+    lease = revisions.get_revision("0008_catalog_ingest_lease")
+    assert lease is not None
+    assert lease.down_revision == "0007_catalog_integrity"
+    assert revisions.get_current_head() == "0008_catalog_ingest_lease"

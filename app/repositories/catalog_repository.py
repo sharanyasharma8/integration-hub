@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -141,6 +142,7 @@ class CatalogRepository:
         partner_schema_version: str,
         request_identity: str,
         partner_type: str,
+        lease_ttl_seconds: int = 300,
         replay_of_run_id: uuid.UUID | None = None,
     ) -> tuple[CatalogIngestionRun, bool]:
         """Reserve a unique idempotency key before partner I/O begins."""
@@ -154,6 +156,8 @@ class CatalogRepository:
                 raw_catalog_snapshot={},
                 payload_hash=EMPTY_PAYLOAD_HASH,
                 status="processing",
+                lease_token=uuid.uuid4(),
+                lease_expires_at=func.now() + timedelta(seconds=lease_ttl_seconds),
                 error_info={
                     "request_identity": request_identity,
                     "partner_type": partner_type,

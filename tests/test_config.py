@@ -107,3 +107,21 @@ def test_aes_gcm_keyring_rejects_duplicate_key_ids_and_invalid_key_sizes():
             _env_file=None,
             WEBHOOK_AES256_GCM_KEYS=f"active={short_key}",
         )
+
+def test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin():
+    with pytest.raises(
+        ValidationError,
+        match="CATALOG_SYNC_LEASE_TTL_SECONDS must exceed",
+    ):
+        Settings(
+            _env_file=None,
+            CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS=180,
+            CATALOG_SYNC_LEASE_TTL_SECONDS=200,
+        )
+
+    configured = Settings(
+        _env_file=None,
+        CATALOG_SYNC_OVERALL_TIMEOUT_SECONDS=180,
+        CATALOG_SYNC_LEASE_TTL_SECONDS=240,
+    )
+    assert configured.CATALOG_SYNC_LEASE_TTL_SECONDS == 240
