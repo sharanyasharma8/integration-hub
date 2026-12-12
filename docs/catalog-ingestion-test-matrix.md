@@ -115,17 +115,10 @@ catalog run exists.
 - **Controlled partner HTTP:** the new catalog tests use HTTPX MockTransport
   with deterministic timeout/status/JSON fixtures. No public partner endpoint
   is contacted.
-- **CI:** cite the exact commit/run. Main's pre-catalog baseline CI main CI
-  passed 171 Python tests, 79% coverage and 20 Java tests. main exact-head
-  CI main CI passed; main exact retargeted candidate CI main CI
-  passed 254 Python tests, 82% coverage and 20 Java tests. Historical
-  main exact final-head CI main CI passed 303 Python tests, 86% coverage,
-  zero skips and 20 Java tests. main Main CI passed
-314 Python tests with 86% coverage; the run also passed Ruff, PostgreSQL,
-Docker and Java worker quality checks. Current-main run main CI also passed
-with the additional recovered-gauge parser regression. The newest current-main
-run main CI also passed the migration-backfill and scheduler-log regression
-cases along with all 315 Python tests.
+- **CI:** the main workflow runs Python and Java tests, PostgreSQL migrations
+  and integration checks, Ruff, Docker builds, and migration/backfill
+  verification. See the [GitHub Actions history](https://github.com/sharanyasharma8/integration-hub/actions)
+  for the latest run.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
