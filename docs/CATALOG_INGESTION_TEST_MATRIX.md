@@ -3,7 +3,7 @@
 ## Evidence policy
 
 Latest integrated main commit:
-f33354d356f9dafc502bbb72104fb7673952ff29.
+`f096bbc98794c52210972af04ffc5bf439e18a2a`.
 
 PR #13 and PR #12 are merged into main. Their exact-head candidate CI
 evidence is:
@@ -22,13 +22,12 @@ Do not aggregate different commits' coverage percentages into a single
 mainline coverage claim. A green PR candidate is not evidence of a live
 partner connection, production deployment or manual recovery drill.
 
-The abandoned-processing-run recovery implementation is on PR #15 in
-`feat/catalog-abandoned-run-recovery`. Its PostgreSQL tests cover lease expiry,
-heartbeat renewal, fencing, concurrent recovery, partial audit reconciliation,
-idempotency, no-success-outbox behaviour and rollback. Exact-head CI run
-48832043696 passed 314 Python tests with 86% repository coverage, plus Ruff,
-PostgreSQL, Docker and the Java worker quality job. The feature is not yet
-merged, so these results are branch evidence, not mainline evidence.
+The abandoned-processing-run recovery implementation was merged into `main`
+in PR #15 as `f096bbc98794c52210972af04ffc5bf439e18a2a`. Its PostgreSQL tests
+cover lease expiry, heartbeat renewal, fencing, concurrent recovery, partial
+audit reconciliation, idempotency, no-success-outbox behaviour and rollback.
+Exact-head CI run 48969093285 passed 314 Python tests with 86% repository
+coverage, plus Ruff, PostgreSQL, Docker and the Java worker quality job.
 
 ## Tests present and passing on current main
 
@@ -148,27 +147,27 @@ HTTP 200 and a null last-run status for an empty run list.
   CI 48825207876 passed; PR #12 exact retargeted candidate CI 48825886331
   passed 254 Python tests, 82% coverage and 20 Java tests. Historical
   PR #9 exact final-head CI 48826983781 passed 303 Python tests, 86% coverage,
-  zero skips and 20 Java tests. PR #15 exact-head CI run 48832043696 passed
+  zero skips and 20 Java tests. PR #15 exact-head CI run 48969093285 passed
 314 Python tests with 86% coverage; the run also passed Ruff, PostgreSQL,
 Docker and Java worker quality checks.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
 
-## Recovery candidate tests (PR #15; not yet merged)
+## Recovery feature tests (merged in PR #15)
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Passed in exact-head CI run 48832043696 |
-| Expired run, partial/missing audit reconciliation, retry count, idempotency and no success delivery | `tests/catalog/test_catalog_ingestion_recovery.py::test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry` | PostgreSQL integration | Passed in exact-head CI run 48832043696 |
-| Two recovery attempts skip a row locked by another recovery process | `tests/catalog/test_catalog_ingestion_recovery.py::test_concurrent_recovery_attempt_skips_a_locked_run_then_recovers_it` | PostgreSQL locking | Passed in exact-head CI run 48832043696 |
-| Two concurrent workers claim distinct expired runs | `tests/catalog/test_catalog_ingestion_recovery.py::test_two_parallel_recovery_workers_claim_distinct_expired_runs` | PostgreSQL concurrency | Passed in exact-head CI run 48832043696 |
-| Heartbeat renewal protects a live run | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_renews_live_run_and_recovery_leaves_it_alone` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48832043696 |
-| A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48832043696 |
-| Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Passed in exact-head CI run 48832043696 |
-| Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Passed in exact-head CI run 48832043696 |
-| Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48832043696 |
-| Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48832043696 |
+| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Passed in exact-head CI run 48969093285 |
+| Expired run, partial/missing audit reconciliation, retry count, idempotency and no success delivery | `tests/catalog/test_catalog_ingestion_recovery.py::test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry` | PostgreSQL integration | Passed in exact-head CI run 48969093285 |
+| Two recovery attempts skip a row locked by another recovery process | `tests/catalog/test_catalog_ingestion_recovery.py::test_concurrent_recovery_attempt_skips_a_locked_run_then_recovers_it` | PostgreSQL locking | Passed in exact-head CI run 48969093285 |
+| Two concurrent workers claim distinct expired runs | `tests/catalog/test_catalog_ingestion_recovery.py::test_two_parallel_recovery_workers_claim_distinct_expired_runs` | PostgreSQL concurrency | Passed in exact-head CI run 48969093285 |
+| Heartbeat renewal protects a live run | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_renews_live_run_and_recovery_leaves_it_alone` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48969093285 |
+| A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48969093285 |
+| Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Passed in exact-head CI run 48969093285 |
+| Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Passed in exact-head CI run 48969093285 |
+| Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48969093285 |
+| Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48969093285 |
 
 The migration also grants pre-existing processing rows a five-minute grace
 lease. PR #15 adds an automatic sweep in the existing RQ worker as well as
