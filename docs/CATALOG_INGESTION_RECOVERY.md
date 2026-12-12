@@ -137,4 +137,5 @@ This implementation is not production-operational until migration 0008 is
 applied, the application and existing RQ worker revision are deployed, the
 worker is confirmed running the periodic loop, and a controlled recovery drill
 is completed against PostgreSQL. CI proves the code and database integration
-tests, not that a production cron schedule or manual drill has been performed.
+tests, not that a production worker loop has been deployed or a manual recovery
+drill has been performed.

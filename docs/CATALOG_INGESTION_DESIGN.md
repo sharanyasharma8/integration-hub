@@ -166,10 +166,13 @@ The merged catalog ingestion service implements the following workflow:
 7. Product/run history, quarantine, health and bounded metrics expose the
    resulting state.
 
-The API remains synchronous. A catalog background worker or scheduler has
-not been introduced. Run reservation is durable before partner I/O; a process
-termination between reservation and finalization can leave a run in
-`processing`, and there is currently no stale-processing reaper.
+The catalog sync API remains synchronous. PR #15 adds lease renewal and
+fencing to live sync/replay requests, plus an immediate-and-periodic recovery
+sweep hosted by the existing RQ worker. The recovery sweep is independent of
+the webhook job queue and uses PostgreSQL `FOR UPDATE SKIP LOCKED`; it is not a
+catalog ingestion worker and does not retry partner requests. Until PR #15 is
+merged and deployed with migration 0008 and the RQ worker revision, the
+recovery feature is not available in the target environment.
 
 ## 7. Idempotency and duplicate handling
 
@@ -308,10 +311,9 @@ bounded partner/status/outcome/classification values. No product, merchant,
 store, integration or run IDs or raw error messages are used as labels.
 
 The merged catalog metric formatter uses real newline delimiters and fixes
-the previously identified webhook exposition defect. PR #9 includes a
-Prometheus text parser regression and database reconciliation test. The
-test is present in PR #9's acceptance branch and passed in historical combined
-CI run 48802872716; the final retargeted PR #9 head still needs CI.
+the previously identified webhook exposition defect. PR #9's Prometheus text
+parser regression and database reconciliation test passed in exact-head CI
+run 48826983781.
 
 ## 13. Limitations and next acceptance boundary
 
@@ -354,7 +356,9 @@ The following operational/product limitations remain:
   traffic, production load test, Render deployment or manual recovery drill is
   claimed.
 
-PR #15's exact-head CI and merge remain outstanding. After the recovery
-feature is merged, the target environment still needs deployment of migration
-0008, scheduling of the CLI and a controlled PostgreSQL recovery drill.
+PR #15 remains open, but its exact-head CI run 48832043696 passed 314 Python
+tests at 86% coverage, Ruff, PostgreSQL and Docker checks, plus the Java worker
+quality job. After merge, the target environment still needs migration 0008,
+the matching API/RQ worker revision, confirmation that the periodic recovery
+loop is running, and a controlled PostgreSQL recovery drill.
 

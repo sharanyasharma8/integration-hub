@@ -61,8 +61,9 @@ reconciliation, a controlled CLI, and a database-derived recovery metric.
 Its PostgreSQL tests cover expiry, live heartbeat renewal, fencing after
 recovery, concurrent recovery workers, partial/missing audit reconciliation,
 idempotency reuse, false completion-outbox prevention, dry-run and transaction
-rollback. These are candidate tests only; exact-head CI is pending, so no
-passing result is claimed for this branch yet.
+rollback. Exact-head CI run 48832043696 passed 314 Python tests with 86%
+coverage, Ruff, PostgreSQL and Docker checks, plus the Java worker quality job.
+The PR remains open and these results are branch evidence, not mainline evidence.
 
 ## Account 4 integrated acceptance
 
@@ -73,7 +74,7 @@ reconciliation, demo setup and API/webhook regressions.
 The catalog acceptance modules no longer use `pytest.importorskip` guards
 for required application modules. The merged PR #9 exact-head CI run 48826983781 passed with no skipped tests. Its
 new Alpha/Beta end-to-end, Retry-After, outbox, transaction-failure, no-run
-health and Prometheus/database-reconciliation tests are included in the 299
+health and Prometheus/database-reconciliation tests are included in the 303
 passing Python tests.
 
 The local demo setup script requires an existing owner's JWT and now refuses

@@ -381,17 +381,19 @@ records are rejected.
 
 ### Limitations requiring operator awareness
 
-The sync is synchronous, not a background job. Run reservation commits before
-partner I/O; process termination between reservation and finalization can
-leave a `processing` run. PR #12 has no stale-processing reaper or automatic
-replay scheduler. Do not assume such a run self-recovers; preserve its ID and
-escalate for application-level recovery.
+The sync endpoint remains synchronous, and its durable reservation can leave
+a `processing` run when a process terminates before finalization. PR #15 adds
+lease-based recovery in the existing RQ worker: it sweeps expired leases at
+startup and every 60 seconds by default. This implementation is not available
+on `main` until PR #15 is merged and deployed with migration 0008 and the
+matching worker revision. Before that rollout, preserve the run ID and do not
+assume an old processing run will self-recover.
 
 The transaction-failure audit/counter regression passed in the current
-integrated Account 3 CI. Account 4's no-run health regression passed in integrated PR #9 CI run
-48802872716. The suite also passed the real Alpha/Beta end-to-end, transaction
-rollback and Prometheus parser/database reconciliation tests. Branch CI is
-not production operational acceptance.
+integrated Account 3 CI. Account 4's no-run health regression, real Alpha/Beta end-to-end tests,
+transaction rollback and Prometheus parser/database reconciliation passed in
+exact-head PR #9 CI run 48826983781. PR #15's recovery tests passed in exact-head
+CI run 48832043696. Branch CI is not production operational acceptance.
 
 
 
@@ -480,14 +482,16 @@ bytes or secrets in routine investigations.
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. The ingestion implementation and Account 4 acceptance layer are merged. The
-abandoned-run recovery candidate is in PR #15; no production availability is
-implied until the target environment is deployed and verified.
+is not proof that a sync is running. The ingestion implementation and Account 4 acceptance layer are merged. PR
+#15's abandoned-run recovery implementation has passed exact-head CI but
+remains open and unmerged. No production availability is implied until
+migration 0008, the matching API/RQ worker revision and a controlled recovery
+drill are complete.
 
 ## 10. Release handoff checklist
 
 Before declaring catalog operations production-ready, verify all of the
-following against merged code and passing tests:
+following against the intended release revision and passing tests:
 
 - Actual partner adapter and simulator paths, configuration and safe payload
   handling.
