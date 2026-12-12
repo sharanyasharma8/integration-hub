@@ -85,11 +85,13 @@ Simulator routes are not mounted in production; the catalog API remains under `/
 
 ## Abandoned processing-run recovery status
 
-The recovery implementation is developed in PR #15 and has passed its
-exact-head CI run 48832043696 (314 Python tests, 86% coverage, Ruff,
-PostgreSQL and Docker checks, plus the Java worker quality job). It is not
-part of `main` until PR #15 is merged. Do not treat this feature as deployed
-or production-operational before the matching release is rolled out.
+The recovery implementation was merged into `main` in PR #15 at commit
+`f096bbc98794c52210972af04ffc5bf439e18a2a`. Exact-head CI run 48969093285
+passed 314 Python tests with 86% coverage, Ruff, PostgreSQL and Docker checks,
+and 20 Java tests with zero failures/errors/skips. The subsequent mainline CI
+run 48972781170 also passed after the Prometheus gauge exposition correction.
+This does not establish production deployment or completion of a controlled
+recovery drill.
 
 ## Abandoned processing-run recovery
 
@@ -112,7 +114,7 @@ The existing RQ worker runs a bounded recovery sweep immediately at startup
 and every `CATALOG_SYNC_RECOVERY_INTERVAL_SECONDS` (default 60 seconds), up to
 `CATALOG_SYNC_RECOVERY_BATCH_SIZE` runs per pass. The CLI is retained for
 read-only previews and operator-triggered recovery. Recovery is not
-production-operational until PR #15 is merged, migration 0008 and the matching
-API/worker revisions are deployed, the worker loop is confirmed running, and
-a controlled PostgreSQL recovery drill has been completed. See
+production-operational until migration 0008 and the matching API/worker
+revisions are deployed, the worker loop is confirmed running, and a controlled
+PostgreSQL recovery drill has been completed. See
 `docs/CATALOG_INGESTION_RECOVERY.md` and Section 11 of the operations runbook.

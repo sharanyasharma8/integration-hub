@@ -33,7 +33,7 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Latest integrated main commit: `f33354d356f9dafc502bbb72104fb7673952ff29`.
+- Latest integrated main commit: `c544331573b043f3ab19d2f5a165ffcf2edc0831`.
 - PR #13 timeout follow-up is merged; exact-head CI
   [48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
   passed both configured workflow jobs.
@@ -45,25 +45,33 @@ schema for the Java worker and runs Maven verification.
   [48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
   passed 303 Python tests, 86% coverage, zero skips, Ruff, PostgreSQL,
   Docker checks, 20 Java tests and the Java runtime image build.
+- Current-main CI [48972781170](https://github.com/sharanyasharma8/integration-hub/actions/runs/48972781170)
+  passed 314 Python tests at 86% coverage, Ruff, PostgreSQL/Docker checks and
+  20 Java tests with zero failures/errors/skips. It includes the parser-level
+  regression for the recovered-run Prometheus gauge.
 
-Main contains the catalog domain/migrations 0006/0007, Alpha/Beta adapters,
-best-effort partner timeout support, catalog routes and orchestration,
-PostgreSQL persistence/audit, retry/replay, outbox integration, catalog
-metrics and end-to-end acceptance.
+Main contains the catalog domain/migrations 0006/0007/0008, Alpha/Beta
+adapters, best-effort partner timeout support, catalog routes and orchestration,
+PostgreSQL persistence/audit, retry/replay, outbox integration, lease-backed
+abandoned-run recovery, catalog metrics and end-to-end acceptance.
 
-## Abandoned-run recovery candidate
+## Abandoned-run recovery (merged in PR #15)
 
-The separate branch `feat/catalog-abandoned-run-recovery` adds migration 0008,
-database-backed lease tokens/expiry, a heartbeat for live sync/replay requests,
-fencing on product/failure finalization, PostgreSQL SKIP LOCKED recovery, audit
-reconciliation, a controlled CLI, and a database-derived recovery metric.
+Main now includes migration 0008, database-backed lease tokens/expiry, a
+heartbeat for live sync/replay requests, fencing on product/failure
+finalization, PostgreSQL SKIP LOCKED recovery, audit reconciliation, a
+controlled CLI, a periodic sweep in the existing RQ worker, and a
+database-derived recovery metric.
 
-Its PostgreSQL tests cover expiry, live heartbeat renewal, fencing after
+The PostgreSQL tests cover expiry, live heartbeat renewal, fencing after
 recovery, concurrent recovery workers, partial/missing audit reconciliation,
 idempotency reuse, false completion-outbox prevention, dry-run and transaction
-rollback. Exact-head CI run 48832043696 passed 314 Python tests with 86%
-coverage, Ruff, PostgreSQL and Docker checks, plus the Java worker quality job.
-The PR remains open and these results are branch evidence, not mainline evidence.
+rollback. Exact-head PR CI run 48969093285 passed 314 Python tests with 86%
+coverage, Ruff, PostgreSQL and Docker checks, plus 20 Java tests with zero
+failures/errors/skips. The post-merge Prometheus gauge correction and parser
+regression passed on current main in CI run 48972781170 (314 Python tests,
+86% coverage and 20 Java tests). The squash merge is main commit
+`f096bbc98794c52210972af04ffc5bf439e18a2a`.
 
 ## Account 4 integrated acceptance
 

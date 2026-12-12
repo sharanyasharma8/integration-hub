@@ -3,7 +3,7 @@
 ## Evidence policy
 
 Latest integrated main commit:
-f33354d356f9dafc502bbb72104fb7673952ff29.
+`c544331573b043f3ab19d2f5a165ffcf2edc0831`.
 
 PR #13 and PR #12 are merged into main. Their exact-head candidate CI
 evidence is:
@@ -22,13 +22,14 @@ Do not aggregate different commits' coverage percentages into a single
 mainline coverage claim. A green PR candidate is not evidence of a live
 partner connection, production deployment or manual recovery drill.
 
-The abandoned-processing-run recovery implementation is on PR #15 in
-`feat/catalog-abandoned-run-recovery`. Its PostgreSQL tests cover lease expiry,
-heartbeat renewal, fencing, concurrent recovery, partial audit reconciliation,
-idempotency, no-success-outbox behaviour and rollback. Exact-head CI run
-48832043696 passed 314 Python tests with 86% repository coverage, plus Ruff,
-PostgreSQL, Docker and the Java worker quality job. The feature is not yet
-merged, so these results are branch evidence, not mainline evidence.
+The abandoned-processing-run recovery implementation was merged into `main`
+in PR #15 as `f096bbc98794c52210972af04ffc5bf439e18a2a`. Its PostgreSQL tests
+cover lease expiry, heartbeat renewal, fencing, concurrent recovery, partial
+audit reconciliation, idempotency, no-success-outbox behaviour and rollback.
+Exact-head CI run 48969093285 passed 314 Python tests with 86% repository
+coverage, plus Ruff, PostgreSQL, Docker and the Java worker quality job. The
+post-merge gauge exposition fix and parser-level regression passed on current
+main in CI run 48972781170, also with 314 Python tests and 86% coverage.
 
 ## Tests present and passing on current main
 
@@ -48,7 +49,7 @@ merged, so these results are branch evidence, not mainline evidence.
 | Outbox enqueue failure leaves delivery recoverable | `tests/test_outbox_integration.py` | PostgreSQL + fake queue | Main CI 48794032806 |
 | Lease ownership, takeover and stale-worker fencing | `tests/test_delivery_leases.py` | PostgreSQL concurrency integration | Main CI 48794032806 |
 | Liveness/readiness and metrics token boundary | `tests/test_health.py`, `tests/test_metrics_auth.py` | FastAPI test client | Main CI 48794032806 |
-| Prometheus text-format parsing for database-derived webhook and catalog series | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Passed in integrated PR #9 CI 48802872716; PR #12 corrects newline formatting |
+| Prometheus text-format parsing for database-derived webhook and catalog series | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Passed in integrated PR #9 CI 48826983781; PR #12 corrects newline formatting |
 | Structured log credential redaction | `tests/test_logging_redaction.py` | Unit/security | Main CI 48794032806 |
 | Python/Java crypto contract | `tests/test_webhook_contracts.py`, Java `CryptoContractTest.java` | Unit/contract | Main CI 48794032806 |
 
@@ -96,26 +97,26 @@ lineage and PostgreSQL model/schema tests.
 | Bounded webhook retry budget ends in EXHAUSTED without attempt three | `tests/test_webhook_exhaustion.py::test_retry_budget_exhaustion_stops_after_configured_attempts` | PostgreSQL + controlled receiver transport | PR #9 CI 48782116096 |
 
 These regression tests also passed in the integrated PR #9 CI run
-48802872716.
+48826983781.
 
 ## Account 4 catalog acceptance implementation (integrated PR #9 branch)
 
 | Requirement / behaviour | Test path | Type | Current evidence |
 |---|---|---|---|
-| Alpha flat `alpha-v1` full catalog persisted via real adapter/service/API | `tests/catalog/integration/test_partner_catalog_acceptance.py::test_partner_alpha_and_beta_api_sync_persist_full_catalog_and_reuse_idempotency_key` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
-| Beta nested `beta-v2` full catalog persisted via real adapter/service/API | Same parameterized Alpha/Beta test | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
-| Equivalent Alpha/Beta envelopes yield equivalent canonical products and child entities | `test_equivalent_alpha_and_beta_envelopes_create_equivalent_canonical_entities` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
-| Idempotency-key repeat reuses run and creates no duplicate products | Full catalog sync test | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Newer partial update preserves omitted attributes/children | `test_partial_updates_explicit_null_empty_collections_malformed_records_and_stale_snapshot` | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Explicit null clears nullable description; explicit empty lists clear variants/modifiers | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Malformed product quarantined while valid product is ingested | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Older snapshot is recorded stale and cannot regress product state | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Timeout, 429, 503 retry; 401 is terminal | `test_partner_timeout_429_503_and_authentication_failure_classification` | HTTPX MockTransport + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Retry exhaustion, replay after partner recovery, replay idempotency and no duplicates | `test_retry_exhaustion_then_replay_recovers_once_without_duplicate_products` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48802872716 |
-| Unexpected merchant/store identity rejected before catalog writes | `test_unexpected_partner_merchant_or_store_identity_is_rejected_before_any_catalog_write` | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Product and completion outbox roll back together on commit failure | `test_catalog_products_and_completion_outbox_roll_back_together_on_commit_failure` | PostgreSQL fault injection | Passed in integrated PR #9 CI 48802872716 |
-| Empty-history health returns null last-run status | `test_health_endpoint_returns_null_last_run_when_catalog_has_not_synced` | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48802872716 |
-| Prometheus output parses and DB-derived metrics reconcile with PostgreSQL | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus text parser | Passed in integrated PR #9 CI 48802872716 |
+| Alpha flat `alpha-v1` full catalog persisted via real adapter/service/API | `tests/catalog/integration/test_partner_catalog_acceptance.py::test_partner_alpha_and_beta_api_sync_persist_full_catalog_and_reuse_idempotency_key` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48826983781 |
+| Beta nested `beta-v2` full catalog persisted via real adapter/service/API | Same parameterized Alpha/Beta test | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48826983781 |
+| Equivalent Alpha/Beta envelopes yield equivalent canonical products and child entities | `test_equivalent_alpha_and_beta_envelopes_create_equivalent_canonical_entities` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48826983781 |
+| Idempotency-key repeat reuses run and creates no duplicate products | Full catalog sync test | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Newer partial update preserves omitted attributes/children | `test_partial_updates_explicit_null_empty_collections_malformed_records_and_stale_snapshot` | PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Explicit null clears nullable description; explicit empty lists clear variants/modifiers | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Malformed product quarantined while valid product is ingested | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Older snapshot is recorded stale and cannot regress product state | Same data-quality test | PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Timeout, 429, 503 retry; 401 is terminal | `test_partner_timeout_429_503_and_authentication_failure_classification` | HTTPX MockTransport + PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Retry exhaustion, replay after partner recovery, replay idempotency and no duplicates | `test_retry_exhaustion_then_replay_recovers_once_without_duplicate_products` | FastAPI + PostgreSQL + controlled HTTP | Passed in integrated PR #9 CI 48826983781 |
+| Unexpected merchant/store identity rejected before catalog writes | `test_unexpected_partner_merchant_or_store_identity_is_rejected_before_any_catalog_write` | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Product and completion outbox roll back together on commit failure | `test_catalog_products_and_completion_outbox_roll_back_together_on_commit_failure` | PostgreSQL fault injection | Passed in integrated PR #9 CI 48826983781 |
+| Empty-history health returns null last-run status | `test_health_endpoint_returns_null_last_run_when_catalog_has_not_synced` | FastAPI + PostgreSQL | Passed in integrated PR #9 CI 48826983781 |
+| Prometheus output parses and DB-derived metrics reconcile with PostgreSQL | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus text parser | Passed in integrated PR #9 CI 48826983781 |
 
 The acceptance support module uses the real FastAPI app, Account 3's
 `CatalogIngestionService`, the default Alpha/Beta adapter registry and the
@@ -127,7 +128,7 @@ network is used.
 The acceptance scenarios above ran on a branch whose history and tree include
 the merged partner implementation and integrated ingestion service. Required
 modules no longer use `pytest.importorskip` guards. The integrated PR #9 CI
-run 48802872716 passed 299 tests with no skips. The health regression returned
+run 48826983781 passed 303 tests with no skips. The health regression returned
 HTTP 200 and a null last-run status for an empty run list.
 
 
@@ -136,7 +137,7 @@ HTTP 200 and a null last-run status for an empty run list.
 - **Unit/contract:** deterministic DTO, adapter and data-quality behaviour.
 - **PostgreSQL integration:** real SQLAlchemy persistence against CI PostgreSQL
   after Alembic migrations. The PR #9 integrated acceptance suite passed in
-  CI run 48802872716.
+  CI run 48826983781.
 - **Redis integration:** existing generic outbox and rate-limit tests use CI
   Redis; the catalog partner fetch itself is synchronous and does not use
   Redis as a job queue.
@@ -148,27 +149,29 @@ HTTP 200 and a null last-run status for an empty run list.
   CI 48825207876 passed; PR #12 exact retargeted candidate CI 48825886331
   passed 254 Python tests, 82% coverage and 20 Java tests. Historical
   PR #9 exact final-head CI 48826983781 passed 303 Python tests, 86% coverage,
-  zero skips and 20 Java tests. PR #15 exact-head CI run 48832043696 passed
+  zero skips and 20 Java tests. PR #15 exact-head CI run 48969093285 passed
 314 Python tests with 86% coverage; the run also passed Ruff, PostgreSQL,
-Docker and Java worker quality checks.
+Docker and Java worker quality checks. Current-main run 48972781170 also passed
+with the additional recovered-gauge parser regression.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
 
-## Recovery candidate tests (PR #15; not yet merged)
+## Recovery feature tests (merged in PR #15)
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Passed in exact-head CI run 48832043696 |
-| Expired run, partial/missing audit reconciliation, retry count, idempotency and no success delivery | `tests/catalog/test_catalog_ingestion_recovery.py::test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry` | PostgreSQL integration | Passed in exact-head CI run 48832043696 |
-| Two recovery attempts skip a row locked by another recovery process | `tests/catalog/test_catalog_ingestion_recovery.py::test_concurrent_recovery_attempt_skips_a_locked_run_then_recovers_it` | PostgreSQL locking | Passed in exact-head CI run 48832043696 |
-| Two concurrent workers claim distinct expired runs | `tests/catalog/test_catalog_ingestion_recovery.py::test_two_parallel_recovery_workers_claim_distinct_expired_runs` | PostgreSQL concurrency | Passed in exact-head CI run 48832043696 |
-| Heartbeat renewal protects a live run | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_renews_live_run_and_recovery_leaves_it_alone` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48832043696 |
-| A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48832043696 |
-| Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Passed in exact-head CI run 48832043696 |
-| Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Passed in exact-head CI run 48832043696 |
-| Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48832043696 |
-| Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48832043696 |
+| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Passed in exact-head CI run 48969093285 |
+| Expired run, partial/missing audit reconciliation, retry count, idempotency and no success delivery | `tests/catalog/test_catalog_ingestion_recovery.py::test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry` | PostgreSQL integration | Passed in exact-head CI run 48969093285 |
+| Two recovery attempts skip a row locked by another recovery process | `tests/catalog/test_catalog_ingestion_recovery.py::test_concurrent_recovery_attempt_skips_a_locked_run_then_recovers_it` | PostgreSQL locking | Passed in exact-head CI run 48969093285 |
+| Two concurrent workers claim distinct expired runs | `tests/catalog/test_catalog_ingestion_recovery.py::test_two_parallel_recovery_workers_claim_distinct_expired_runs` | PostgreSQL concurrency | Passed in exact-head CI run 48969093285 |
+| Heartbeat renewal protects a live run | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_renews_live_run_and_recovery_leaves_it_alone` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48969093285 |
+| A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48969093285 |
+| Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Passed in exact-head CI run 48969093285 |
+| Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Passed in exact-head CI run 48969093285 |
+| Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48969093285 |
+| Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48969093285 |
+| Recovered-run metric is emitted once with valid HELP/TYPE metadata and reconciled DB count | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Passed in current-main CI run 48972781170 |
 
 The migration also grants pre-existing processing rows a five-minute grace
 lease. PR #15 adds an automatic sweep in the existing RQ worker as well as
