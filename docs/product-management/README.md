@@ -2,6 +2,8 @@
 
 This folder describes the product requirements, user stories, priorities, risks, and success measures for IntegrationHub.
 
+These documents focus on integration management and webhook delivery. Catalog ingestion is covered separately in the catalog design, contract, operations, recovery, and test guides.
+
 ## Documents
 
 | Document | Purpose |

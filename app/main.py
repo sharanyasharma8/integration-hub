@@ -26,9 +26,8 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.APP_NAME,
         description=(
-            "IntegrationHub — a platform for registering, authenticating, "
-            "and operating third-party integrations, with API key "
-            "management and a webhook delivery pipeline with retries."
+            "A backend platform for third-party integrations, signed webhook "
+            "delivery, and partner catalog ingestion."
         ),
         version="1.0.0",
         docs_url="/docs",
