@@ -1,8 +1,4 @@
-"""Opt-in FastAPI routes for local external-partner API simulations.
-
-Account 3 includes the exported router beside catalog routes. No central route
-aggregator is modified in this workstream.
-"""
+"""FastAPI routes for local Alpha and Beta partner simulations."""
 
 from __future__ import annotations
 
@@ -102,5 +98,5 @@ def create_simulator_router(
     return router
 
 
-# Account 3 may include this preconfigured router in the central route aggregator.
+# Mount this router in local development when simulators are enabled.
 router = create_simulator_router()

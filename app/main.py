@@ -1,13 +1,4 @@
-"""
-Application entrypoint.
-
-Run with: uvicorn app.main:app --host 0.0.0.0 --port 8000
-
-This module's only job is composition: it does not define business
-logic, routes, or models itself. It wires together everything built
-in prior modules — config, logging, middleware, exception handling,
-and the versioned router — into a single FastAPI app instance.
-"""
+"""Create and configure the FastAPI application."""
 
 import logging
 
@@ -26,9 +17,7 @@ logger = logging.getLogger("integrationhub.startup")
 
 def create_app() -> FastAPI:
     if settings.is_production and settings.JWT_SECRET_KEY == "CHANGE_ME_IN_PRODUCTION":
-        # Fail loudly at startup rather than silently running an
-        # insecure production deployment. This is the kind of guardrail
-        # that catches a misconfigured deploy before it ships traffic.
+        # Reject the insecure default in production.
         raise RuntimeError(
             "JWT_SECRET_KEY is still set to its insecure default while "
             "ENVIRONMENT=production. Refusing to start."
@@ -60,8 +49,7 @@ def create_app() -> FastAPI:
 
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
-    # Partner simulators are local development endpoints, intentionally mounted
-    # at the root so the server-configured /demo/partners/... URLs resolve.
+    # Expose local partner simulators at /demo/partners/ when enabled.
     try:
         from app.partners.simulator_api import router as partner_simulator_router
     except ModuleNotFoundError as exc:

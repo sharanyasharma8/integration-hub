@@ -1,7 +1,6 @@
-"""Lazy bridge to Account 1's canonical catalog DTO.
+"""Bridge partner data to the canonical catalog schema.
 
-This module intentionally defines no catalog Pydantic model. Account 1 owns
-app.schemas.catalog and its CanonicalCatalogSnapshot contract.
+The canonical DTOs are defined in app.schemas.catalog.
 """
 
 from __future__ import annotations
@@ -14,8 +13,7 @@ def build_canonical_snapshot(data: dict[str, Any]) -> Any:
         from app.schemas.catalog import CanonicalCatalogSnapshot
     except ImportError as exc:
         raise RuntimeError(
-            "Canonical catalog DTO is not available. Integrate Account 1's "
-            "app.schemas.catalog.CanonicalCatalogSnapshot before using partner adapters."
+            "Canonical catalog DTO is unavailable. Ensure app.schemas.catalog.CanonicalCatalogSnapshot is installed before using partner adapters."
         ) from exc
 
     required_identity_fields = {"external_merchant_id", "external_store_id"}
@@ -24,7 +22,7 @@ def build_canonical_snapshot(data: dict[str, Any]) -> Any:
     if missing_identity_fields:
         missing = ", ".join(sorted(missing_identity_fields))
         raise RuntimeError(
-            "Account 1's CanonicalCatalogSnapshot must add first-class "
+            "CanonicalCatalogSnapshot must include the required "
             f"{missing} fields before partner adapters can be used. "
             "Partner identity is never silently discarded."
         )

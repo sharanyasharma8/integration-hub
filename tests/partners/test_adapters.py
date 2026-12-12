@@ -1,4 +1,4 @@
-"""Adapter tests exercise Account 1's canonical record contract."""
+"""Adapter tests verify the canonical catalog contract."""
 
 from __future__ import annotations
 
