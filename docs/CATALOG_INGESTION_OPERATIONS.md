@@ -247,9 +247,10 @@ end-to-end tests.
 
 ## 6. Partner failure investigation
 
-The following API and classification describe the merged catalog ingestion implementation.
-They are feature-branch behaviour, not currently available on main; use
-them operationally only after the application revision and Alembic migrations are deployed.
+The following API and classifications describe the catalog-ingestion
+implementation merged into `main`. They are present in the repository, but a
+target environment can use them only after the matching application revision
+and Alembic migrations are deployed.
 
 ### Trigger and inspect
 
@@ -395,11 +396,13 @@ integrated Account 3 CI. Account 4's no-run health regression, real Alpha/Beta e
 transaction rollback and Prometheus parser/database reconciliation passed in
 exact-head PR #9 CI run 48826983781. PR #15's recovery tests passed in exact-head
 CI run 48969093285. The follow-up gauge exposition correction and parser-level
-regression passed on current main in CI run 48972781170. The latest main CI
-run 48977052423 passed 315 Python tests at 86% coverage, Ruff, PostgreSQL
-migration/backfill checks, Docker, and 20 Java tests plus the runtime image.
-CI is not production
-operational acceptance.
+regression passed on main in CI run 48972781170. The latest code-bearing main
+CI run [48977052423](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977052423)
+passed 315 Python tests at 86% coverage, Ruff, PostgreSQL migration/backfill
+checks, Docker, and 20 Java tests plus the runtime image. The latest main-head
+CI run [48977510389](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977510389)
+also passed both jobs after the final documentation-only commits. CI is not
+production operational acceptance.
 
 
 
@@ -435,7 +438,9 @@ newline characters. The Account 4 parser regression is in
 `prometheus_client.parser.text_string_to_metric_families` and reconciles
 series with PostgreSQL. The parser/reconciliation test is merged with the Account 4 acceptance layer
 and passed exact-head PR #9 CI run 48826983781. PR #15 adds the recovered-run
-gauge and needs its own exact-head CI.
+gauge; its Prometheus exposition, HELP/TYPE metadata and PostgreSQL
+reconciliation are covered by the post-merge parser regression in main CI
+run 48977052423.
 
 ### Useful structured log fields
 
