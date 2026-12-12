@@ -58,11 +58,11 @@ lease-backed abandoned-run recovery.
   plus 20 Java tests and the Java runtime image build.
 
 These results establish code and CI validation, not live partner traffic or
-production deployment. Recovery still requires migration 0008 and the matching
-API/RQ worker revision to be deployed, the worker recovery loop to be confirmed
-running, and a controlled PostgreSQL recovery drill to be completed. The CLI
-is for preview and operator-triggered recovery; automatic sweeps run in the
-existing RQ worker.
+production deployment. Recovery still requires a coordinated migration 0008
+cutover (pre-0008 API writers must be paused and drained), deployment of the
+matching API/RQ worker revision, confirmation of the successful periodic sweep
+log, and a controlled PostgreSQL recovery drill. The CLI is for preview and
+operator-triggered recovery; automatic sweeps run in the existing RQ worker.
 
 ## Why the system exists
 

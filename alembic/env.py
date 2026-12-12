@@ -31,6 +31,16 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    # Tests and embedded migration callers can supply an existing connection
+    # (for example, one with an isolated PostgreSQL search_path). Normal
+    # deployment/CLI invocations continue to create their own engine.
+    supplied_connection = config.attributes.get("connection")
+    if supplied_connection is not None:
+        context.configure(connection=supplied_connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

@@ -37,6 +37,15 @@ def run_catalog_recovery_scheduler(
     while not stop_event.is_set():
         try:
             recovered = recover(limit=batch_size, dry_run=False)
+            logger.info(
+                "Catalog abandoned-run recovery sweep completed",
+                extra={
+                    "extra_fields": {
+                        "recovered_count": len(recovered),
+                        "batch_size": batch_size,
+                    }
+                },
+            )
             if recovered:
                 logger.warning(
                     "Recovered abandoned catalog ingestion runs",

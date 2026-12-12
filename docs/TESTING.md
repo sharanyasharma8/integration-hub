@@ -70,7 +70,9 @@ rollback. Exact-head PR CI run 48969093285 passed 314 Python tests with 86%
 coverage, Ruff, PostgreSQL and Docker checks, plus 20 Java tests with zero
 failures/errors/skips. The post-merge Prometheus gauge correction and parser
 regression passed on current main in CI run 48972781170 (314 Python tests,
-86% coverage and 20 Java tests). The squash merge is main commit
+86% coverage and 20 Java tests). The additional migration-backfill and
+scheduler-observability regressions are now included in current main.
+The squash merge is main commit
 `f096bbc98794c52210972af04ffc5bf439e18a2a`.
 
 ## Account 4 integrated acceptance

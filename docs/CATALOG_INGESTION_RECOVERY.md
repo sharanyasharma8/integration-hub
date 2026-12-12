@@ -129,13 +129,48 @@ eventually expires and the recovery operation can safely terminalize the run.
 
 ## Deployment boundary
 
-The migration is additive (revision `0008_catalog_ingest_lease`) and
-grants pre-existing processing rows a five-minute grace lease so deploying the
-migration does not immediately recover an in-flight request.
+The migration is additive (revision `0008_catalog_ingest_lease`) and grants
+pre-existing processing rows a five-minute grace lease. Its check constraint
+then requires every `processing` row to have both lease columns, and every
+terminal row to have both cleared.
+
+### Required mixed-version cutover
+
+Do **not** apply migration 0008 while a pre-0008 API instance can still accept
+catalog sync/replay requests. Old writers do not populate lease fields when
+reserving a run and do not clear them when finalizing one; after the check
+constraint is installed, those writes can fail. The five-minute grace lease
+protects rows that were already processing at migration time; it does not make
+mixed-version API writers compatible.
+
+Use a coordinated maintenance window:
+
+1. Pause new catalog sync and replay traffic at the gateway or application
+   maintenance boundary. Drain in-flight catalog requests and stop every
+   pre-0008 API instance so none can resume catalog writes during migration.
+2. Before the migration, capture a read-only count/list of remaining
+   `processing` runs. Do not manually alter their status or lease data.
+3. Apply `alembic upgrade head` (the checked-in Render Blueprint invokes this
+   through its pre-deploy command) while old API writers remain stopped.
+4. Deploy/restart all API instances and the existing RQ worker from the same
+   release containing migration 0008. Confirm `alembic current` reports
+   `0008_catalog_ingest_lease`.
+5. Confirm worker logs contain
+   `Catalog abandoned-run recovery sweep completed` after startup and at
+   the configured interval. The message is emitted even when zero runs were
+   recovered.
+6. In staging, perform a controlled drill with an expired processing run.
+   Verify it becomes failed with `abandoned_run_recovered`, audit counts
+   reconcile, the stale token cannot write, and no completion outbox row is
+   emitted. Only then reopen catalog sync/replay traffic.
+
+For platforms that run migrations in a pre-deploy phase while the previous API
+revision is still serving, explicitly pause/drain catalog sync/replay and stop
+the old API writers before triggering that phase. A pre-deploy migration
+command by itself is not a mixed-version compatibility mechanism.
 
 This implementation is not production-operational until migration 0008 is
-applied, the application and existing RQ worker revision are deployed, the
-worker is confirmed running the periodic loop, and a controlled recovery drill
-is completed against PostgreSQL. CI proves the code and database integration
-tests, not that a production worker loop has been deployed or a manual recovery
-drill has been performed.
+applied, the matching API and RQ worker revisions are deployed, the periodic
+loop is verified from worker logs, and a controlled recovery drill is
+completed against PostgreSQL. CI proves code and database integration tests,
+not production deployment or a manual recovery drill.

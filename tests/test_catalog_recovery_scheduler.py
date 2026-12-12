@@ -20,6 +20,7 @@ class StopAfterWait:
 
 def test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval(
     monkeypatch,
+    caplog,
 ) -> None:
     monkeypatch.setattr(
         catalog_recovery_scheduler.settings,
@@ -37,6 +38,7 @@ def test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval(
         calls.append(kwargs)
         return []
 
+    caplog.set_level("INFO", logger=catalog_recovery_scheduler.logger.name)
     stop_event = StopAfterWait()
     catalog_recovery_scheduler.run_catalog_recovery_scheduler(
         stop_event,
@@ -45,6 +47,8 @@ def test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval(
 
     assert calls == [{"limit": 23, "dry_run": False}]
     assert stop_event.waits == [17]
+    assert "Catalog abandoned-run recovery sweep completed" in caplog.text
+    assert "recovered_count" in caplog.text
 
 
 def test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval(

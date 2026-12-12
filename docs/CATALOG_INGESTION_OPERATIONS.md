@@ -560,17 +560,36 @@ then every `CATALOG_SYNC_RECOVERY_INTERVAL_SECONDS` (default 60 seconds),
 processing at most `CATALOG_SYNC_RECOVERY_BATCH_SIZE` (default 100) runs.
 Multiple worker replicas are safe because the PostgreSQL recovery operation
 uses `FOR UPDATE SKIP LOCKED`. A transient database error is logged and the
-next pass retries automatically.
+next pass retries automatically. Each successful pass logs
+`Catalog abandoned-run recovery sweep completed`, including a recovered
+count; a zero count is still evidence that the database sweep succeeded.
 
-Use `--dry-run` from the CLI to preview candidates before an operator-triggered
-batch. During rollout, inspect `integrationhub_catalog_abandoned_runs_recovered_total`
-and confirm that recovered runs have failed audit outcomes and no
-`catalog.sync.completed` delivery.
+### Migration 0008 cutover
+
+Migration 0008's check constraint is intentionally strict: processing rows
+must have a lease token and expiry, and terminal rows must have both cleared.
+Pre-0008 API writers do neither. Therefore the migration must not run while
+an old API instance can process catalog sync/replay writes.
+
+1. Pause new catalog sync/replay traffic and drain in-flight requests.
+2. Stop all pre-0008 API instances (or otherwise ensure they cannot resume
+   catalog writes) before running the migration.
+3. Record remaining `processing` rows with read-only queries; do not change
+   them manually. Migration 0008 gives those rows a five-minute grace lease.
+4. Run `alembic upgrade head`, then deploy/restart every API instance and the
+   RQ worker from the same release.
+5. Verify `alembic current` reports `0008_catalog_ingest_lease` and worker
+   logs show the successful sweep message. The checked-in Render Blueprint
+   runs Alembic in `preDeployCommand`; coordinate the maintenance window
+   because that command alone does not stop older API writers.
+6. In staging, complete the expired-run drill described in
+   `docs/CATALOG_INGESTION_RECOVERY.md`; reopen catalog sync/replay only after
+   the API and worker are on the new release.
 
 Do not call this production-operational until all of the following are true:
 1. Alembic reports migration 0008 as current.
 2. The matching API and RQ worker revisions are deployed.
-3. The RQ worker is running and the periodic recovery loop has executed.
+3. The RQ worker is running and the periodic recovery loop is confirmed in logs.
 4. A controlled expired-run recovery drill has been completed against
    PostgreSQL, including confirming that no completion event is emitted.
 
