@@ -430,11 +430,12 @@ bytes or secrets in routine investigations.
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. The ingestion implementation, integration tests, and abandoned-run recovery are included in main. No production
-availability is implied until migration 0008, the matching API/RQ worker
-revision and a controlled recovery drill are complete.
+is not proof that a sync is running. The ingestion implementation, integration tests, and abandoned-run recovery
+are included in main. Production availability is not established until
+migration 0008, the matching API/RQ worker revision, and a controlled recovery
+drill are complete.
 
-## Release handoff checklist
+## Release checklist
 
 Before declaring catalog operations production-ready, verify all of the
 following against the intended release revision and passing tests:

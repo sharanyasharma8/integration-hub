@@ -186,8 +186,7 @@ Restrict database access and define retention/deletion controls before storing
 real partner or customer data. Application logs must never contain secrets,
 authorization headers or complete raw partner payloads.
 
-The merged PR #12 implementation populates per-record audit outcomes and
-exposes a paginated quarantine API.
+The ingestion service records per-record outcomes and exposes a paginated quarantine API.
 
 ## Partner retry and replay
 
@@ -255,8 +254,8 @@ as catalog products, record audit rows and the terminal run status.
 A successful notification intent must not survive rollback of that
 transaction. A transaction-level commit exception is caught and the service attempts to
 persist a failed run and failed record audit outcomes in a separate transaction
-after rolling back catalog/outbox writes. The exact PR #9 CI run 48826983781 passed the corresponding transaction-
-failure regression together with the real Alpha/Beta adapter acceptance.
+after rolling back catalog/outbox writes. PostgreSQL integration tests cover
+this failure path and the Alpha/Beta ingestion flow.
 
 ## Observability
 
@@ -277,17 +276,14 @@ The database-derived gauges query PostgreSQL at scrape time. All labels are
 bounded partner/status/outcome/classification values. No product, merchant,
 store, integration or run IDs or raw error messages are used as labels.
 
-The merged catalog metric formatter uses real newline delimiters and fixes
-the previously identified webhook exposition defect. PR #9's Prometheus text
-parser regression and database reconciliation test passed in exact-head CI
-run 48826983781.
+The metric formatter emits valid Prometheus text. Parser tests verify
+HELP/TYPE metadata and reconcile database-derived values with PostgreSQL.
 
 ## Limitations and next acceptance boundary
 
-The catalog domain, adapters and synchronous ingestion implementation are
-merged into main. The integration acceptance tests run in the main CI workflow; the latest
-CI run 48826983781 passed 303 Python tests, zero skips and 86% coverage, plus
-20 Java tests and the Docker/Ruff/PostgreSQL checks.
+The catalog domain, adapters, synchronous ingestion service, and acceptance
+tests are included in main. CI validates the Python and Java suites, PostgreSQL
+migrations and integration tests, Ruff, and Docker image builds.
 
 The following operational/product limitations remain:
 

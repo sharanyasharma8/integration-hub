@@ -40,7 +40,7 @@ The main workflow runs the Python suite against PostgreSQL and Redis, applies Al
 Main now includes migration 0008, database-backed lease tokens/expiry, a
 heartbeat for live sync/replay requests, fencing on product/failure
 finalization, PostgreSQL SKIP LOCKED recovery, audit reconciliation, a
-controlled CLI, a periodic sweep in the existing RQ worker, and a
+recovery CLI, a periodic sweep in the existing RQ worker, and a
 database-derived recovery metric.
 
 The PostgreSQL tests cover expiry, live heartbeat renewal, fencing after
