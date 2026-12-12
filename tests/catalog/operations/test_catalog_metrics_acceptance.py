@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from hashlib import sha256
 
 from prometheus_client.parser import text_string_to_metric_families
 from sqlalchemy import select
@@ -172,12 +173,46 @@ def test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_web
             )
             db.commit()
 
+            # Seed a terminal recovered run so the recovery gauge is tested with a non-zero value.
+            db.add(
+                CatalogIngestionRun(
+                    integration_id=context.integration.id,
+                    request_idempotency_key="metrics-abandoned-recovered",
+                    partner_schema_version="alpha-v1",
+                    raw_catalog_snapshot={},
+                    payload_hash=sha256(b"").hexdigest(),
+                    status="failed",
+                    error_info={
+                        "partner_type": "alpha",
+                        "retry_count": 0,
+                        "error": {"code": "abandoned_run_recovered"},
+                    },
+                )
+            )
+            db.commit()
+
             response = client.get("/api/v1/metrics")
             assert response.status_code == 200
             # This parser-level assertion detects literal backslash-n separators
             # in custom database-derived metric lines.
             families = list(text_string_to_metric_families(response.text))
             samples = [sample for family in families for sample in family.samples]
+            abandoned_metric_name = "integrationhub_catalog_abandoned_runs_recovered_total"
+            abandoned_samples = [
+                sample for sample in samples if sample.name == abandoned_metric_name
+            ]
+            assert len(abandoned_samples) == 1
+            assert abandoned_samples[0].value == 1
+            abandoned_families = [
+                family
+                for family in families
+                if any(sample.name == abandoned_metric_name for sample in family.samples)
+            ]
+            assert len(abandoned_families) == 1
+            assert abandoned_families[0].type == "gauge"
+            assert abandoned_families[0].documentation == (
+                "Catalog ingestion runs terminalized after their execution lease expired."
+            )
 
             persisted_runs = db.scalars(
                 select(CatalogIngestionRun).where(

@@ -3,11 +3,11 @@
 ## 1. Scope and verified integration status
 
 The latest integrated main commit is
-`f096bbc98794c52210972af04ffc5bf439e18a2a`. It includes the catalog domain
-and integrity migrations 0006/0007/0008, Alpha/Beta adapters, the partner HTTP
-client and its explicitly best-effort timeout behaviour, synchronous catalog
-ingestion, PostgreSQL persistence, retry/replay, completion outbox, catalog
-metrics and lease-backed abandoned-run recovery.
+f33354d356f9dafc502bbb72104fb7673952ff29. It includes the catalog domain
+and integrity migrations 0006/0007, Alpha/Beta adapters, the partner HTTP
+client and its explicitly best-effort timeout behaviour, and the synchronous
+catalog ingestion service/API, PostgreSQL persistence, retry/replay,
+completion outbox and catalog metrics.
 
 **PR #13** (partner timeout budget) merged as
 3d474eae4ae0a6de8b53382e7cf3739584ceeaa7. Exact-head CI
@@ -28,11 +28,9 @@ merged. Its exact final-head CI
 passed 303 Python tests, 86% coverage, zero skips, 20 Java tests, Ruff,
 PostgreSQL and Docker checks.
 
-**PR #15** (abandoned-run recovery) is merged into main as
-`f096bbc98794c52210972af04ffc5bf439e18a2a`. Its exact-head CI
-[48969093285](https://github.com/sharanyasharma8/integration-hub/actions/runs/48969093285)
-passed 314 Python tests, 86% coverage, Ruff, PostgreSQL and Docker checks, plus
-20 Java tests with zero failures/errors/skips.
+**PR #15** adds abandoned-run recovery and is the current open reliability
+candidate. Its exact-head CI is being corrected following initial test
+failures; no passing result is claimed yet.
 
 Alpha and Beta are deterministic simulated partners. No live partner traffic,
 production merchant data, production deployment or production load test is
@@ -168,13 +166,13 @@ The merged catalog ingestion service implements the following workflow:
 7. Product/run history, quarantine, health and bounded metrics expose the
    resulting state.
 
-The catalog sync API remains synchronous. The merged recovery implementation
-adds lease renewal and fencing to live sync/replay requests, plus an
-immediate-and-periodic recovery sweep hosted by the existing RQ worker. The
-sweep is independent of the webhook job queue and uses PostgreSQL
-`FOR UPDATE SKIP LOCKED`; it is not a catalog ingestion worker and does not
-retry partner requests. Target environments must deploy migration 0008 and
-the matching API/RQ worker revision before the recovery feature is available.
+The catalog sync API remains synchronous. PR #15 adds lease renewal and
+fencing to live sync/replay requests, plus an immediate-and-periodic recovery
+sweep hosted by the existing RQ worker. The recovery sweep is independent of
+the webhook job queue and uses PostgreSQL `FOR UPDATE SKIP LOCKED`; it is not a
+catalog ingestion worker and does not retry partner requests. Until PR #15 is
+merged and deployed with migration 0008 and the RQ worker revision, the
+recovery feature is not available in the target environment.
 
 ## 7. Idempotency and duplicate handling
 
@@ -358,9 +356,9 @@ The following operational/product limitations remain:
   traffic, production load test, Render deployment or manual recovery drill is
   claimed.
 
-PR #15 is merged; its exact-head CI run 48969093285 passed 314 Python tests
-at 86% coverage, Ruff, PostgreSQL and Docker checks, and 20 Java tests. The
-target environment still needs migration 0008, the matching API/RQ worker
-revision, confirmation that the periodic recovery loop is running, and a
-controlled PostgreSQL recovery drill.
+PR #15 remains open, but its exact-head CI run 48832043696 passed 314 Python
+tests at 86% coverage, Ruff, PostgreSQL and Docker checks, plus the Java worker
+quality job. After merge, the target environment still needs migration 0008,
+the matching API/RQ worker revision, confirmation that the periodic recovery
+loop is running, and a controlled PostgreSQL recovery drill.
 

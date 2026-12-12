@@ -3,11 +3,11 @@
 ## 1. Current operational boundary
 
 Current integrated main is
-`f096bbc98794c52210972af04ffc5bf439e18a2a`. It includes migrations
-0006/0007/0008, canonical catalog entities, Alpha/Beta adapters, partner
- timeout follow-up, authenticated catalog connection/sync/replay/query routes,
-PostgreSQL record auditing, retry/Retry-After handling, transactional outbox,
-catalog metrics and lease-backed abandoned-run recovery.
+f33354d356f9dafc502bbb72104fb7673952ff29. It includes migrations 0006/0007,
+canonical catalog entities, Alpha/Beta adapters, the partner timeout
+follow-up, authenticated catalog connection/sync/replay/query routes,
+PostgreSQL record auditing, retry/Retry-After handling, transactional outbox
+integration and catalog metrics.
 
 PR #13 merged as 3d474eae4ae0a6de8b53382e7cf3739584ceeaa7; exact-head CI
 run 48825207876 passed. PR #12 merged as
@@ -382,19 +382,18 @@ records are rejected.
 ### Limitations requiring operator awareness
 
 The sync endpoint remains synchronous, and its durable reservation can leave
-a `processing` run when a process terminates before finalization. The recovery
-implementation merged in PR #15 adds lease-based recovery in the existing RQ
-worker: it sweeps expired leases at startup and every 60 seconds by default.
-The feature is present in `main`, but it is not available in a target
-environment until migration 0008 and the matching worker revision are deployed.
-Before that rollout, preserve the run ID and do not assume an old processing
-run will self-recover.
+a `processing` run when a process terminates before finalization. PR #15 adds
+lease-based recovery in the existing RQ worker: it sweeps expired leases at
+startup and every 60 seconds by default. This implementation is not available
+on `main` until PR #15 is merged and deployed with migration 0008 and the
+matching worker revision. Before that rollout, preserve the run ID and do not
+assume an old processing run will self-recover.
 
 The transaction-failure audit/counter regression passed in the current
 integrated Account 3 CI. Account 4's no-run health regression, real Alpha/Beta end-to-end tests,
 transaction rollback and Prometheus parser/database reconciliation passed in
 exact-head PR #9 CI run 48826983781. PR #15's recovery tests passed in exact-head
-CI run 48969093285. CI is not production operational acceptance.
+CI run 48832043696. Branch CI is not production operational acceptance.
 
 
 
@@ -483,10 +482,11 @@ bytes or secrets in routine investigations.
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. The ingestion implementation, Account 4
-acceptance layer and PR #15 abandoned-run recovery are merged. No production
-availability is implied until migration 0008, the matching API/RQ worker
-revision and a controlled recovery drill are complete.
+is not proof that a sync is running. The ingestion implementation and Account 4 acceptance layer are merged. PR
+#15's abandoned-run recovery implementation has passed exact-head CI but
+remains open and unmerged. No production availability is implied until
+migration 0008, the matching API/RQ worker revision and a controlled recovery
+drill are complete.
 
 ## 10. Release handoff checklist
 

@@ -33,7 +33,7 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Latest integrated main commit: `f096bbc98794c52210972af04ffc5bf439e18a2a`.
+- Latest integrated main commit: `f33354d356f9dafc502bbb72104fb7673952ff29`.
 - PR #13 timeout follow-up is merged; exact-head CI
   [48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
   passed both configured workflow jobs.
@@ -51,21 +51,19 @@ best-effort partner timeout support, catalog routes and orchestration,
 PostgreSQL persistence/audit, retry/replay, outbox integration, catalog
 metrics and end-to-end acceptance.
 
-## Abandoned-run recovery (merged in PR #15)
+## Abandoned-run recovery candidate
 
-Main now includes migration 0008, database-backed lease tokens/expiry, a
-heartbeat for live sync/replay requests, fencing on product/failure
-finalization, PostgreSQL SKIP LOCKED recovery, audit reconciliation, a
-controlled CLI, a periodic sweep in the existing RQ worker, and a
-database-derived recovery metric.
+The separate branch `feat/catalog-abandoned-run-recovery` adds migration 0008,
+database-backed lease tokens/expiry, a heartbeat for live sync/replay requests,
+fencing on product/failure finalization, PostgreSQL SKIP LOCKED recovery, audit
+reconciliation, a controlled CLI, and a database-derived recovery metric.
 
-The PostgreSQL tests cover expiry, live heartbeat renewal, fencing after
+Its PostgreSQL tests cover expiry, live heartbeat renewal, fencing after
 recovery, concurrent recovery workers, partial/missing audit reconciliation,
 idempotency reuse, false completion-outbox prevention, dry-run and transaction
-rollback. Exact-head PR CI run 48969093285 passed 314 Python tests with 86%
-coverage, Ruff, PostgreSQL and Docker checks, plus 20 Java tests with zero
-failures/errors/skips. The squash merge is main commit
-`f096bbc98794c52210972af04ffc5bf439e18a2a`.
+rollback. Exact-head CI run 48832043696 passed 314 Python tests with 86%
+coverage, Ruff, PostgreSQL and Docker checks, plus the Java worker quality job.
+The PR remains open and these results are branch evidence, not mainline evidence.
 
 ## Account 4 integrated acceptance
 
