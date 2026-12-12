@@ -1,6 +1,6 @@
 # IntegrationHub — UAT and Requirements Traceability
 
-## 1. Purpose
+## Purpose
 
 This matrix traces product objectives into requirements, user stories, acceptance scenarios, automated test evidence and acceptance status.
 
@@ -11,7 +11,7 @@ It separates:
 
 A passing CI run is not UAT. No actual business-user UAT execution record was identified in the reviewed repository.
 
-## 2. Status definitions
+## Status definitions
 
 | Status | Meaning |
 |---|---|
@@ -25,19 +25,15 @@ A passing CI run is not UAT. No actual business-user UAT execution record was id
 
 Do not assign PASS based only on the existence of a test file or source implementation.
 
-## 3. Repository baseline and CI evidence
+## Repository baseline and CI evidence
 
-**Baseline:** main commit b1f7d28a7f64df2466926eceb518208e66f7b2ef.
+The main CI workflow runs compilation, Ruff, deployment-configuration checks, Python and Java image builds, Alembic migrations, historical payload backfill checks, and the Python suite against PostgreSQL and Redis services.
 
-**Main CI run:** [GitHub Actions run #47823907880](https://github.com/sharanyasharma8/integration-hub/actions/runs/47823907880) completed successfully on main commit b1f7d28a7f64df2466926eceb518208e66f7b2ef. The workflow ran compilation, Ruff, Render Blueprint and Docker Compose validation, Python and Java Docker image builds, Alembic migrations, the 501-row payload backfill check, and the Python suite against disposable PostgreSQL 16 and Redis 7 services. The job reported 77 passed Python tests, 10 warnings and 73% Python line coverage; the Java job ran 20 tests with no failures or skips.
+This establishes automated code and integration-test results. It does not establish customer UAT, production deployment, receiver compatibility, sustained throughput, an infrastructure outage drill, external security certification, or business sign-off.
 
-**What this establishes:** configured automated pipeline passed on that commit, including unit and database/Redis integration tests.
+See the [CI workflow](../../.github/workflows/ci.yml) and [tests directory](../../tests/).
 
-**What this does not establish:** real customer UAT, production deployment, receiver compatibility, sustained throughput, a real Redis/worker outage drill, external security certification or business sign-off.
-
-See [CI workflow](../../.github/workflows/ci.yml) and [tests directory](../../tests/).
-
-## 4. Requirements-to-test traceability matrix
+## Requirements-to-test traceability matrix
 
 Observed outcome is limited to automated coverage identifiable in main. UAT status remains NOT EXECUTED for every row because no UAT execution record was found.
 
@@ -59,16 +55,16 @@ Observed outcome is limited to automated coverage identifiable in main. UAT stat
 | Liveness/readiness/metrics auth (FR-13) | US-13 | Liveness works without dependencies; readiness reports unhealthy safely; production metrics require token | [test_health.py](../../tests/test_health.py), [test_metrics_auth.py](../../tests/test_metrics_auth.py), [test_rate_limit.py](../../tests/test_rate_limit.py) | Automated coverage exists for selected health/auth/fail-closed conditions | No record | NOT EXECUTED |
 | Worker/Redis recovery (FR-14) | US-14 | Worker/Redis interruption leaves work durable and restarted dispatcher republishes eligible work | Outbox enqueue-failure tests and [test_redis_integration.py](../../tests/test_redis_integration.py) atomic counter test | Component-level evidence only; real process interruption and recovery not covered | No record | NOT EXECUTED |
 
-## 5. Supplemental automated tests now in main — not UAT evidence
+## Supplemental automated tests — not UAT evidence
 
-These additions were integrated through [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6):
+The main test suite includes:
 
 - `tests/test_api_key_security.py` exercises API-key hashing, owner checks, authentication binding, revoked-key rejection and disabled-integration rejection using in-memory repository fakes.
 - `tests/test_webhook_payload_body.py` exercises the Python delivery worker against PostgreSQL and a controlled HTTP stub. It checks successful delivery, byte-identical request/HMAC behaviour, a retryable HTTP 503 that creates a next attempt transactionally, and a permanent HTTP 400 that does not schedule an automatic retry.
 - `tests/test_webhook_encryption.py` covers Fernet and AES-GCM write/read behaviour, webhook-bound AAD, key-ID rotation and fail-closed malformed/tampered envelope handling.
 
 The API-key tests use fakes; the worker-outcome tests use PostgreSQL and stubbed outbound HTTP. These results establish automated code-path evidence, not a real external HTTPS receiver test, Render deployment, process-kill recovery drill, production rollback, or UAT sign-off. UAT remains NOT EXECUTED until a tester records an actual run in a controlled environment.
-## 6. UAT execution record template
+## UAT execution record template
 
 No actual UAT execution record was present in the reviewed repository. Complete the following only when a real tester executes a scenario in a controlled environment.
 
@@ -91,7 +87,7 @@ No actual UAT execution record was present in the reviewed repository. Complete 
 
 Never store raw API keys, JWTs, signing secrets, passwords, full sensitive payloads or unredacted environment variables in UAT evidence.
 
-## 7. Suggested UAT scenarios
+## Suggested UAT scenarios
 
 | UAT ID | Scenario | Expected result | Required evidence |
 |---|---|---|---|
@@ -112,7 +108,7 @@ Never store raw API keys, JWTs, signing secrets, passwords, full sensitive paylo
 
 All suggested UAT scenarios remain **NOT EXECUTED** until their execution records are completed.
 
-## 8. Release traceability rules
+## Release traceability rules
 
 1. Source implementation, automated test result, live operational result and UAT result must be separate evidence fields.
 2. Link to exact test names rather than merely listing a test directory.
@@ -122,7 +118,7 @@ All suggested UAT scenarios remain **NOT EXECUTED** until their execution record
 6. A requirement is not accepted solely because an endpoint returns HTTP 2xx; verify persisted state and downstream behaviour where required.
 7. Redact credentials and sensitive payload data from all evidence.
 
-## 9. Known traceability gaps
+## Known traceability gaps
 
 - Main includes service tests for API-key ownership, authentication, and revoked-key rejection; full rotation-route UAT remains unexecuted.
 - Direct tests for webhook creation/deactivation and delivery-history/manual-retry endpoints were not identified on main.

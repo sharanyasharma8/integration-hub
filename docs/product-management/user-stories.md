@@ -381,6 +381,7 @@ Acceptance criteria define intended observable behaviour. A criterion is not UAT
 - Any unexecuted UAT scenario remains NOT EXECUTED, even if related unit or integration tests pass.
 - Proposed improvements must not be described as implemented.
 
-## Test inventory and PR boundary
+## Test inventory and evidence limits
 
-Main contains the API-key service tests and PostgreSQL-backed worker outcome tests integrated through [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6). The former [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) was superseded and closed; its old fake-only delivery test module was not copied because the main-branch PostgreSQL-backed tests provide stronger worker-state coverage. Live receiver, deployment and UAT results remain separate evidence requirements.
+The main test suite includes API-key service security tests and PostgreSQL-backed worker outcome tests. Live receiver validation, deployment, process-interruption drills, and UAT results remain separate evidence requirements.
+

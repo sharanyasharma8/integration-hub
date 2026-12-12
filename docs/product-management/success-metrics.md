@@ -1,6 +1,6 @@
 # IntegrationHub — Product Success Metrics
 
-## 1. Purpose and measurement principles
+## Purpose and measurement principles
 
 This document defines product KPIs for webhook delivery reliability and operational experience.
 
@@ -11,7 +11,7 @@ The repository records per-attempt delivery state and duration, and the metrics 
 
 No production KPI values, service-level objective or customer outcome is claimed. Numeric targets must be set only after an agreed workload and measured baseline exist.
 
-## 2. Measurement entities
+## Measurement entities
 
 ### Delivery attempt
 
@@ -33,7 +33,7 @@ A FAILED row may be an intermediate attempt that has a subsequent pending automa
 
 For rates, define the cohort using the first attempt's created_at within the reporting window, then evaluate the chain's latest known outcome at the reporting cutoff. State timezone, filters, included webhooks and cutoff time for each report.
 
-## 3. KPI definitions
+## KPI definitions
 
 ### KPI-01 — Delivery success rate
 
@@ -187,7 +187,7 @@ For each reporting window, publish oldest due pending age and optionally p50/p95
 
 **Limitations:** EXHAUSTED can mean retry limit reached or terminal condition such as destination-policy or secret-decryption failure. Segment by error category before interpreting the rate.
 
-## 4. Existing instrumentation inventory
+## Existing instrumentation inventory
 
 | Current metric / field | Measurement | Implementation | Interpretation boundary |
 |---|---|---|---|
@@ -201,7 +201,7 @@ For each reporting window, publish oldest due pending age and optionally p50/p95
 
 In production, the metrics endpoint requires X-Metrics-Token. Metrics and logs must not expose raw API keys, JWTs, signing secrets or sensitive payloads.
 
-## 5. Proposed instrumentation backlog
+## Proposed instrumentation backlog
 
 | ID | Change | Why required | Validation |
 |---|---|---|---|
@@ -212,7 +212,7 @@ In production, the metrics endpoint requires X-Metrics-Token. Metrics and logs m
 | MET-05 | Incident start/restored/backlog-cleared events | Measure service and backlog recovery | Run controlled Redis and worker interruption drills |
 | MET-06 | Alert rules and thresholds | Convert measurements into operator action | Test alert firing and recovery with controlled state |
 
-## 6. Reporting and interpretation rules
+## Reporting and interpretation rules
 
 - State reporting window, timezone, environment and webhook cohort.
 - Use logical delivery chains for success/failure/exhaustion rates; use attempt rows only for attempt-level metrics.
@@ -224,7 +224,7 @@ In production, the metrics endpoint requires X-Metrics-Token. Metrics and logs m
 - Show missing or unobserved values as unavailable, not zero.
 - Do not claim a target is achieved until measurement is collected and compared to an approved target.
 
-## 7. Target approval
+## Target approval
 
 No numeric success-rate, latency, queue-age or recovery-time target is approved in the current repository. Recommended sequence:
 

@@ -1,12 +1,12 @@
 # IntegrationHub — Prioritised Product Backlog and Roadmap
 
-## 1. Purpose
+## Purpose
 
 This backlog organises current IntegrationHub capabilities and proposed improvements by business value, urgency, dependency and technical risk.
 
 It is a portfolio planning artefact, not a record of a professional Jira/Rally installation or historical sprint plan. No historical delivery dates, team capacity or delivery estimates are inferred.
 
-## 2. Prioritisation method
+## Prioritisation method
 
 MoSCoW is the primary priority label:
 - **Must:** necessary to preserve the core integration/delivery contract or close a material security/reliability gap.
@@ -16,7 +16,7 @@ MoSCoW is the primary priority label:
 
 Business value, urgency and technical risk use qualitative High/Medium/Low assessments, not measured customer research. Dependencies and effort are relative S/M/L, not engineering estimates.
 
-## 3. Current main-branch baseline — implemented capabilities
+## Current implemented capabilities
 
 “Implemented” means the feature is present in main. It does not mean every journey passed UAT or production acceptance.
 
@@ -31,13 +31,13 @@ Business value, urgency and technical risk use qualitative High/Medium/Low asses
 | PB-07 | Automatic retries with bounded backoff and attempt records | High | High | High | PB-05, PB-06 | M | Implemented; retry-policy tests plus PostgreSQL-backed worker tests for retryable 503 and permanent 400 outcomes |
 | PB-08 | Delivery history and manual retry endpoint | High | Medium | Medium | PB-07 | M | Implemented; direct endpoint tests/UAT not identified |
 | PB-09 | Health/readiness, request metrics and selected delivery measurements | Medium | High | Medium | PostgreSQL, Redis, Prometheus client | M | Implemented; queue depth/status counts/average duration exist, broader KPIs do not |
-| PB-10 | CI with PostgreSQL 16 and Redis 7, migrations, lint, build and tests | High | High | Medium | GitHub Actions | M | Implemented; main run #47823907880 passed 77 Python tests and 20 Java tests |
+| PB-10 | CI with PostgreSQL 16 and Redis 7, migrations, lint, build and tests | High | High | Medium | GitHub Actions | M | Implemented; CI runs Python and Java tests, database migrations, lint, and image builds |
 
 ### Evidence note
 
-Current main workflow run [#47823907880](https://github.com/sharanyasharma8/integration-hub/actions/runs/47823907880) completed successfully on the reviewed main commit. The Python job reported 77 passed tests and 73% line coverage; the Java job reported 20 passing tests. The migration job verified 501 historical payload rows across the 500-row batch boundary plus one legacy insert. This is automated CI evidence, not UAT, production load testing, live receiver acceptance or a security certification.
+The main CI workflow runs the Python suite against PostgreSQL and Redis, verifies migrations and historical backfills, runs Ruff, builds the production image, and runs the Java worker tests and image build. CI results are automated evidence, not UAT, production load testing, live receiver acceptance, or a security certification.
 
-## 4. Open or incomplete evidence items
+## Open or incomplete evidence items
 
 | ID | Item | Value / urgency / risk | Dependency | Priority | Current state |
 |---|---|---|---|---|---|
@@ -49,7 +49,7 @@ Current main workflow run [#47823907880](https://github.com/sharanyasharma8/inte
 | PB-17 | Perform real webhook encryption-key rotation drill | High / Medium / High | Test environment and active/previous Fernet keys | Should | Unit-level rotation tests exist; deployment-level evidence not identified |
 | PB-18 | Record UAT for core user journeys | Medium / Medium / Low | Test scenarios and controlled environment | Should | UAT not executed; no UAT record identified |
 
-## 5. Proposed product improvements
+## Proposed product improvements
 
 | ID | Improvement | Consumer/operational value | Urgency | Technical risk | Dependencies | Relative effort | Priority |
 |---|---|---|---|---|---|---|---|
@@ -64,7 +64,7 @@ Current main workflow run [#47823907880](https://github.com/sharanyasharma8/inte
 | PB-27 | Add receiver-facing verification and deduplication example | Medium | Medium | Low | Documentation and sample receiver | S | Could |
 | PB-28 | Add controlled load and failure testing with explicit limits | High | Medium | High | Repeatable staging environment and workload profile | L | Should |
 
-## 6. Prioritisation rationale
+## Prioritisation rationale
 
 ### Must
 
@@ -87,7 +87,7 @@ Finer API scopes, key expiry and receiver sample code could improve usability/se
 - Production SLO or availability guarantee without measured evidence.
 - Full customer support or incident-management product.
 
-## 7. Delivery roadmap
+## Delivery roadmap
 
 The roadmap is dependency-based and contains no invented calendar commitments.
 
@@ -100,9 +100,9 @@ The roadmap is dependency-based and contains no invented calendar commitments.
 | Phase 4 — Operational maturity | Add alerting/dashboard and controlled workload testing | PB-23, PB-28 | Alert tests and workload results recorded; limits/runbooks updated |
 | Phase 5 — Optional expansion | Improve receiver onboarding and credential permissions/lifecycle | PB-25 to PB-27 | Product decision and compatibility plan approved |
 
-## 8. Dependencies and sequencing
+## Dependencies and sequencing
 
-1. The former PR #1 test proposal has been superseded; main includes service-level API-key security tests and PostgreSQL-backed delivery-worker outcome tests. Keep live receiver, cutover, rollback and UAT evidence separate.
+1. Main includes service-level API-key security tests and PostgreSQL-backed delivery-worker outcome tests. Keep live receiver, cutover, rollback and UAT evidence separate.
 2. API-key and delivery-worker test gaps should be closed before final product acceptance.
 3. Live receiver and infrastructure recovery tests require PostgreSQL, Redis, a separate worker and a controlled HTTPS receiver.
 4. Delivery-chain metrics require a precise definition keyed by webhook_id and event_id. Counting attempt rows as logical events would overstate delivery volume and distort outcome rates.
@@ -110,7 +110,7 @@ The roadmap is dependency-based and contains no invented calendar commitments.
 6. p50/p95 metrics require retained individual duration observations or a suitable histogram; the current aggregate average is insufficient.
 7. Recovery-time measurement requires an outage-start event and service-restored event; neither is stored as a dedicated measurement in the current delivery model.
 
-## 9. Backlog governance
+## Backlog governance
 
 For every future backlog change, record why the item matters to a defined user/outcome, whether it changes an API or delivery contract, dependencies and migration impact, security/reliability risk, measurable acceptance criteria and the type of evidence required.
 

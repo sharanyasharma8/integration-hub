@@ -1,6 +1,6 @@
 # IntegrationHub — Product Risk, Dependency and Issue Register
 
-## 1. Assessment basis
+## Assessment basis
 
 This register describes product, security, operational and dependency risks identified from the reviewed code and documentation.
 
@@ -16,7 +16,7 @@ Severity convention:
 
 Owner roles are proposed responsibility assignments, not named or formally assigned people.
 
-## 2. Risk register
+## Risk register
 
 | ID | Risk / trigger | Likelihood | Impact | Severity | Existing mitigation evidenced in main | Residual risk / limitation | Proposed mitigation / detection | Proposed owner | Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -35,7 +35,7 @@ Owner roles are proposed responsibility assignments, not named or formally assig
 | R-13 | Sensitive values leak through logs, metrics, screenshots or evidence | Low/Medium | High | High | Request IDs and credential redaction; separate metrics token; bounded response-body capture | New log fields or support procedures could expose keys, tokens, payload data or secrets | Add redaction regression tests for new fields; restrict access and retention; redact support/UAT evidence | Security/platform maintainer | Open — controls implemented; ongoing review required |
 | R-14 | Deployment topology is applied without understanding cost or service requirements | Medium | Medium | Medium | README and Render runbook state that full Blueprint uses paid persistent services and is not a free-tier topology | Deployment has not been run from the reviewed repository change; pricing and environment configuration require dashboard review | Require cost, secret, backup and deployment-smoke-test review before applying | Product owner / platform operator | Open — documentation present; deployment not evidenced |
 
-## 3. Dependency register
+## Dependency register
 
 | Dependency | Product impact if unavailable | Current handling | Evidence | Proposed owner |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ Owner roles are proposed responsibility assignments, not named or formally assig
 | Fernet encryption keys | Existing signing secrets may be unreadable | Active/previous key support and rotation command | [Secret utility](../../app/utils/webhook_secrets.py), [security guide](../SECURITY.md) | Security/platform maintainer |
 | GitHub Actions | Automated quality/test feedback unavailable | Workflow defined; local test command remains available | [CI workflow](../../.github/workflows/ci.yml) | Repository maintainer |
 
-## 4. Known issues and evidence gaps
+## Known issues and evidence gaps
 
 1. **No production deployment evidence:** README states Render deployment has not been run from the reviewed repository change.
 2. **No actual UAT evidence:** no completed UAT record or business sign-off is present.
@@ -57,7 +57,7 @@ Owner roles are proposed responsibility assignments, not named or formally assig
 6. **No approved SLO:** availability, success-rate and latency targets have not been approved from measured operational data.
 7. **No backup-restore evidence:** operational guidance recommends backups, but a restore result is not recorded.
 
-## 5. Review cadence and change control
+## Review cadence and change control
 
 Review this register when a material delivery, credential or tenancy change is proposed; a new failure mode is discovered; a mitigation is implemented and independently checked; a deployment/recovery drill reveals a gap; or new metrics/alerts change detection capability.
 

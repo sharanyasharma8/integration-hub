@@ -1,16 +1,16 @@
 # IntegrationHub — Product Requirements Document
 
-## 1. Purpose and evidence boundary
+## Purpose and evidence boundary
 
 This PRD describes the product represented by the repository's current implementation. It converts the implemented API and delivery workflow into product requirements while separating verified repository behaviour from proposed improvements.
 
-**Repository baseline:** main at commit b1f7d28a7f64df2466926eceb518208e66f7b2ef, reviewed 7 December 2026.
+**Implementation status:** The main branch contains the authentication, integration, webhook, catalog, and worker capabilities described below. The CI workflow validates Python and Java tests, PostgreSQL migrations and integration behaviour, lint, and runtime image builds.
 
-**Automated verification:** [GitHub Actions run #47823907880](https://github.com/sharanyasharma8/integration-hub/actions/runs/47823907880) completed successfully on this main commit. The Python job reported 77 passed tests and 73% line coverage; the Java job ran 20 tests with no failures or skips. CI also verified the 501-row payload backfill and built the Python and Java runtime images. This is automated CI evidence only, not customer research, UAT, a penetration test, load test or proof of production deployment.
+This is automated engineering evidence, not customer research, UAT, a penetration test, a load test, or proof of production deployment.
 
 The product problem and personas below are a design hypothesis derived from the system's scope. No external customer interviews, market sizing, paid customer usage or production outcome data are represented.
 
-## 2. Product overview
+## Product overview
 
 IntegrationHub is an API-based backend integration platform. It allows an authenticated user to create an integration, issue machine credentials scoped to that integration, register webhook subscriptions, and accept events from an integration client. The platform persists delivery intent in PostgreSQL, dispatches pending work through a recoverable outbox to Redis/RQ, sends signed HTTP requests, and retains delivery-attempt records.
 
@@ -23,7 +23,7 @@ The product is organised around four capabilities:
 
 The repository exposes a REST API with generated OpenAPI documentation. It does not establish a separate customer-facing web dashboard.
 
-## 3. Problem statement
+## Problem statement
 
 **Product problem hypothesis:** teams connecting independent services need a controlled way to register event destinations, authenticate machine clients, receive signed event notifications, and investigate delivery failures. Implementing these concerns independently in every integration can produce inconsistent credential handling, fragile delivery logic, duplicate-processing risks and limited operational visibility.
 
@@ -31,7 +31,7 @@ IntegrationHub addresses this hypothesis by centralising integration ownership, 
 
 This is a product hypothesis based on the repository's design. It is not a claim that customer discovery has validated demand or quantified time/cost savings.
 
-## 4. Target users and personas
+## Target users and personas
 
 | Persona | Primary need | Product interaction | Expected value |
 |---|---|---|---|
@@ -43,7 +43,7 @@ This is a product hypothesis based on the repository's design. It is not a claim
 
 These are intended product roles, not externally assigned customers or named owners.
 
-## 5. Product objectives
+## Product objectives
 
 ### Primary objectives
 
@@ -67,7 +67,7 @@ These are intended product roles, not externally assigned customers or named own
 - A production availability, throughput or latency SLA.
 - A general-purpose event broker or arbitrary workflow engine.
 
-## 6. Product workflow
+## Product workflow
 
 1. A user registers or logs in and obtains JWT access credentials.
 2. The user creates an integration. Integrations are queried and mutated within that user's ownership boundary.
@@ -80,7 +80,7 @@ These are intended product roles, not externally assigned customers or named own
 9. A 2xx response is recorded as success. Retryable failures create a subsequent attempt row with the same event ID and a scheduled retry time. Non-retryable or exhausted attempts are recorded without another automatic retry.
 10. The owner can inspect delivery history and request a manual retry for a failed or exhausted delivery.
 
-## 7. Functional requirements
+## Functional requirements
 
 Status meanings:
 - **Implemented in main:** corresponding application logic and API/model paths exist on the reviewed main branch.
@@ -102,9 +102,9 @@ Status meanings:
 | FR-11 | Delivery inspection | Owners can retrieve paginated delivery-attempt history for a webhook | [Webhook routes](../../app/routes/v1/webhooks.py), [repository](../../app/repositories/webhook_repository.py), [model](../../app/models/webhook_delivery.py) | Implemented; direct endpoint acceptance coverage limited |
 | FR-12 | Manual retry | Owners can request another delivery for an attempt in FAILED or EXHAUSTED state | [Webhook service](../../app/services/webhook_service.py), [routes](../../app/routes/v1/webhooks.py) | Implemented; dedicated endpoint test not identified on main |
 | FR-13 | Health and operational visibility | Liveness/readiness and token-protected metrics expose process/dependency and selected delivery measurements | [Health routes](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [metric definitions](../../app/core/metrics.py) | Implemented; measurement coverage partial |
-| FR-14 | Recovery and safe operations | Pending intents remain in PostgreSQL; stale queue/processing leases can be cleared for redispatch when the dispatcher is running | [Outbox dispatcher](../../app/workers/outbox_dispatcher.py), [operations guide](../OPERATIONS.md) | Implemented; full worker-kill/restart acceptance remains unverified |
+| FR-14 | Recovery and safe operations | Pending intents remain in PostgreSQL; stale queue/processing leases can be cleared for redispatch when the dispatcher is running | [Outbox dispatcher](../../app/workers/outbox_dispatcher.py), [operations guide](../operations.md) | Implemented; full worker-kill/restart acceptance remains unverified |
 
-## 8. Non-functional requirements
+## Non-functional requirements
 
 | Area | Requirement | Current control / evidence | Remaining acceptance need |
 |---|---|---|---|
@@ -123,7 +123,7 @@ Status meanings:
 
 Numeric performance, availability and delivery targets are not invented. They require a measured baseline and an explicitly approved product target.
 
-## 9. Security and delivery semantics
+## Security and delivery semantics
 
 ### Credential boundaries
 
@@ -151,7 +151,7 @@ The current default configuration sets maximum retry attempts to 5, base delay t
 
 Retryable HTTP statuses are 408, 425, 429 and 5xx. Network and temporary DNS resolution failures are retryable. Other HTTP 4xx responses and redirects are not automatically retried. Delay uses exponential growth with bounded random jitter. These are configurable defaults, not a delivery-time guarantee.
 
-## 10. Product constraints and dependencies
+## Product constraints and dependencies
 
 - PostgreSQL is the durable store for users, integrations, keys, webhooks and delivery attempts.
 - Redis/RQ transports work to a separate worker process; Redis is not the durable source of delivery intent.
@@ -162,7 +162,7 @@ Retryable HTTP statuses are 408, 425, 429 and 5xx. Network and temporary DNS res
 - The checked-in Render Blueprint uses paid resources. The repository README states that deployment has not been performed from the reviewed change.
 - No customer-facing UI, enterprise tenant layer, support process or production operating history is evidenced.
 
-## 11. Product acceptance criteria
+## Product acceptance criteria
 
 The product baseline is acceptable for a technical portfolio demonstration when:
 1. An authenticated user can create and manage only their own integrations.
@@ -177,7 +177,7 @@ The product baseline is acceptable for a technical portfolio demonstration when:
 10. Automated tests and operational checks pass for the relevant implementation paths.
 11. UAT, live deployment, load testing and operational recovery claims are made only when their own evidence exists.
 
-## 12. Limitations and open product questions
+## Limitations and open product questions
 
 - No external user research or validated demand evidence is included.
 - No production deployment or receiver compatibility report is established by the reviewed repository state.
@@ -190,7 +190,7 @@ The product baseline is acceptable for a technical portfolio demonstration when:
 - Main now includes API-key service security tests and PostgreSQL-backed delivery-worker tests for success, retryable 503 and permanent 400 outcomes. The outbound receiver is mocked in those tests; live external receiver acceptance and route-level UAT remain unverified.
 - No formal UAT execution records were identified.
 
-## 13. Source evidence index
+## Source evidence index
 
 | Product area | Primary implementation and evidence |
 |---|---|
@@ -200,10 +200,10 @@ The product baseline is acceptable for a technical portfolio demonstration when:
 | Delivery persistence and idempotency | [Repository](../../app/repositories/webhook_repository.py), [delivery model](../../app/models/webhook_delivery.py) |
 | Outbox and worker | [Dispatcher](../../app/workers/outbox_dispatcher.py), [delivery job](../../app/workers/webhook_delivery_job.py), [worker](../../app/workers/worker.py) |
 | URL safety and secret encryption | [URL safety](../../app/utils/url_safety.py), [pinned HTTP](../../app/utils/pinned_http.py), [secret utility](../../app/utils/webhook_secrets.py) |
-| Operations and metrics | [Operations guide](../OPERATIONS.md), [health route](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [security guide](../SECURITY.md) |
+| Operations and metrics | [Operations guide](../OPERATIONS.md), [health route](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [security guide](../security.md) |
 | Automated testing | [CI workflow](../../.github/workflows/ci.yml), [tests](../../tests/) |
-| Additional API-key and delivery-worker tests | Integrated into main through [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6); former [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) is superseded and closed |
+| API-key and delivery-worker tests | Covered by service-level security tests and PostgreSQL-backed worker outcome tests in the main test suite |
 
-## 14. Change control
+## Change control
 
 This document describes the reviewed main-branch baseline. Requirements marked proposed or evidence-limited must be updated only after the relevant code, tests or operational evidence is accepted. Do not change status based solely on a documentation edit or a passing source-only check.

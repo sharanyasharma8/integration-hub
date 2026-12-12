@@ -1,17 +1,17 @@
-# IntegrationHub Product Management Case Study
+# Product documentation
 
-This folder documents the product-management view of IntegrationHub. It complements the application and operational documentation rather than replacing it.
+This folder describes the product requirements, user stories, priorities, risks, and success measures for IntegrationHub.
 
 ## Documents
 
 | Document | Purpose |
 |---|---|
-| [PRD.md](PRD.md) | Product problem hypothesis, target users, objectives, requirements, workflow, constraints and acceptance criteria |
-| [USER_STORIES.md](USER_STORIES.md) | User stories and testable acceptance criteria tied to actual API routes and services |
-| [PRODUCT_BACKLOG.md](PRODUCT_BACKLOG.md) | MoSCoW-prioritised backlog, evidence gaps, dependencies and phased roadmap |
-| [UAT_TRACEABILITY.md](UAT_TRACEABILITY.md) | Requirement-to-story-to-test traceability and UAT status |
-| [RISK_REGISTER.md](RISK_REGISTER.md) | Product, security, operational and dependency risks with existing and proposed mitigations |
-| [SUCCESS_METRICS.md](SUCCESS_METRICS.md) | KPI definitions, formulas, sources, current instrumentation and proposed targets |
+| [Product requirements](prd.md) | Product problem hypothesis, target users, objectives, requirements, workflow, constraints and acceptance criteria |
+| [User stories](user-stories.md) | User stories and testable acceptance criteria tied to actual API routes and services |
+| [Product backlog](product-backlog.md) | MoSCoW-prioritised backlog, evidence gaps, dependencies and phased roadmap |
+| [UAT traceability](uat-traceability.md) | Requirement-to-story-to-test traceability and UAT status |
+| [Risk register](risk-register.md) | Product, security, operational and dependency risks with existing and proposed mitigations |
+| [Success metrics](success-metrics.md) | KPI definitions, formulas, sources, current instrumentation and proposed targets |
 
 ## How to use this folder
 
@@ -27,9 +27,9 @@ This folder documents the product-management view of IntegrationHub. It compleme
 The product documents refer to the implementation and operational sources of truth:
 
 - [Repository README](../../README.md)
-- [Operations guide](../OPERATIONS.md)
-- [Security and threat model](../SECURITY.md)
-- [Render deployment runbook](../RENDER_DEPLOYMENT.md)
+- [Operations guide](../operations.md)
+- [Security and threat model](../security.md)
+- [Render deployment runbook](../render-deployment.md)
 - [Application routes](../../app/routes/v1/)
 - [Services](../../app/services/)
 - [Workers](../../app/workers/)
@@ -48,10 +48,8 @@ Technical documentation remains authoritative for endpoint mechanics, environmen
 - Numeric performance targets are not invented where no approved SLO or measured production baseline exists.
 - Delivery is at least once, not exactly once. Receiver-side deduplication remains part of the integration contract.
 
-## Baseline reviewed
+## Current evidence
 
-- Main commit: b1f7d28a7f64df2466926eceb518208e66f7b2ef.
-- Main CI run: [#47823907880](https://github.com/sharanyasharma8/integration-hub/actions/runs/47823907880), successful on main commit b1f7d28a7f64df2466926eceb518208e66f7b2ef; 77 Python tests passed; 73% Python line coverage; 20 Java tests passed. The workflow also verified the 501-row payload backfill and built both runtime images.
-- [PR #6](https://github.com/sharanyasharma8/integration-hub/pull/6) integrated API-key service security tests, PostgreSQL-backed worker outcome tests, and Python AES-GCM dual-read/rotation support. The former [PR #1](https://github.com/sharanyasharma8/integration-hub/pull/1) was superseded and closed after its useful coverage was integrated or replaced.
+The main branch contains the application, integration, webhook, catalog, and recovery implementations described in these documents. The CI workflow runs Python tests against PostgreSQL and Redis, validates migrations and backfills, runs Ruff, builds the application image, and verifies the Java worker. Automated tests are not customer UAT or production acceptance.
 
-This documentation is an evidence-backed product case study of the repository. It does not represent external customer research, a deployed production service, formal UAT, a certified security assessment or professional project-management tool history.
+
