@@ -11,7 +11,9 @@ from app.core.database import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Alembic may be invoked from the application/test process. Preserve
+    # already-configured loggers (including worker and pytest capture handlers).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # ConfigParser treats '%' as interpolation syntax; escape percent-encoded
 # credential characters before placing a Render DATABASE_URL in alembic.ini.
