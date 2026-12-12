@@ -103,7 +103,7 @@ Required delivery fields for Java processing:
 - lease_token, lease_expires_at
 - response and delivery-result fields as required for completion
 
-Use JDBC with explicit SQL and transactions. Claim and result updates must preserve the lease-token fencing contract documented in DELIVERY_LEASES.md. Do not hold a transaction open while making an HTTP request.
+Use JDBC with explicit SQL and transactions. Claim and result updates must preserve the lease-token fencing contract documented in delivery-leases.md. Do not hold a transaction open while making an HTTP request.
 
 ## Acceptance gate before Java migration
 

@@ -51,11 +51,11 @@ docker compose logs -f api worker
 5. For destination rejections, verify the target uses HTTPS in production and resolves only to globally routable A/AAAA addresses.
 6. If a receiver may have processed an event despite a timeout, search its records using X-IntegrationHub-Event-ID before manually replaying.
 
-A delivery row that remains pending beyond the processing lease should be redispatched by the outbox polling loop. Explicit worker leases use a fresh lease_token as a fencing value. An expired worker cannot overwrite a later worker's state or create a retry after a takeover. See DELIVERY_LEASES.md for the claim and recovery rules.
+A delivery row that remains pending beyond the processing lease should be redispatched by the outbox polling loop. Explicit worker leases use a fresh lease_token as a fencing value. An expired worker cannot overwrite a later worker's state or create a retry after a takeover. See delivery-leases.md for the claim and recovery rules.
 
 ## Payload and cross-language contract
 
-The API persists immutable request bytes in payload_body; new writes use format version 1 and legacy application inserts are bridged as format version 2 by a database trigger. Run the additive revision 0004 separately and let it commit before running the backfill revision at head; the Render Blueprint does this in one pre-deploy command containing two sequential Alembic invocations. The Python worker signs and sends the exact stored bytes. The Java worker must do the same and must not independently serialize the JSONB payload field. See WEBHOOK_CROSS_LANGUAGE_CONTRACTS.md.
+The API persists immutable request bytes in payload_body; new writes use format version 1 and legacy application inserts are bridged as format version 2 by a database trigger. Run the additive revision 0004 separately and let it commit before running the backfill revision at head; the Render Blueprint does this in one pre-deploy command containing two sequential Alembic invocations. The Python worker signs and sends the exact stored bytes. The Java worker must do the same and must not independently serialize the JSONB payload field. See webhook-cross-language-contracts.md.
 
 ## Safe release procedure
 

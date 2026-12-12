@@ -46,7 +46,7 @@ Residual risks:
 - The database transaction is committed before external HTTP is attempted.
 - Lease fencing reduces duplicate concurrent execution but does not provide exactly-once delivery. Receivers must still deduplicate by stable event ID.
 
-See [Delivery lease contract](DELIVERY_LEASES.md) for the detailed state transitions, legacy-row compatibility and future Java worker requirements.
+See [Delivery lease contract](delivery-leases.md) for the detailed state transitions, legacy-row compatibility and future Java worker requirements.
 
 ## Delivery guarantees
 

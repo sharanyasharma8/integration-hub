@@ -7,10 +7,9 @@ the shared adapter protocol/registry, configured HTTP transport and focused
 tests. It does not own catalog persistence, ingestion orchestration, retry
 scheduling, SQLAlchemy models, migrations, route aggregation or webhook delivery.
 
-## Canonical DTO contract (Account 1)
+## Canonical DTO contract
 
-Adapters return Account 1's DTOs from `app.schemas.catalog`; no second catalog
-model is defined in this package.
+Adapters return the shared DTOs from `app.schemas.catalog`; this package does not define a second catalog model.
 
 - `CanonicalCatalogSnapshot(schema_version, external_merchant_id, external_store_id, catalog_updated_at, records)`
 - `CanonicalCatalogRecord(record_index, raw_payload, product, adapter_errors)`
@@ -20,21 +19,17 @@ model is defined in this package.
 - `CanonicalModifierOption(external_option_id, name, price_adjustment, availability)`
 - `CanonicalAdapterError(code, message, field)`
 
-**Merged Account 1 contract:** PR #11 is merged into `main`. The required,
-non-empty `external_merchant_id` and `external_store_id` fields are part of
-the canonical snapshot DTO, and the partner branch is based on that updated
-mainline contract. The canonical bridge still fails closed if an older DTO is
-used; it never drops partner identity or moves it into an adapter-only side
-channel.
+The canonical snapshot requires non-empty `external_merchant_id` and
+`external_store_id` fields. The bridge fails closed when those fields are
+missing; partner identity is never discarded or moved into adapter-only data.
 
 The adapters already construct these fields in the snapshot data:
 
 - Alpha: `merchant_id` → `external_merchant_id`; `store_id` → `external_store_id`.
 - Beta: `merchant.id` → `external_merchant_id`; `location.id` → `external_store_id`.
 
-Account 3 must compare both values against the configured `CatalogConnection`
-before writing any product. A mismatch must reject the snapshot before any
-product persistence. The complete original envelope should also be retained in
+The ingestion service compares both values with the configured
+`CatalogConnection` before writing products. A mismatch rejects the snapshot. The complete original envelope should also be retained in
 `CatalogIngestionRun.raw_catalog_snapshot`; each canonical record preserves its
 untouched source product in `raw_payload`.
 
@@ -78,10 +73,10 @@ presence. It is not inferred from non-null parsed values.
 
 A partial product with an identifier and just `product_name`, or just
 `availability_status`, normalizes successfully without inventing price,
-currency, description or any other omitted field. Account 3 enforces mandatory
-creation fields when there is no existing product to patch.
+currency, description or any other omitted field. The ingestion service checks
+required fields when no existing product is available to patch.
 
-### Duplicate batch outcomes (Account 3)
+### Duplicate batch outcomes
 
 Duplicate decisions are made over the full input batch before any record is
 accepted:
@@ -93,8 +88,7 @@ accepted:
 | Two or more distinct source records with the same external ID | Every record for that ID has `product=None` and `conflicting_duplicate_product` |
 
 Conflict detection is independent of which row appeared first. No conflicting
-record is accepted; Account 3 can quarantine all conflict rows. The stable
-error codes are part of the adapter/ingestion handoff.
+record is accepted; the ingestion service quarantines every conflicting row.
 
 ### Variants and modifiers
 
@@ -148,7 +142,7 @@ Supported registry keys are `alpha` and `beta`. Both implement
 versions raise `UnsupportedPartnerSchemaError` with
 `PartnerFailureClassification.PERMANENT_SCHEMA_ERROR`.
 
-## HTTP transport contract (Account 3)
+## HTTP transport contract
 
 ```python
 from app.partners.client import PartnerHttpClient
@@ -202,7 +196,7 @@ Credentials, sensitive headers and response bodies are never logged.
 
 Success returns `PartnerHttpResult(status_code, payload, content_type,
 retry_after_seconds)`. Retry-After supports delta-seconds and HTTP-date values.
-The client does not sleep or retry; Account 3 owns retry orchestration.
+The client does not sleep or retry; the ingestion service owns retry orchestration.
 
 ### Exception contract
 
@@ -223,8 +217,7 @@ sensitive response material in exception strings.
 
 ## Simulated APIs
 
-Account 3 imports the standalone router; the application route aggregator is
-not modified by this PR.
+The application mounts this router in local development.
 
 ```python
 from app.partners.simulator_api import router as partner_simulator_router
