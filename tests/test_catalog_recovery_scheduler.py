@@ -48,7 +48,13 @@ def test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval(
     assert calls == [{"limit": 23, "dry_run": False}]
     assert stop_event.waits == [17]
     assert "Catalog abandoned-run recovery sweep completed" in caplog.text
-    assert "recovered_count" in caplog.text
+    completion = next(
+        record
+        for record in caplog.records
+        if record.getMessage() == "Catalog abandoned-run recovery sweep completed"
+    )
+    assert completion.extra_fields["recovered_count"] == 0
+    assert completion.extra_fields["batch_size"] == 23
 
 
 def test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval(
