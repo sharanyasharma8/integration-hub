@@ -8,32 +8,32 @@ The current main CI workflow passes 315 Python tests at 86% repository coverage,
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Catalog merchant/store/product relationship, JSONB and timestamps | `tests/catalog/test_catalog_models.py::test_catalog_entities_relationships_decimal_jsonb_and_timestamps` | PostgreSQL integration | Main CI main CI |
-| External IDs unique within merchant/store/integration scopes | `tests/catalog/test_catalog_models.py::test_external_identifiers_are_unique_only_within_their_parent_scope` | PostgreSQL integration | Main CI main CI |
-| Variant, modifier and catalog-connection uniqueness | `tests/catalog/test_catalog_models.py::test_variant_modifier_and_catalog_connection_uniqueness_constraints` | PostgreSQL integration | Main CI main CI |
-| Child cascade and model/schema metadata alignment | `tests/catalog/test_catalog_models.py::test_product_children_cascade_and_database_metadata_matches_models` | PostgreSQL integration | Main CI main CI |
-| Omitted/null/empty collection patch semantics | `tests/catalog/test_catalog_schemas.py` | Pydantic contract/unit | Main CI main CI |
-| Invalid record DTO and malformed whole-snapshot distinction | `tests/catalog/test_catalog_schemas.py` | Pydantic contract/unit | Main CI main CI |
-| API-key hashing, ownership and revoked-key rejection | `tests/test_api_key_security.py` | Service/unit | Main CI main CI |
-| Concurrent event idempotency and payload conflict | `tests/test_webhook_integration.py` | PostgreSQL integration | Main CI main CI |
-| Immutable webhook payload bytes and retry byte preservation | `tests/test_webhook_payload_body.py` | PostgreSQL + controlled HTTP | Main CI main CI |
-| Retryable versus permanent receiver outcomes | `tests/test_webhook_payload_body.py::test_worker_records_retryable_and_permanent_receiver_outcomes` | PostgreSQL + controlled HTTP | Main CI main CI |
-| Outbox enqueue marker and duplicate-publish prevention | `tests/test_outbox_integration.py` | PostgreSQL + fake queue | Main CI main CI |
-| Outbox enqueue failure leaves delivery recoverable | `tests/test_outbox_integration.py` | PostgreSQL + fake queue | Main CI main CI |
-| Lease ownership, takeover and stale-worker fencing | `tests/test_delivery_leases.py` | PostgreSQL concurrency integration | Main CI main CI |
-| Liveness/readiness and metrics token boundary | `tests/test_health.py`, `tests/test_metrics_auth.py` | FastAPI test client | Main CI main CI |
+| Catalog merchant/store/product relationship, JSONB and timestamps | `tests/catalog/test_catalog_models.py::test_catalog_entities_relationships_decimal_jsonb_and_timestamps` | PostgreSQL integration | Main CI |
+| External IDs unique within merchant/store/integration scopes | `tests/catalog/test_catalog_models.py::test_external_identifiers_are_unique_only_within_their_parent_scope` | PostgreSQL integration | Main CI |
+| Variant, modifier and catalog-connection uniqueness | `tests/catalog/test_catalog_models.py::test_variant_modifier_and_catalog_connection_uniqueness_constraints` | PostgreSQL integration | Main CI |
+| Child cascade and model/schema metadata alignment | `tests/catalog/test_catalog_models.py::test_product_children_cascade_and_database_metadata_matches_models` | PostgreSQL integration | Main CI |
+| Omitted/null/empty collection patch semantics | `tests/catalog/test_catalog_schemas.py` | Pydantic contract/unit | Main CI |
+| Invalid record DTO and malformed whole-snapshot distinction | `tests/catalog/test_catalog_schemas.py` | Pydantic contract/unit | Main CI |
+| API-key hashing, ownership and revoked-key rejection | `tests/test_api_key_security.py` | Service/unit | Main CI |
+| Concurrent event idempotency and payload conflict | `tests/test_webhook_integration.py` | PostgreSQL integration | Main CI |
+| Immutable webhook payload bytes and retry byte preservation | `tests/test_webhook_payload_body.py` | PostgreSQL + controlled HTTP | Main CI |
+| Retryable versus permanent receiver outcomes | `tests/test_webhook_payload_body.py::test_worker_records_retryable_and_permanent_receiver_outcomes` | PostgreSQL + controlled HTTP | Main CI |
+| Outbox enqueue marker and duplicate-publish prevention | `tests/test_outbox_integration.py` | PostgreSQL + fake queue | Main CI |
+| Outbox enqueue failure leaves delivery recoverable | `tests/test_outbox_integration.py` | PostgreSQL + fake queue | Main CI |
+| Lease ownership, takeover and stale-worker fencing | `tests/test_delivery_leases.py` | PostgreSQL concurrency integration | Main CI |
+| Liveness/readiness and metrics token boundary | `tests/test_health.py`, `tests/test_metrics_auth.py` | FastAPI test client | Main CI |
 | Prometheus text-format parsing for database-derived webhook and catalog series | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Main CI; main corrects newline formatting |
-| Structured log credential redaction | `tests/test_logging_redaction.py` | Unit/security | Main CI main CI |
-| Python/Java crypto contract | `tests/test_webhook_contracts.py`, Java `CryptoContractTest.java` | Unit/contract | Main CI main CI |
+| Structured log credential redaction | `tests/test_logging_redaction.py` | Unit/security | Main CI |
+| Python/Java crypto contract | `tests/test_webhook_contracts.py`, Java `CryptoContractTest.java` | Unit/contract | Main CI |
 
 ## Partner adapter tests
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | Main CI main CI |
-| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | Main CI main CI |
-| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | Main CI main CI |
-| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | Main CI main CI |
+| Alpha flat `alpha-v1` and Beta nested `beta-v2` normalize to equivalent catalog data | `tests/partners/test_adapters.py` | Unit/contract | Main CI |
+| Adapter record errors, duplicate inputs and unsupported schema versions | `tests/partners/test_adapters.py` | Unit/contract | Main CI |
+| Deterministic local Alpha/Beta simulator and failure scenarios | `tests/partners/test_simulator_api.py` | FastAPI test client | Main CI |
+| Partner HTTP timeout, status classification, Retry-After, malformed JSON, response size and redaction | `tests/partners/test_http_client.py` | Deterministic HTTPX MockTransport | Main CI |
 
 | Partner merchant/store IDs are retained in the canonical snapshot | `tests/partners/test_adapters.py::test_external_partner_merchant_and_store_ids_are_retained_in_snapshot_data` | Adapter contract | Main CI |
 | Identical duplicates produce one accepted record and no-op duplicate records | `tests/partners/test_adapters.py::test_identical_duplicate_records_have_one_accepted_record_and_noop_copies` | Adapter contract | Main CI |
@@ -52,11 +52,11 @@ lineage and PostgreSQL model/schema tests.
 
 | Requirement | Test path | Test type | Evidence |
 |---|---|---|---|
-| Snapshot merchant/store identifiers are required and non-empty | `tests/catalog/test_catalog_schemas.py` | Pydantic contract | Main CI main CI |
-| Product must reference a store configured for the same Integration | `tests/catalog/test_catalog_models.py` | PostgreSQL | Main CI main CI |
-| Product category must belong to same Integration; category deletion clears only category_id | `tests/catalog/test_catalog_models.py` | PostgreSQL | Main CI main CI |
-| Nullable variant/modifier-option availability preserves unknown vs true/false | `tests/catalog/test_catalog_models.py` | PostgreSQL | Main CI main CI |
-| Migration lineage 0006 to 0007 on empty and existing schema | `tests/catalog/test_catalog_migration.py` | Alembic/PostgreSQL | Main CI main CI |
+| Snapshot merchant/store identifiers are required and non-empty | `tests/catalog/test_catalog_schemas.py` | Pydantic contract | Main CI |
+| Product must reference a store configured for the same Integration | `tests/catalog/test_catalog_models.py` | PostgreSQL | Main CI |
+| Product category must belong to same Integration; category deletion clears only category_id | `tests/catalog/test_catalog_models.py` | PostgreSQL | Main CI |
+| Nullable variant/modifier-option availability preserves unknown vs true/false | `tests/catalog/test_catalog_models.py` | PostgreSQL | Main CI |
+| Migration lineage 0006 to 0007 on empty and existing schema | `tests/catalog/test_catalog_migration.py` | Alembic/PostgreSQL | Main CI |
 
 ## API and webhook regression tests
 
@@ -134,19 +134,19 @@ cases along with all 315 Python tests.
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Passed in Main CI |
-| Expired run, partial/missing audit reconciliation, retry count, idempotency and no success delivery | `tests/catalog/test_catalog_ingestion_recovery.py::test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry` | PostgreSQL integration | Passed in Main CI |
-| Two recovery attempts skip a row locked by another recovery process | `tests/catalog/test_catalog_ingestion_recovery.py::test_concurrent_recovery_attempt_skips_a_locked_run_then_recovers_it` | PostgreSQL locking | Passed in Main CI |
-| Two concurrent workers claim distinct expired runs | `tests/catalog/test_catalog_ingestion_recovery.py::test_two_parallel_recovery_workers_claim_distinct_expired_runs` | PostgreSQL concurrency | Passed in Main CI |
-| Heartbeat renewal protects a live run | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_renews_live_run_and_recovery_leaves_it_alone` | PostgreSQL + heartbeat thread | Passed in Main CI |
-| A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Passed in Main CI |
-| Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Passed in Main CI |
-| Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Passed in Main CI |
-| Migration 0008 assigns a five-minute grace lease to pre-existing processing rows and leaves terminal rows lease-free | `tests/catalog/test_catalog_migration.py::test_lease_migration_backfills_existing_processing_runs_with_grace_lease` | Isolated-schema PostgreSQL/Alembic integration | Passed in Main CI |
-| Successful zero-candidate recovery sweep emits an observable completion log | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in Main CI |
-| Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in Main CI |
-| Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Passed in Main CI |
-| Recovered-run metric is emitted once with valid HELP/TYPE metadata and reconciled DB count | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Passed in Main CI |
+| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Main CI |
+| Expired run, partial/missing audit reconciliation, retry count, idempotency and no success delivery | `tests/catalog/test_catalog_ingestion_recovery.py::test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry` | PostgreSQL integration | Main CI |
+| Two recovery attempts skip a row locked by another recovery process | `tests/catalog/test_catalog_ingestion_recovery.py::test_concurrent_recovery_attempt_skips_a_locked_run_then_recovers_it` | PostgreSQL locking | Main CI |
+| Two concurrent workers claim distinct expired runs | `tests/catalog/test_catalog_ingestion_recovery.py::test_two_parallel_recovery_workers_claim_distinct_expired_runs` | PostgreSQL concurrency | Main CI |
+| Heartbeat renewal protects a live run | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_renews_live_run_and_recovery_leaves_it_alone` | PostgreSQL + heartbeat thread | Main CI |
+| A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Main CI |
+| Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Main CI |
+| Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Main CI |
+| Migration 0008 assigns a five-minute grace lease to pre-existing processing rows and leaves terminal rows lease-free | `tests/catalog/test_catalog_migration.py::test_lease_migration_backfills_existing_processing_runs_with_grace_lease` | Isolated-schema PostgreSQL/Alembic integration | Main CI |
+| Successful zero-candidate recovery sweep emits an observable completion log | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Main CI |
+| Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Main CI |
+| Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Main CI |
+| Recovered-run metric is emitted once with valid HELP/TYPE metadata and reconciled DB count | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Main CI |
 
 The migration also grants pre-existing processing rows a five-minute grace
 lease. The existing RQ worker runs an automatic recovery sweep as well as

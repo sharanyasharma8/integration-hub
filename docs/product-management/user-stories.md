@@ -304,7 +304,7 @@ Acceptance criteria define intended observable behaviour. A criterion is not UAT
 
 **Preconditions:** valid active Fernet key configured; prior keys available during rotation.
 
-**Implementation:** [secret utilities](../../app/utils/webhook_secrets.py), [rotation command](../../app/utils/rotate_webhook_secrets.py), [security guide](../SECURITY.md).
+**Implementation:** [secret utilities](../../app/utils/webhook_secrets.py), [rotation command](../../app/utils/rotate_webhook_secrets.py), [security guide](../security.md).
 
 **Acceptance criteria**
 1. Newly registered webhook signing secrets are encrypted before database persistence.
@@ -329,7 +329,7 @@ Acceptance criteria define intended observable behaviour. A criterion is not UAT
 
 **Preconditions:** running API, database and Redis; production metrics token configured.
 
-**Implementation:** [health routes](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [metric definitions](../../app/core/metrics.py), [operations guide](../OPERATIONS.md).
+**Implementation:** [health routes](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [metric definitions](../../app/core/metrics.py), [operations guide](../operations.md).
 
 **Endpoints:** GET /api/v1/health/live; GET /api/v1/health/ready; GET /api/v1/metrics.
 

@@ -200,7 +200,7 @@ The product baseline is acceptable for a technical portfolio demonstration when:
 | Delivery persistence and idempotency | [Repository](../../app/repositories/webhook_repository.py), [delivery model](../../app/models/webhook_delivery.py) |
 | Outbox and worker | [Dispatcher](../../app/workers/outbox_dispatcher.py), [delivery job](../../app/workers/webhook_delivery_job.py), [worker](../../app/workers/worker.py) |
 | URL safety and secret encryption | [URL safety](../../app/utils/url_safety.py), [pinned HTTP](../../app/utils/pinned_http.py), [secret utility](../../app/utils/webhook_secrets.py) |
-| Operations and metrics | [Operations guide](../OPERATIONS.md), [health route](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [security guide](../security.md) |
+| Operations and metrics | [Operations guide](../operations.md), [health route](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [security guide](../security.md) |
 | Automated testing | [CI workflow](../../.github/workflows/ci.yml), [tests](../../tests/) |
 | API-key and delivery-worker tests | Covered by service-level security tests and PostgreSQL-backed worker outcome tests in the main test suite |
 
