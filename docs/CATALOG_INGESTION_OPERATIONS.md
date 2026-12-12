@@ -2,9 +2,8 @@
 
 ## 1. Current operational boundary
 
-The latest code-bearing commit with full CI validation is
-`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`; current main HEAD is the documentation-only follow-up
-`b958c73809f13aafd624b794d88f7c85a5e71156`. It includes migrations
+The latest code-bearing main revision with full CI validation is
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`. It includes migrations
 0006/0007/0008, canonical catalog entities, Alpha/Beta adapters, partner
 timeout follow-up, authenticated catalog connection/sync/replay/query routes,
 PostgreSQL record auditing, retry/Retry-After handling, transactional outbox,

@@ -2,9 +2,8 @@
 
 ## 1. Scope and verified integration status
 
-The latest code-bearing commit with full CI validation is
-`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`; current main HEAD is the documentation-only follow-up
-`b958c73809f13aafd624b794d88f7c85a5e71156`. It includes the catalog domain
+The latest code-bearing main revision with full CI validation is
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`. It includes the catalog domain
 and integrity migrations 0006/0007/0008, Alpha/Beta adapters, the partner HTTP
 client and its explicitly best-effort timeout behaviour, synchronous catalog
 ingestion, PostgreSQL persistence, retry/replay, completion outbox, catalog

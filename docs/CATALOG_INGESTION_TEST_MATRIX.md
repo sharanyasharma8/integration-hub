@@ -2,9 +2,8 @@
 
 ## Evidence policy
 
-Latest code-bearing commit with full CI validation:
-`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`. Current main HEAD (documentation-only follow-up):
-`b958c73809f13aafd624b794d88f7c85a5e71156`.
+Latest code-bearing main revision with full CI validation:
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`.
 
 PR #13 and PR #12 are merged into main. Their exact-head candidate CI
 evidence is:

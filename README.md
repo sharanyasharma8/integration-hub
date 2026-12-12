@@ -16,9 +16,8 @@ merchant/customer data, live partner traffic or production deployment is claimed
 
 ## Current implementation status
 
-The latest code-bearing commit with full CI validation is
-`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205` (12 December 2026). The current main HEAD is the
- documentation-only follow-up `b958c73809f13aafd624b794d88f7c85a5e71156`. It contains
+The latest code-bearing main revision with full CI validation is
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205` (12 December 2026). It contains
 the catalog domain, Alpha/Beta partner adapters, the partner timeout follow-up,
 synchronous catalog ingestion API/service, PostgreSQL audit, retry/replay,
 transactional outbox integration, metrics, Account 4 acceptance and
