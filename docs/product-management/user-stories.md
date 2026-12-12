@@ -355,7 +355,7 @@ Acceptance criteria define intended observable behaviour. A criterion is not UAT
 
 **Preconditions:** delivery intent committed to PostgreSQL; dispatcher running in worker process.
 
-**Implementation:** [outbox dispatcher](../../app/workers/outbox_dispatcher.py), [worker lifecycle](../../app/workers/worker.py), [delivery repository](../../app/repositories/webhook_repository.py), [operations guide](../OPERATIONS.md).
+**Implementation:** [outbox dispatcher](../../app/workers/outbox_dispatcher.py), [worker lifecycle](../../app/workers/worker.py), [delivery repository](../../app/repositories/webhook_repository.py), [operations guide](../operations.md).
 
 **Acceptance criteria**
 1. Delivery intent is committed before queue publication is attempted.
