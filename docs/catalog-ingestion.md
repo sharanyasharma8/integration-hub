@@ -24,7 +24,7 @@ DTO definitions are in `app/schemas/catalog_ingestion.py`:
 
 ## Retry and replay
 
-Account 2's `PartnerHttpClient` makes one request and exposes parsed `Retry-After`; Account 3 owns retry orchestration. A valid, finite, non-negative partner interval is a minimum and is never clipped to the local retry cap. Values shorter than, equal to, or longer than the cap are honoured. Invalid, non-finite, negative or absent intervals fall back to bounded local backoff and jitter.
+The partner HTTP client makes one request and exposes parsed `Retry-After`; the ingestion service owns retry orchestration. A valid, finite, non-negative partner interval is a minimum and is never clipped to the local retry cap. Values shorter than, equal to, or longer than the cap are honoured. Invalid, non-finite, negative or absent intervals fall back to bounded local backoff and jitter.
 
 If the partner's positive minimum cannot be waited within the remaining synchronous budget, or no synchronous attempts remain, the current run fails without sending an early retry. It records:
 
@@ -76,22 +76,16 @@ Only bounded partner/status/outcome/classification values are labels. Merchant, 
 
 ## Local simulators
 
-The Account 2 simulator router mounts at the application root in development/demo mode:
+The local simulator router mounts at the application root in development mode:
 
 - `GET /demo/partners/alpha/catalog`
 - `GET /demo/partners/beta/catalog`
 
 Simulator routes are not mounted in production; the catalog API remains under `/api/v1`.
 
-## Abandoned processing-run recovery status
+## Recovery status
 
-The recovery implementation was merged into `main` in PR #15 at commit
-`f096bbc98794c52210972af04ffc5bf439e18a2a`. Exact-head CI run 48969093285
-passed 314 Python tests with 86% coverage, Ruff, PostgreSQL and Docker checks,
-and 20 Java tests with zero failures/errors/skips. The subsequent mainline CI
-run 48972781170 also passed after the Prometheus gauge exposition correction.
-This does not establish production deployment or completion of a controlled
-recovery drill.
+Lease-based recovery is part of the main implementation. PostgreSQL integration tests cover lease expiry, heartbeat renewal, stale-token fencing, concurrent recovery, audit reconciliation, rollback, and prevention of false success events. CI validates the code and database behaviour; it does not establish deployment or a completed recovery drill.
 
 ## Abandoned processing-run recovery
 
@@ -117,4 +111,4 @@ read-only previews and operator-triggered recovery. Recovery is not
 production-operational until migration 0008 and the matching API/worker
 revisions are deployed, the worker loop is confirmed running, and a controlled
 PostgreSQL recovery drill has been completed. See
-`docs/CATALOG_INGESTION_RECOVERY.md` and Section 11 of the operations runbook.
+`docs/catalog-ingestion-recovery.md` and Section 11 of the operations runbook.

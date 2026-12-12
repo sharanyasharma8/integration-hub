@@ -1,52 +1,10 @@
 # Catalog ingestion design
 
-## 1. Scope and verified integration status
+## Scope and implementation status
 
-The latest code-bearing main revision with full CI validation is
-`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`. It includes the catalog domain
-and integrity migrations 0006/0007/0008, Alpha/Beta adapters, the partner HTTP
-client and its explicitly best-effort timeout behaviour, synchronous catalog
-ingestion, PostgreSQL persistence, retry/replay, completion outbox, catalog
-metrics and lease-backed abandoned-run recovery.
+The catalog flow includes canonical product and merchant data, Alpha/Beta adapters, a synchronous ingestion API, PostgreSQL audit history, bounded retry and replay, transactional completion events, operational metrics, and lease-backed recovery. Alpha and Beta are deterministic local simulators, not live partner services. Automated tests validate the implementation; no production deployment or production traffic is claimed.
 
-**PR #13** (partner timeout budget) merged as
-3d474eae4ae0a6de8b53382e7cf3739584ceeaa7. Exact-head CI
-[48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
-passed both configured jobs.
-
-**PR #12** (catalog ingestion engine) merged as
-39868350158d1eb650e63e03ac2c0725edf20276. Its exact retargeted candidate
-passed CI
-[48825886331](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825886331):
-254 Python tests, 82% repository coverage, Ruff, PostgreSQL integration,
-Docker checks, 20 Java tests and Java runtime image build.
-
-**PR #9** (integrated Alpha/Beta acceptance, API/webhook regressions,
-metrics/database reconciliation, demo setup security and documentation) is
-merged. Its exact final-head CI
-[48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
-passed 303 Python tests, 86% coverage, zero skips, 20 Java tests, Ruff,
-PostgreSQL and Docker checks.
-
-**PR #15** (abandoned-run recovery) is merged into main as
-`f096bbc98794c52210972af04ffc5bf439e18a2a`. Its exact-head CI
-[48969093285](https://github.com/sharanyasharma8/integration-hub/actions/runs/48969093285)
-passed 314 Python tests, 86% coverage, Ruff, PostgreSQL and Docker checks, plus
-20 Java tests. A post-merge audit then corrected the escaped-newline/duplicate
-emission in its Prometheus gauge; mainline CI run 48972781170 passed 314 Python
-tests at 86% coverage, Ruff, PostgreSQL/Docker checks and 20 Java tests.
-
-The follow-up embedded-migration logging fix and structured scheduler-log
-assertions passed on current main in CI run
-[48977052423](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977052423):
-315 Python tests, 86% coverage, Ruff, PostgreSQL migration/backfill checks,
-Docker, and 20 Java tests plus the runtime image build.
-
-Alpha and Beta are deterministic simulated partners. No live partner traffic,
-production merchant data, production deployment or production load test is
-claimed.
-
-## 2. Verified platform overview
+## Verified platform overview
 
 FastAPI serves authentication, integration management, API-key management,
 webhook registration, event triggering, health and metrics routes.
@@ -70,7 +28,7 @@ flowchart LR
     Worker -->|signed HTTP request| Receiver[Webhook receiver]
 ```
 
-## 3. Canonical catalog model
+## Canonical catalog model
 
 The ORM models are registered through `app.models`. The canonical domain is
 introduced by migration `0006_catalog_domain` and tightened by
@@ -109,7 +67,7 @@ The unique constraints are database-level guards against duplicate external
 identities within their documented scope. They do not replace an upsert or
 idempotency service.
 
-## 4. Shared DTO and partial-update contract
+## Shared DTO and partial-update contract
 
 `app.schemas.catalog` provides the partner-neutral DTOs:
 `CanonicalCatalogSnapshot`, `CanonicalCatalogRecord`, `CanonicalProduct`,
@@ -133,14 +91,13 @@ product, and structured adapter errors so a later workflow can quarantine
 that record without discarding other valid records.
 
 These DTO semantics are consumed by the merged Alpha/Beta adapters and
-catalog ingestion service on `main`. The Account 4 end-to-end acceptance and
-documentation layer is also merged through PR #9.
+catalog ingestion service on `main`. The end-to-end catalog acceptance tests and operational documentation are included in the repository.
 
-## 5. Partner adapter boundary
+## Partner adapter boundary
 
 Partner Alpha and Partner Beta are **simulated partner systems**, not live
 providers. Their adapters, HTTP client, canonical normalization and
-deterministic fixtures are merged into `main` through PR #10.
+The deterministic Alpha and Beta fixtures are included in the repository.
 
 - Alpha is a flat `alpha-v1` catalog contract.
 - Beta is a nested `beta-v2` catalog contract.
@@ -156,7 +113,7 @@ deterministic fixtures are merged into `main` through PR #10.
   `/demo/partners/alpha/catalog` and `/demo/partners/beta/catalog` in
   development/demo mode. They are not live partner integrations.
 
-## 6. Ingestion lifecycle
+## Ingestion lifecycle
 
 The merged catalog ingestion service implements the following workflow:
 
@@ -184,7 +141,7 @@ sweep is independent of the webhook job queue and uses PostgreSQL
 retry partner requests. Target environments must deploy migration 0008 and
 the matching API/RQ worker revision before the recovery feature is available.
 
-## 7. Idempotency and duplicate handling
+## Idempotency and duplicate handling
 
 The schema provides these constraints:
 
@@ -193,16 +150,16 @@ The schema provides these constraints:
 - Category, variant, modifier-group and modifier-option external IDs are
   unique within their corresponding Integration/product/group scope.
 
-The merged PR #12 implementation consumes these constraints through a durable
+The catalog-ingestion service consumes these constraints through a durable
 Idempotency-Key reservation and database upserts. A repeated key with the
 same connection identity returns the previously reserved logical run; reuse
 against a different connection identity conflicts. Identical duplicate source
 rows are no-ops after one accepted occurrence, while all records in a
 conflicting duplicate-ID group are quarantined. Repeated catalog content can
 be recorded as unchanged. These behaviours are present in main and were
-covered by the PostgreSQL-backed PR #12 candidate CI run 48825886331.
+covered by PostgreSQL integration tests.
 
-## 8. Out-of-order updates
+## Out-of-order updates
 
 `CatalogProduct` and `ProductVariant` include nullable
 `source_updated_at` fields. `CatalogConnection` includes
@@ -216,7 +173,7 @@ equal-timestamp conflicts. PostgreSQL row locking serializes concurrent updates.
 without a source timestamp uses the service's documented fallback timestamp;
 this behaviour should not be confused with a source-provided ordering signal.
 
-## 9. Validation, quarantine and data retention
+## Validation, quarantine and data retention
 
 The schema can retain:
 - A source snapshot in `catalog_ingestion_runs.raw_catalog_snapshot`.
@@ -232,7 +189,7 @@ authorization headers or complete raw partner payloads.
 The merged PR #12 implementation populates per-record audit outcomes and
 exposes a paginated quarantine API.
 
-## 10. Partner retry and replay
+## Partner retry and replay
 
 The merged catalog ingestion service implements bounded synchronous partner fetches.
 Defaults in `app/core/config.py` are:
@@ -279,7 +236,7 @@ snapshot is re-normalized and applied without changing the original run; a
 transport failure without a stored snapshot triggers a fresh bounded fetch.
 Repeated replay of the same original returns the already-reserved replay run.
 
-## 11. Catalog persistence and outbound webhook outbox
+## Catalog persistence and outbound webhook outbox
 
 For each canonical source record, the ingestion service opens a PostgreSQL nested transaction
 (savepoint), applies product/category/variant/modifier changes, inserts the
@@ -301,10 +258,10 @@ persist a failed run and failed record audit outcomes in a separate transaction
 after rolling back catalog/outbox writes. The exact PR #9 CI run 48826983781 passed the corresponding transaction-
 failure regression together with the real Alpha/Beta adapter acceptance.
 
-## 12. Observability
+## Observability
 
 Main exposes HTTP, webhook and catalog metrics through `GET /api/v1/metrics`;
-production requires `X-Metrics-Token`. PR #12 added:
+production requires `X-Metrics-Token`. The catalog metrics include:
 - `integrationhub_catalog_ingestion_duration_seconds{partner_type,status}` histogram.
 - `integrationhub_catalog_partner_request_duration_seconds{partner_type,outcome}` histogram.
 - `integrationhub_catalog_partner_retries_total{partner_type,classification}` counter.
@@ -313,7 +270,7 @@ production requires `X-Metrics-Token`. PR #12 added:
 - `integrationhub_catalog_sync_retries_total{partner_type}` DB-derived gauge.
 - `integrationhub_catalog_rejected_records_total{partner_type}` DB-derived gauge.
 - `integrationhub_catalog_unmapped_categories_total{partner_type}` DB-derived gauge.
-- PR #15 adds `integrationhub_catalog_abandoned_runs_recovered_total`, a
+- `integrationhub_catalog_abandoned_runs_recovered_total` is a
   database-derived gauge for runs terminalized by lease recovery.
 
 The database-derived gauges query PostgreSQL at scrape time. All labels are
@@ -325,10 +282,10 @@ the previously identified webhook exposition defect. PR #9's Prometheus text
 parser regression and database reconciliation test passed in exact-head CI
 run 48826983781.
 
-## 13. Limitations and next acceptance boundary
+## Limitations and next acceptance boundary
 
 The catalog domain, adapters and synchronous ingestion implementation are
-merged into main. The Account 4 acceptance/documentation PR #9 is merged; its final exact-head
+merged into main. The integration acceptance tests run in the main CI workflow; the latest
 CI run 48826983781 passed 303 Python tests, zero skips and 86% coverage, plus
 20 Java tests and the Docker/Ruff/PostgreSQL checks.
 
@@ -366,9 +323,5 @@ The following operational/product limitations remain:
   traffic, production load test, Render deployment or manual recovery drill is
   claimed.
 
-PR #15 is merged; its exact-head CI run 48969093285 passed 314 Python tests
-at 86% coverage, Ruff, PostgreSQL and Docker checks, plus 20 Java tests. The
-target environment still needs migration 0008, the matching API/RQ worker
-revision, confirmation that the periodic recovery loop is running, and a
-controlled PostgreSQL recovery drill.
+The main CI workflow runs 315 Python tests at 86% coverage, Ruff, PostgreSQL migration and backfill checks, Docker builds, and 20 Java tests. A target environment still needs migration 0008, the matching API/RQ worker revision, confirmation that the periodic recovery loop is running, and a controlled PostgreSQL recovery drill.
 

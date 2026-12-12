@@ -1,48 +1,14 @@
 # Catalog ingestion operations runbook
 
-## 1. Current operational boundary
+## Current operational boundary
 
-The latest code-bearing main revision with full CI validation is
-`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`. It includes migrations
-0006/0007/0008, canonical catalog entities, Alpha/Beta adapters, partner
-timeout follow-up, authenticated catalog connection/sync/replay/query routes,
-PostgreSQL record auditing, retry/Retry-After handling, transactional outbox,
-catalog metrics and lease-backed abandoned-run recovery.
+The main branch contains the catalog domain, Alpha/Beta adapters, authenticated catalog routes, PostgreSQL audit history, retry/replay, the transactional outbox, metrics, and lease-backed recovery. Alpha/Beta are deterministic simulators; no live partner connectivity or production deployment is claimed.
 
-PR #13 merged as 3d474eae4ae0a6de8b53382e7cf3739584ceeaa7; exact-head CI
-run 48825207876 passed. PR #12 merged as
-39868350158d1eb650e63e03ac2c0725edf20276; exact retargeted candidate CI
-run 48825886331 passed 254 Python tests, 82% coverage, Ruff, PostgreSQL and
-Docker checks, 20 Java tests and the Java runtime image build.
+Recovery runs in the existing RQ worker at startup and every 60 seconds by default. It selects only runs whose PostgreSQL lease has expired, reconciles audit state, and marks them failed without issuing a partner retry or emitting a success event. Do not edit run status or lease fields directly in SQL.
 
-PR #9 is merged. Its exact final CI run 48826983781 passed 303 Python tests,
-86% coverage, zero skips and 20 Java tests; Ruff, PostgreSQL, Docker and both
-workflow jobs passed.
+The recovery code must be deployed before operational use. Migration 0008 requires a coordinated cutover: pause and drain catalog sync/replay traffic, stop all pre-0008 API writers, apply the migration, then deploy the matching API and worker revisions. Complete the controlled staging drill in the recovery guide before reopening traffic.
 
-The code being merged is not proof of deployment. Before using these endpoints,
-record the deployed commit, verify Alembic is at head and confirm the target
-environment's partner settings. Alpha/Beta endpoints are deterministic
-simulators; no live merchant provider connectivity or production deployment is
-claimed.
-
-**Recovery is merged into main but must be deployed before operational use.**
-Migration 0008 adds a database-backed lease and fencing token to processing
-runs. The existing RQ worker runs the bounded recovery
-loop immediately at startup and every 60 seconds by default; it needs no
-additional service or scheduler dependency. The operator CLI is described in
-Section 11 and `docs/CATALOG_INGESTION_RECOVERY.md`. Recovery only terminalizes
-runs whose lease is expired according to PostgreSQL time. It never
-automatically retries a partner request or emits a successful completion event.
-
-Do not manually change run status, lease tokens or manufacture completion/
-outbox data in SQL. Use the controlled recovery command after migration 0008
-and the corresponding application revision are deployed.
-
-The SQL in this document is read-only unless explicitly labelled. Never write
-directly to catalog tables to repair an ingestion result. Use the authenticated
-API after the integrated routes are deployed.
-
-## 2. Initial checks
+## Initial checks
 
 ### Confirm the running revision and schema
 
@@ -53,12 +19,7 @@ git rev-parse HEAD
 alembic current
 ```
 
-The pre-catalog main baseline commit c87bac887126ca00306c257a31c06d4565639bf1
-passed CI run 48794032806 (171 Python tests, 79% coverage and 20 Java tests).
-The merged catalog ingestion candidate passed exact-head CI run 48825886331
-(254 Python tests, 82% coverage and 20 Java tests), including Ruff,
-PostgreSQL migration/integration and Docker checks. A deployed environment can
-still differ, so verify its own revision.
+Verify the deployed application revision and database schema in the target environment; repository CI does not prove deployment.
 
 ### Check process, dependencies and existing metrics
 
@@ -72,7 +33,7 @@ A ready response does not establish partner availability or catalog freshness.
 Current main metrics expose HTTP, webhook and catalog measurements. The
 catalog series listed in Section 8 are part of the merged ingestion service.
 
-## 3. Integration and partner configuration
+## Integration and partner configuration
 
 The configured partner/store relationship is stored in
 `catalog_connections`. Use the Integration ID to inspect the current
@@ -114,7 +75,7 @@ has a successful outcome (`created`, `updated` or `unchanged`). A null
 successful timestamp therefore means no ingestion has yet produced a
 successful record outcome.
 
-## 4. Inspect ingestion history and record outcomes
+## Inspect ingestion history and record outcomes
 
 ### Most recent runs
 
@@ -216,7 +177,7 @@ inspection, query `product_variants`, `modifier_groups` and
 `modifier_options` by their parent IDs. Do not select raw snapshot/record
 JSON unless you have a documented need and appropriate database access.
 
-## 5. Data-quality investigation
+## Data-quality investigation
 
 Use this sequence when run history becomes populated:
 
@@ -245,7 +206,7 @@ A product uniqueness constraint does not prove the ingestion workflow handles
 a uniqueness conflict safely. That upsert and retry behaviour still needs
 end-to-end tests.
 
-## 6. Partner failure investigation
+## Partner failure investigation
 
 The following API and classifications describe the catalog-ingestion
 implementation merged into `main`. They are present in the repository, but a
@@ -292,15 +253,11 @@ contains `id` (run ID), `status`, `payload_hash`, record counts,
 - `GET /api/v1/integrations/{integration_id}/catalog/health` for connection
   state and aggregate counts.
 
-**No-run status:** the current PR #12 expression
-`service.repo.list_runs(...)[0]` selects the returned `items` list. Its
-subsequent truthiness check returns `last_run_status=None` when the list is
-empty. The dedicated Account 4 health regression is included in the integrated
-PR #9 exact-head CI run 48826983781 passed the no-run health regression.
+When no catalog sync has run, the health response reports `last_run_status: null`. A regression test covers the empty run-history case.
 
 ### Retry defaults and classifications
 
-PR #12 defaults:
+Retry defaults:
 - Partner-fetch time budget: 30 seconds (best-effort; not a hard wall-clock cancellation guarantee).
 - Maximum partner attempts: 3 total (initial request plus at most two retries).
 - Base backoff: 0.25 seconds.
@@ -338,9 +295,9 @@ happened before snapshot receipt, during per-record validation, during the
 database transaction or after the catalog/outbox transaction. Do not include
 raw catalog JSON, auth headers or partner secrets in incident tickets.
 
-## 7. Recovery and replay
+## Recovery and replay
 
-PR #12's replay route is:
+The replay route is:
 
 ```http
 POST /api/v1/integrations/{integration_id}/catalog/ingestions/{run_id}/replay
@@ -384,31 +341,20 @@ records are rejected.
 
 The sync endpoint remains synchronous, and its durable reservation can leave
 a `processing` run when a process terminates before finalization. The recovery
-implementation merged in PR #15 adds lease-based recovery in the existing RQ
+implementation adds lease-based recovery in the existing RQ
 worker: it sweeps expired leases at startup and every 60 seconds by default.
 The feature is present in `main`, but it is not available in a target
 environment until migration 0008 and the matching worker revision are deployed.
 Before that rollout, preserve the run ID and do not assume an old processing
 run will self-recover.
 
-The transaction-failure audit/counter regression passed in the current
-integrated Account 3 CI. Account 4's no-run health regression, real Alpha/Beta end-to-end tests,
-transaction rollback and Prometheus parser/database reconciliation passed in
-exact-head PR #9 CI run 48826983781. PR #15's recovery tests passed in exact-head
-CI run 48969093285. The follow-up gauge exposition correction and parser-level
-regression passed on main in CI run 48972781170. The latest code-bearing main
-CI run [48977052423](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977052423)
-passed 315 Python tests at 86% coverage, Ruff, PostgreSQL migration/backfill
-checks, Docker, and 20 Java tests plus the runtime image. The latest main-head
-CI run [48977510389](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977510389)
-also passed both jobs after the final documentation-only commits. CI is not
-production operational acceptance.
+The main CI workflow runs the PostgreSQL-backed transaction, API, Alpha/Beta adapter, recovery, migration, and metric-reconciliation tests. It also runs Ruff, builds the production Docker image, and verifies the Java worker. Passing CI is not production operational acceptance.
 
 
 
-## 8. Observability and logs
+## Observability and logs
 
-### Catalog Prometheus measurements (merged into main)
+### Catalog Prometheus measurements
 
 | Metric | Type | Labels / source |
 |---|---|---|
@@ -431,16 +377,7 @@ Existing webhook measurements remain:
 - `integrationhub_webhook_retry_attempts_total`
 - `integrationhub_webhook_delivery_duration_average_milliseconds`
 
-PR #12 corrects the custom database-derived metric line endings to actual
-newline characters. The Account 4 parser regression is in
-`tests/catalog/operations/test_catalog_metrics_acceptance.py`; it scrapes
-`/api/v1/metrics`, parses with
-`prometheus_client.parser.text_string_to_metric_families` and reconciles
-series with PostgreSQL. The parser/reconciliation test is merged with the Account 4 acceptance layer
-and passed exact-head PR #9 CI run 48826983781. PR #15 adds the recovered-run
-gauge; its Prometheus exposition, HELP/TYPE metadata and PostgreSQL
-reconciliation are covered by the post-merge parser regression in main CI
-run 48977052423.
+The regression test in `tests/catalog/operations/test_catalog_metrics_acceptance.py` scrapes `/api/v1/metrics`, parses the response with `prometheus_client.parser.text_string_to_metric_families`, and reconciles the database-derived series with PostgreSQL. It also checks the recovered-run gauge, HELP/TYPE metadata, and a non-zero recovered count.
 
 ### Useful structured log fields
 
@@ -480,11 +417,11 @@ bytes or secrets in routine investigations.
 
 
 
-## 9. Failure boundaries
+## Failure boundaries
 
 | Boundary | Meaning | Current evidence |
 |---|---|---|
-| Failed partner HTTP request | Partner call did not yield a usable response | Failed-run classification and replay behaviour passed the integrated PR #9 CI |
+| Failed partner HTTP request | Partner call did not yield a usable response | Failed-run classification and replay behaviour are covered by the main integration test suite |
 | Rejected individual product | One source record failed validation | Per-record audit rows and quarantine response passed PostgreSQL/API acceptance |
 | Partially successful catalog run | Some accepted records plus rejected/failed records | `completed_with_errors` and partial-success outcomes passed the integrated acceptance suite |
 | Fully failed ingestion | Transport, configuration, envelope or identity failure | `failed` run and absence of catalog writes passed the integrated acceptance suite |
@@ -493,12 +430,11 @@ bytes or secrets in routine investigations.
 
 A rejected product is not a failed partner HTTP request. A successful HTTP
 response is not proof of a successful ingestion. A populated database schema
-is not proof that a sync is running. The ingestion implementation, Account 4
-acceptance layer and PR #15 abandoned-run recovery are merged. No production
+is not proof that a sync is running. The ingestion implementation, integration tests, and abandoned-run recovery are included in main. No production
 availability is implied until migration 0008, the matching API/RQ worker
 revision and a controlled recovery drill are complete.
 
-## 10. Release handoff checklist
+## Release handoff checklist
 
 Before declaring catalog operations production-ready, verify all of the
 following against the intended release revision and passing tests:
@@ -515,7 +451,7 @@ following against the intended release revision and passing tests:
   if that connection is implemented.
 - Data retention and access policy for JSONB source snapshots and raw records.
 
-## 11. Abandoned processing-run recovery
+## Abandoned processing-run recovery
 
 ### Understand the lease
 
@@ -530,7 +466,7 @@ before writing and clears the token in the same transaction as the terminal
 status. A request that resumes after a recovery decision cannot write products
 or overwrite the recovered run.
 
-### Preview candidates
+### Preview runs
 
 Run this from the deployed application revision with its normal database
 environment:
@@ -591,7 +527,7 @@ an old API instance can process catalog sync/replay writes.
    runs Alembic in `preDeployCommand`; coordinate the maintenance window
    because that command alone does not stop older API writers.
 6. In staging, complete the expired-run drill described in
-   `docs/CATALOG_INGESTION_RECOVERY.md`; reopen catalog sync/replay only after
+   `docs/catalog-ingestion-recovery.md`; reopen catalog sync/replay only after
    the API and worker are on the new release.
 
 Do not call this production-operational until all of the following are true:
