@@ -33,7 +33,7 @@ schema for the Java worker and runs Maven verification.
 
 ## Current main evidence
 
-- Latest integrated main commit: `c544331573b043f3ab19d2f5a165ffcf2edc0831`.
+- Latest main commit: `c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`.
 - PR #13 timeout follow-up is merged; exact-head CI
   [48825207876](https://github.com/sharanyasharma8/integration-hub/actions/runs/48825207876)
   passed both configured workflow jobs.
@@ -45,10 +45,13 @@ schema for the Java worker and runs Maven verification.
   [48826983781](https://github.com/sharanyasharma8/integration-hub/actions/runs/48826983781)
   passed 303 Python tests, 86% coverage, zero skips, Ruff, PostgreSQL,
   Docker checks, 20 Java tests and the Java runtime image build.
-- Current-main CI [48972781170](https://github.com/sharanyasharma8/integration-hub/actions/runs/48972781170)
-  passed 314 Python tests at 86% coverage, Ruff, PostgreSQL/Docker checks and
-  20 Java tests with zero failures/errors/skips. It includes the parser-level
-  regression for the recovered-run Prometheus gauge.
+- Current-main CI [48977052423](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977052423)
+  passed 315 Python tests at 86% coverage, Ruff, PostgreSQL migration/backfill,
+  Docker checks, and 20 Java tests with zero failures/errors/skips plus the
+  Java runtime image build. It includes the Prometheus parser, migration
+  grace-lease backfill, structured scheduler-log, and embedded-Alembic logger
+  regressions. Earlier mainline run 48972781170 also passed the parser-level
+  recovered-run gauge correction.
 
 Main contains the catalog domain/migrations 0006/0007/0008, Alpha/Beta
 adapters, best-effort partner timeout support, catalog routes and orchestration,
@@ -70,8 +73,9 @@ rollback. Exact-head PR CI run 48969093285 passed 314 Python tests with 86%
 coverage, Ruff, PostgreSQL and Docker checks, plus 20 Java tests with zero
 failures/errors/skips. The post-merge Prometheus gauge correction and parser
 regression passed on current main in CI run 48972781170 (314 Python tests,
-86% coverage and 20 Java tests). The additional migration-backfill and
-scheduler-observability regressions are now included in current main.
+86% coverage and 20 Java tests). The additional migration-backfill,
+structured scheduler-observability and embedded-Alembic logger regressions
+all passed in current-main CI run 48977052423.
 The squash merge is main commit
 `f096bbc98794c52210972af04ffc5bf439e18a2a`.
 

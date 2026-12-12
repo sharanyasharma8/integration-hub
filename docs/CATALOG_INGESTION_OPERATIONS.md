@@ -2,8 +2,8 @@
 
 ## 1. Current operational boundary
 
-Current integrated main is
-`c544331573b043f3ab19d2f5a165ffcf2edc0831`. It includes migrations
+Current main is
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`. It includes migrations
 0006/0007/0008, canonical catalog entities, Alpha/Beta adapters, partner
 timeout follow-up, authenticated catalog connection/sync/replay/query routes,
 PostgreSQL record auditing, retry/Retry-After handling, transactional outbox,
@@ -395,7 +395,10 @@ integrated Account 3 CI. Account 4's no-run health regression, real Alpha/Beta e
 transaction rollback and Prometheus parser/database reconciliation passed in
 exact-head PR #9 CI run 48826983781. PR #15's recovery tests passed in exact-head
 CI run 48969093285. The follow-up gauge exposition correction and parser-level
-regression passed on current main in CI run 48972781170. CI is not production
+regression passed on current main in CI run 48972781170. The latest main CI
+run 48977052423 passed 315 Python tests at 86% coverage, Ruff, PostgreSQL
+migration/backfill checks, Docker, and 20 Java tests plus the runtime image.
+CI is not production
 operational acceptance.
 
 

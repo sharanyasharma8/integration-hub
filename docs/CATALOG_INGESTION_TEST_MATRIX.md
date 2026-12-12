@@ -2,8 +2,8 @@
 
 ## Evidence policy
 
-Latest integrated main commit:
-`c544331573b043f3ab19d2f5a165ffcf2edc0831`.
+Latest main commit:
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`.
 
 PR #13 and PR #12 are merged into main. Their exact-head candidate CI
 evidence is:
@@ -30,6 +30,9 @@ Exact-head CI run 48969093285 passed 314 Python tests with 86% repository
 coverage, plus Ruff, PostgreSQL, Docker and the Java worker quality job. The
 post-merge gauge exposition fix and parser-level regression passed on current
 main in CI run 48972781170, also with 314 Python tests and 86% coverage.
+The subsequent current-main run [48977052423](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977052423)
+passed 315 Python tests at 86% coverage, Ruff, PostgreSQL migration/backfill
+checks, Docker, and both Java worker checks (20 tests and runtime image build).
 
 ## Tests present and passing on current main
 
@@ -152,7 +155,9 @@ HTTP 200 and a null last-run status for an empty run list.
   zero skips and 20 Java tests. PR #15 exact-head CI run 48969093285 passed
 314 Python tests with 86% coverage; the run also passed Ruff, PostgreSQL,
 Docker and Java worker quality checks. Current-main run 48972781170 also passed
-with the additional recovered-gauge parser regression.
+with the additional recovered-gauge parser regression. The newest current-main
+run 48977052423 also passed the migration-backfill and scheduler-log regression
+cases along with all 315 Python tests.
 - **Manual operational demonstration:** not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
@@ -161,7 +166,7 @@ with the additional recovered-gauge parser regression.
 
 | Requirement / behaviour | Test path | Test type | Evidence |
 |---|---|---|---|
-| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Passed in exact-head CI run 48969093285 |
+| Live run not recovered; dry-run is read-only | `tests/catalog/test_catalog_ingestion_recovery.py::test_unexpired_run_is_not_recovered_and_dry_run_is_read_only` | PostgreSQL integration | Passed in current-main CI run 48977052423 |
 | Expired run, partial/missing audit reconciliation, retry count, idempotency and no success delivery | `tests/catalog/test_catalog_ingestion_recovery.py::test_expired_run_reconciles_partial_audit_without_success_outbox_or_retry` | PostgreSQL integration | Passed in exact-head CI run 48969093285 |
 | Two recovery attempts skip a row locked by another recovery process | `tests/catalog/test_catalog_ingestion_recovery.py::test_concurrent_recovery_attempt_skips_a_locked_run_then_recovers_it` | PostgreSQL locking | Passed in exact-head CI run 48969093285 |
 | Two concurrent workers claim distinct expired runs | `tests/catalog/test_catalog_ingestion_recovery.py::test_two_parallel_recovery_workers_claim_distinct_expired_runs` | PostgreSQL concurrency | Passed in exact-head CI run 48969093285 |
@@ -169,11 +174,11 @@ with the additional recovered-gauge parser regression.
 | A stale heartbeat loses the fence after recovery | `tests/catalog/test_catalog_ingestion_recovery.py::test_heartbeat_loses_fence_after_recovery_terminalizes_the_run` | PostgreSQL + heartbeat thread | Passed in exact-head CI run 48969093285 |
 | Recovery commit failure rolls back all audit/status changes | `tests/catalog/test_catalog_ingestion_recovery.py::test_recovery_transaction_failure_rolls_back_run_and_audit_mutations` | PostgreSQL transaction integration | Passed in exact-head CI run 48969093285 |
 | Lease TTL must exceed configured fetch budget | `tests/test_config.py::test_catalog_lease_ttl_must_exceed_fetch_budget_with_margin` | Settings validation | Passed in exact-head CI run 48969093285 |
-| Migration 0008 assigns a five-minute grace lease to pre-existing processing rows and leaves terminal rows lease-free | `tests/catalog/test_catalog_migration.py::test_lease_migration_backfills_existing_processing_runs_with_grace_lease` | Isolated-schema PostgreSQL/Alembic integration | Added for current-main CI |
-| Successful zero-candidate recovery sweep emits an observable completion log | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Added for current-main CI |
+| Migration 0008 assigns a five-minute grace lease to pre-existing processing rows and leaves terminal rows lease-free | `tests/catalog/test_catalog_migration.py::test_lease_migration_backfills_existing_processing_runs_with_grace_lease` | Isolated-schema PostgreSQL/Alembic integration | Passed in current-main CI run 48977052423 |
+| Successful zero-candidate recovery sweep emits an observable completion log | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in current-main CI run 48977052423 |
 | Existing RQ worker starts an immediate recovery sweep and uses the configured interval/batch size | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_runs_immediately_then_waits_for_configured_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48969093285 |
 | Recovery scheduler logs transient DB failures and retries on next interval | `tests/test_catalog_recovery_scheduler.py::test_recovery_scheduler_survives_a_transient_failure_and_retries_next_interval` | Deterministic scheduler unit test | Passed in exact-head CI run 48969093285 |
-| Recovered-run metric is emitted once with valid HELP/TYPE metadata and reconciled DB count | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Passed in current-main CI run 48972781170 |
+| Recovered-run metric is emitted once with valid HELP/TYPE metadata and reconciled DB count | `tests/catalog/operations/test_catalog_metrics_acceptance.py::test_metrics_endpoint_parses_and_reconciles_database_derived_catalog_and_webhook_series` | FastAPI + PostgreSQL + Prometheus parser | Passed in current-main CI run 48977052423 |
 
 The migration also grants pre-existing processing rows a five-minute grace
 lease. PR #15 adds an automatic sweep in the existing RQ worker as well as

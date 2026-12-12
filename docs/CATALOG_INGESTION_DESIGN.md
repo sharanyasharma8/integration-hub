@@ -2,8 +2,8 @@
 
 ## 1. Scope and verified integration status
 
-The latest integrated main commit is
-`c544331573b043f3ab19d2f5a165ffcf2edc0831`. It includes the catalog domain
+The latest main commit is
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205`. It includes the catalog domain
 and integrity migrations 0006/0007/0008, Alpha/Beta adapters, the partner HTTP
 client and its explicitly best-effort timeout behaviour, synchronous catalog
 ingestion, PostgreSQL persistence, retry/replay, completion outbox, catalog
@@ -35,6 +35,12 @@ passed 314 Python tests, 86% coverage, Ruff, PostgreSQL and Docker checks, plus
 20 Java tests. A post-merge audit then corrected the escaped-newline/duplicate
 emission in its Prometheus gauge; mainline CI run 48972781170 passed 314 Python
 tests at 86% coverage, Ruff, PostgreSQL/Docker checks and 20 Java tests.
+
+The follow-up embedded-migration logging fix and structured scheduler-log
+assertions passed on current main in CI run
+[48977052423](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977052423):
+315 Python tests, 86% coverage, Ruff, PostgreSQL migration/backfill checks,
+Docker, and 20 Java tests plus the runtime image build.
 
 Alpha and Beta are deterministic simulated partners. No live partner traffic,
 production merchant data, production deployment or production load test is

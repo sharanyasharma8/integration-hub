@@ -16,8 +16,8 @@ merchant/customer data, live partner traffic or production deployment is claimed
 
 ## Current implementation status
 
-The latest integrated main commit is
-`c544331573b043f3ab19d2f5a165ffcf2edc0831` (12 December 2026). It contains
+The latest main commit is
+`c8cfc86ea3f2aa0c7c334a917b7bcfbb0a4dc205` (12 December 2026). It contains
 the catalog domain, Alpha/Beta partner adapters, the partner timeout follow-up,
 synchronous catalog ingestion API/service, PostgreSQL audit, retry/replay,
 transactional outbox integration, metrics, Account 4 acceptance and
@@ -261,7 +261,11 @@ abandoned-run recovery feature into main as `f096bbc98794c52210972af04ffc5bf439e
 its exact-head CI run 48969093285 passed 314 Python tests, 86% coverage, Ruff,
 PostgreSQL, Docker and 20 Java tests. A post-merge audit corrected escaped
 newlines and duplicate emission in the new Prometheus gauge. The parser-level
-regression and full mainline suite passed in run 48972781170. No live partner
+regression and full mainline suite passed in run 48972781170. The follow-up
+embedded-migration logging fix and structured scheduler-log assertions passed
+current-main CI [#48977052423](https://github.com/sharanyasharma8/integration-hub/actions/runs/48977052423):
+315 Python tests, 86% coverage, Ruff, PostgreSQL migration/backfill checks,
+Docker, and 20 Java worker tests plus the runtime image build. No live partner
 traffic or production deployment is claimed.
 
 ### Code organization
