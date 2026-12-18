@@ -128,7 +128,7 @@ Set the generated values as `JWT_SECRET_KEY` and `WEBHOOK_ENCRYPTION_KEY` in `.e
 docker compose up --build
 ```
 
-The API is available at Link: http://localhost:8000 (Link: Link: http://localhost:8000). API documentation is at Link: http://localhost:8000/docs (Link: Link: http://localhost:8000/docs).
+The API is available at Link: http://localhost:8000 (Link:http://localhost:8000). API documentation is at Link: http://localhost:8000/docs (Link:http://localhost:8000/docs).
 
 To run the API without Docker:
 
