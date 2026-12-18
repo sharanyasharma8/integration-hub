@@ -45,7 +45,7 @@ Render's free web instances, free Key Value and free Postgres have limitations t
 
 ## Secret rotation
 
-See security.md (Link: security.md) for the Fernet key-overlap and re-encryption procedure. Never replace the active key before adding the prior key to \`WEBHOOK_ENCRYPTION_KEY_PREVIOUS\`.
+See security.md (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/security.md) for the Fernet key-overlap and re-encryption procedure. Never replace the active key before adding the prior key to \`WEBHOOK_ENCRYPTION_KEY_PREVIOUS\`.
 
 ## Rollback
 

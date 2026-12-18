@@ -18,7 +18,7 @@ Business value: establishes an ownership boundary and a manageable unit of conne
 
 Preconditions: registered, active user authenticated with a valid access JWT.
 
-Implementation: Integration routes (Link: ../../app/routes/v1/integrations.py), service (Link: ../../app/services/integration_service.py), repository (Link: ../../app/repositories/integration_repository.py).
+Implementation: Integration routes (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/integrations.py), service (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/integration_service.py), repository (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/repositories/integration_repository.py).
 
 Endpoints: POST/GET /api/v1/integrations; GET/PATCH/DELETE /api/v1/integrations/{integration_id}; POST /api/v1/integrations/{integration_id}/enable; POST /api/v1/integrations/{integration_id}/disable.
 
@@ -44,7 +44,7 @@ Business value: separates machine authentication from human administration.
 
 Preconditions: valid user JWT and an integration owned by that user.
 
-Implementation: API-key routes (Link: ../../app/routes/v1/api_keys.py), service (Link: ../../app/services/api_key_service.py), repository (Link: ../../app/repositories/api_key_repository.py), security primitives (Link: ../../app/core/security.py).
+Implementation: API-key routes (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/api_keys.py), service (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/api_key_service.py), repository (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/repositories/api_key_repository.py), security primitives (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/core/security.py).
 
 Endpoints: POST/GET /api/v1/integrations/{integration_id}/api-keys.
 
@@ -58,7 +58,7 @@ Acceptance criteria
 
 Negative scenarios: caller does not own integration; missing API key; unknown or modified key; inactive key; disabled integration.
 
-Automated evidence on main: test_security_primitives.py (Link: ../../tests/test_security_primitives.py) covers key generation and deterministic hashing. test_api_key_security.py (Link: ../../tests/test_api_key_security.py) covers key creation hashing, owner validation, authentication binding, revoked-key rejection and disabled-integration rejection using repository fakes.
+Automated evidence on main: test_security_primitives.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_security_primitives.py) covers key generation and deterministic hashing. test_api_key_security.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_api_key_security.py) covers key creation hashing, owner validation, authentication binding, revoked-key rejection and disabled-integration rejection using repository fakes.
 
 Status: Implemented; service-level security coverage exists. Full rotation/delete route acceptance remains UAT-pending.
 
@@ -70,7 +70,7 @@ Business value: supports credential compromise response and controlled replaceme
 
 Preconditions: valid user JWT, owned integration and a key belonging to that integration.
 
-Implementation: API-key route (Link: ../../app/routes/v1/api_keys.py), APIKeyService (Link: ../../app/services/api_key_service.py), APIKeyRepository (Link: ../../app/repositories/api_key_repository.py).
+Implementation: API-key route (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/api_keys.py), APIKeyService (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/api_key_service.py), APIKeyRepository (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/repositories/api_key_repository.py).
 
 Endpoints: POST /api/v1/integrations/{integration_id}/api-keys/{api_key_id}/rotate; DELETE /api/v1/integrations/{integration_id}/api-keys/{api_key_id}.
 
@@ -84,7 +84,7 @@ Acceptance criteria
 
 Negative scenarios: key belongs to a different integration; unknown key ID; previous key presented after rotation; caller does not own integration.
 
-Automated evidence on main: test_api_key_security.py (Link: ../../tests/test_api_key_security.py) verifies revoked-key rejection and does not touch last-used metadata; repository/service code implements rotation and delete. A complete API rotation endpoint journey (new key works, old key fails, permissions) remains unverified by UAT.
+Automated evidence on main: test_api_key_security.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_api_key_security.py) verifies revoked-key rejection and does not touch last-used metadata; repository/service code implements rotation and delete. A complete API rotation endpoint journey (new key works, old key fails, permissions) remains unverified by UAT.
 
 Status: Implemented; service-level authentication/revocation tests exist; end-to-end rotation UAT remains NOT EXECUTED.
 
@@ -96,7 +96,7 @@ Business value: makes event subscriptions configurable without hard-coding each 
 
 Preconditions: valid user JWT and owned integration.
 
-Implementation: Webhook schema (Link: ../../app/schemas/webhook.py), routes (Link: ../../app/routes/v1/webhooks.py), service (Link: ../../app/services/webhook_service.py), secret encryption (Link: ../../app/utils/webhook_secrets.py).
+Implementation: Webhook schema (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/schemas/webhook.py), routes (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/webhooks.py), service (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/webhook_service.py), secret encryption (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/utils/webhook_secrets.py).
 
 Endpoint: POST /api/v1/integrations/{integration_id}/webhooks.
 
@@ -111,7 +111,7 @@ Acceptance criteria
 
 Negative scenarios: invalid URL; local/private destination; HTTP destination in production; malformed event type; caller does not own integration.
 
-Automated evidence on main: test_webhook_security.py (Link: ../../tests/test_webhook_security.py) covers URL validation and canonical HMAC generation; test_webhook_encryption.py (Link: ../../tests/test_webhook_encryption.py) covers encryption. A full route-level registration flow test was not identified.
+Automated evidence on main: test_webhook_security.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_webhook_security.py) covers URL validation and canonical HMAC generation; test_webhook_encryption.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_webhook_encryption.py) covers encryption. A full route-level registration flow test was not identified.
 
 Status: Implemented; route-level evidence limited.
 
@@ -123,7 +123,7 @@ Business value: allows a receiver to be retired without deleting its historical 
 
 Preconditions: valid user JWT, owned integration and webhook belonging to that integration.
 
-Implementation: Webhook routes (Link: ../../app/routes/v1/webhooks.py), service (Link: ../../app/services/webhook_service.py), repository (Link: ../../app/repositories/webhook_repository.py).
+Implementation: Webhook routes (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/webhooks.py), service (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/webhook_service.py), repository (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/repositories/webhook_repository.py).
 
 Endpoint: DELETE /api/v1/integrations/{integration_id}/webhooks/{webhook_id}.
 
@@ -149,7 +149,7 @@ Business value: provides a single authenticated event-intake interface.
 
 Preconditions: active integration, valid integration-scoped API key and at least one matching active webhook for delivery.
 
-Implementation: dependencies (Link: ../../app/core/deps.py), webhook routes (Link: ../../app/routes/v1/webhooks.py), request schema (Link: ../../app/schemas/webhook.py), service (Link: ../../app/services/webhook_service.py).
+Implementation: dependencies (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/core/deps.py), webhook routes (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/webhooks.py), request schema (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/schemas/webhook.py), service (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/webhook_service.py).
 
 Endpoint: POST /api/v1/events/trigger.
 
@@ -164,7 +164,7 @@ Acceptance criteria
 
 Negative scenarios: missing API key; revoked/unknown key; disabled integration; missing/empty idempotency key; key over 255 characters; malformed event type or payload.
 
-Automated evidence on main: test_webhook_integration.py (Link: ../../tests/test_webhook_integration.py) exercises service-level fan-out and idempotency persistence. Dedicated route-level event-intake tests were not identified.
+Automated evidence on main: test_webhook_integration.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_webhook_integration.py) exercises service-level fan-out and idempotency persistence. Dedicated route-level event-intake tests were not identified.
 
 Status: Implemented; route-level evidence limited.
 
@@ -176,7 +176,7 @@ Business value: reduces duplicate event creation caused by caller retries.
 
 Preconditions: valid event request, active integration and matching webhook.
 
-Implementation: WebhookService (Link: ../../app/services/webhook_service.py), delivery repository (Link: ../../app/repositories/webhook_repository.py), delivery model (Link: ../../app/models/webhook_delivery.py).
+Implementation: WebhookService (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/webhook_service.py), delivery repository (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/repositories/webhook_repository.py), delivery model (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/models/webhook_delivery.py).
 
 Acceptance criteria
 1. Idempotency key is non-empty and at most 255 characters.
@@ -188,7 +188,7 @@ Acceptance criteria
 
 Negative scenarios: empty key; over-length key; same key with changed payload; concurrent duplicate inserts.
 
-Automated evidence on main: the following tests in test_webhook_integration.py (Link: ../../tests/test_webhook_integration.py) cover concurrent idempotency, changed-payload conflict, fan-out event ID and retry event ID: test_concurrent_idempotency_key_creates_one_delivery, test_service_rejects_idempotency_key_reuse_with_different_payload, test_fanout_uses_one_event_id_for_all_subscribers, test_retry_attempts_retain_the_same_event_id.
+Automated evidence on main: the following tests in test_webhook_integration.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_webhook_integration.py) cover concurrent idempotency, changed-payload conflict, fan-out event ID and retry event ID: test_concurrent_idempotency_key_creates_one_delivery, test_service_rejects_idempotency_key_reuse_with_different_payload, test_fanout_uses_one_event_id_for_all_subscribers, test_retry_attempts_retain_the_same_event_id.
 
 Status: Implemented; PostgreSQL integration coverage exists.
 
@@ -200,7 +200,7 @@ Business value: improves receiver trust and makes the at-least-once contract act
 
 Preconditions: active webhook, persisted pending delivery, running worker/dispatcher and reachable public destination.
 
-Implementation: delivery job (Link: ../../app/workers/webhook_delivery_job.py), HMAC signer (Link: ../../app/utils/hmac_signer.py), pinned HTTP (Link: ../../app/utils/pinned_http.py), outbox dispatcher (Link: ../../app/workers/outbox_dispatcher.py).
+Implementation: delivery job (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/workers/webhook_delivery_job.py), HMAC signer (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/utils/hmac_signer.py), pinned HTTP (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/utils/pinned_http.py), outbox dispatcher (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/workers/outbox_dispatcher.py).
 
 Acceptance criteria
 1. Worker claims a pending attempt before sending.
@@ -213,7 +213,7 @@ Acceptance criteria
 
 Negative scenarios: invalid destination; DNS failure; timeout; TLS error; non-2xx response; inactive webhook; secret decryption failure.
 
-Automated evidence on main: canonical signature logic is covered by test_webhook_security.py (Link: ../../tests/test_webhook_security.py); pinned connection behaviour by test_pinned_http.py (Link: ../../tests/test_pinned_http.py). tests/test_webhook_payload_body.py exercises successful delivery and the byte-identical HMAC/request body contract against PostgreSQL with a controlled HTTP stub.
+Automated evidence on main: canonical signature logic is covered by test_webhook_security.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_webhook_security.py); pinned connection behaviour by test_pinned_http.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_pinned_http.py). tests/test_webhook_payload_body.py exercises successful delivery and the byte-identical HMAC/request body contract against PostgreSQL with a controlled HTTP stub.
 
 Status: Implemented; full worker delivery and live receiver acceptance evidence limited.
 
@@ -225,7 +225,7 @@ Business value: improves resilience to transient failures while bounding repeate
 
 Preconditions: a pending attempt is claimed by the worker and delivery fails with a retryable condition.
 
-Implementation: delivery job (Link: ../../app/workers/webhook_delivery_job.py), settings (Link: ../../app/core/config.py).
+Implementation: delivery job (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/workers/webhook_delivery_job.py), settings (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/core/config.py).
 
 Acceptance criteria
 1. HTTP 408, 425, 429 and 5xx responses are retryable.
@@ -239,7 +239,7 @@ Acceptance criteria
 
 Negative scenarios: non-retryable 400/401/404/3xx; retry limit reached; future retry time not yet due.
 
-Automated evidence on main: test_webhook_retry_policy.py (Link: ../../tests/test_webhook_retry_policy.py) tests status classification and delay bounds; test_outbox_integration.py (Link: ../../tests/test_outbox_integration.py) tests that future retry rows are not enqueued. tests/test_webhook_payload_body.py verifies atomic retry-row creation for a 503 response and no automatic retry for a permanent 400 response.
+Automated evidence on main: test_webhook_retry_policy.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_webhook_retry_policy.py) tests status classification and delay bounds; test_outbox_integration.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_outbox_integration.py) tests that future retry rows are not enqueued. tests/test_webhook_payload_body.py verifies atomic retry-row creation for a 503 response and no automatic retry for a permanent 400 response.
 
 Status: Implemented; policy tests exist, worker-path evidence limited.
 
@@ -251,7 +251,7 @@ Business value: gives an operator a controlled recovery action.
 
 Preconditions: valid user JWT; webhook belongs to an owned integration; selected delivery belongs to that webhook and has FAILED or EXHAUSTED status.
 
-Implementation: WebhookService.retry_delivery (Link: ../../app/services/webhook_service.py), retry route (Link: ../../app/routes/v1/webhooks.py).
+Implementation: WebhookService.retry_delivery (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/services/webhook_service.py), retry route (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/webhooks.py).
 
 Endpoint: POST /api/v1/integrations/{integration_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/retry.
 
@@ -278,7 +278,7 @@ Business value: makes delivery outcomes inspectable without querying the databas
 
 Preconditions: valid user JWT, owned integration and webhook.
 
-Implementation: delivery history route (Link: ../../app/routes/v1/webhooks.py), repository (Link: ../../app/repositories/webhook_repository.py), response schema (Link: ../../app/schemas/webhook.py), model (Link: ../../app/models/webhook_delivery.py).
+Implementation: delivery history route (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/webhooks.py), repository (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/repositories/webhook_repository.py), response schema (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/schemas/webhook.py), model (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/models/webhook_delivery.py).
 
 Endpoint: GET /api/v1/integrations/{integration_id}/webhooks/{webhook_id}/deliveries.
 
@@ -304,7 +304,7 @@ Business value: reduces credential exposure and supports controlled cryptographi
 
 Preconditions: valid active Fernet key configured; prior keys available during rotation.
 
-Implementation: secret utilities (Link: ../../app/utils/webhook_secrets.py), rotation command (Link: ../../app/utils/rotate_webhook_secrets.py), security guide (Link: ../security.md).
+Implementation: secret utilities (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/utils/webhook_secrets.py), rotation command (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/utils/rotate_webhook_secrets.py), security guide (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/security.md).
 
 Acceptance criteria
 1. Newly registered webhook signing secrets are encrypted before database persistence.
@@ -317,7 +317,7 @@ Acceptance criteria
 
 Negative scenarios: missing key; invalid Fernet key; previous key removed too early; corrupted ciphertext; plaintext in production.
 
-Automated evidence on main: test_webhook_encryption.py (Link: ../../tests/test_webhook_encryption.py) covers encryption, previous-key rotation and production plaintext rejection.
+Automated evidence on main: test_webhook_encryption.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_webhook_encryption.py) covers encryption, previous-key rotation and production plaintext rejection.
 
 Status: Implemented; deployment-level rotation acceptance remains a separate operational task.
 
@@ -329,7 +329,7 @@ Business value: improves diagnosis and supports operational decisions.
 
 Preconditions: running API, database and Redis; production metrics token configured.
 
-Implementation: health routes (Link: ../../app/routes/v1/health.py), metrics route (Link: ../../app/routes/v1/metrics.py), metric definitions (Link: ../../app/core/metrics.py), operations guide (Link: ../operations.md).
+Implementation: health routes (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/health.py), metrics route (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/routes/v1/metrics.py), metric definitions (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/core/metrics.py), operations guide (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/operations.md).
 
 Endpoints: GET /api/v1/health/live; GET /api/v1/health/ready; GET /api/v1/metrics.
 
@@ -343,7 +343,7 @@ Acceptance criteria
 
 Negative scenarios: missing/incorrect production metrics token; PostgreSQL unavailable; Redis unavailable.
 
-Automated evidence on main: test_health.py (Link: ../../tests/test_health.py) covers liveness and database-readiness failure; test_metrics_auth.py (Link: ../../tests/test_metrics_auth.py) covers missing production metrics token; test_rate_limit.py (Link: ../../tests/test_rate_limit.py) covers fail-closed behaviour.
+Automated evidence on main: test_health.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_health.py) covers liveness and database-readiness failure; test_metrics_auth.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_metrics_auth.py) covers missing production metrics token; test_rate_limit.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_rate_limit.py) covers fail-closed behaviour.
 
 Status: Implemented; operational metric coverage partial.
 
@@ -355,7 +355,7 @@ Business value: preserves accepted work across execution-transport interruptions
 
 Preconditions: delivery intent committed to PostgreSQL; dispatcher running in worker process.
 
-Implementation: outbox dispatcher (Link: ../../app/workers/outbox_dispatcher.py), worker lifecycle (Link: ../../app/workers/worker.py), delivery repository (Link: ../../app/repositories/webhook_repository.py), operations guide (Link: ../operations.md).
+Implementation: outbox dispatcher (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/workers/outbox_dispatcher.py), worker lifecycle (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/workers/worker.py), delivery repository (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/app/repositories/webhook_repository.py), operations guide (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/operations.md).
 
 Acceptance criteria
 1. Delivery intent is committed before queue publication is attempted.
@@ -368,7 +368,7 @@ Acceptance criteria
 
 Negative scenarios: Redis unavailable at enqueue; worker stopped; queue job lost after lease; stale processing timestamp; PostgreSQL unavailable.
 
-Automated evidence on main: test_outbox_integration.py (Link: ../../tests/test_outbox_integration.py) covers enqueue marker, duplicate publish avoidance, enqueue failure rollback and due-row selection; test_redis_integration.py (Link: ../../tests/test_redis_integration.py) covers an atomic Redis rate counter. These are not a complete worker-kill/Redis-outage recovery drill.
+Automated evidence on main: test_outbox_integration.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_outbox_integration.py) covers enqueue marker, duplicate publish avoidance, enqueue failure rollback and due-row selection; test_redis_integration.py (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/tests/test_redis_integration.py) covers an atomic Redis rate counter. These are not a complete worker-kill/Redis-outage recovery drill.
 
 Status: Core recovery mechanism implemented; live interruption/recovery acceptance not executed.
 
