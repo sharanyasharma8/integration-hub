@@ -77,7 +77,7 @@ and `CanonicalAdapterError`.
 `CanonicalProduct.present_fields` is authoritative:
 
 - A mutable field omitted from the source payload and absent from
-  `present_fields` means **leave the persisted value unchanged**.
+  `present_fields` means leave the persisted value unchanged.
 - A field included in `present_fields` with a null value is an explicit clear
   where that field is nullable.
 - A field included with an empty list is an explicitly supplied empty
@@ -95,7 +95,7 @@ catalog ingestion service on `main`. The end-to-end catalog acceptance tests and
 
 ## Partner adapter boundary
 
-Partner Alpha and Partner Beta are **simulated partner systems**, not live
+Partner Alpha and Partner Beta are simulated partner systems, not live
 providers. Their adapters, HTTP client, canonical normalization and
 The deterministic Alpha and Beta fixtures are included in the repository.
 
@@ -203,8 +203,8 @@ fetch budget to the client. The overall setting bounds partner fetching and
 backoff; it is not a hard deadline for all subsequent database persistence.
 
 Backoff uses exponential delay and random jitter. A valid partner
-`Retry-After` value is a minimum and is **not clipped to the configured
-exponential-backoff maximum**. If that required wait cannot fit within the
+`Retry-After` value is a minimum and is not clipped to the configured
+exponential-backoff maximum. If that required wait cannot fit within the
 remaining synchronous budget, the run fails with
 `partner_retry_deferred` and records `retry_not_before`. Manual replay is
 rejected until that time; it cannot bypass a partner's requested minimum.
@@ -287,7 +287,7 @@ migrations and integration tests, Ruff, and Docker image builds.
 
 The following operational/product limitations remain:
 
-- **Abandoned processing runs:** migration 0008 adds a database-backed
+- Abandoned processing runs: migration 0008 adds a database-backed
   lease expiry and UUID fencing token. Sync/replay renew on a separate session;
   product/outbox persistence and failure finalization lock the run using the
   expected unexpired token. The recovery service uses PostgreSQL
@@ -300,22 +300,22 @@ The following operational/product limitations remain:
   PostgreSQL concurrency and rollback. Production operation still requires
   migration 0008, deployment of the RQ worker revision and a controlled
   recovery drill.
-- **Partner timeout:** the HTTP client performs best-effort timeout detection
+- Partner timeout: the HTTP client performs best-effort timeout detection
   and constrains default HTTP/1.1 response-body reads by remaining budget.
   Connect, request-write and response-header operations use inactivity
   timeouts initially capped by the budget; a peer can trickle headers beyond
   the nominal total budget before the overrun is detected. This is not hard
   wall-clock cancellation.
-- **Snapshot semantics:** products absent from a later partner response are
+- Snapshot semantics: products absent from a later partner response are
   not automatically deleted or deactivated. The contract is upsert/patch;
   deletion requires an explicit partner completeness contract.
-- **Category management:** unmapped categories are observable, but canonical
+- Category management: unmapped categories are observable, but canonical
   mapping and operator mutation endpoints remain outside the implemented scope.
-- **Data retention:** raw partner envelopes and source records are persisted;
+- Data retention: raw partner envelopes and source records are persisted;
   a retention/minimization policy still needs a product and operations decision.
-- **Provisioning:** the catalog connection workflow expects an existing
+- Provisioning: the catalog connection workflow expects an existing
   merchant/store; dedicated self-service provisioning routes are not included.
-- **Deployment/verification:** no live partner endpoint, production merchant
+- Deployment/verification: no live partner endpoint, production merchant
   traffic, production load test, Render deployment or manual recovery drill is
   claimed.
 

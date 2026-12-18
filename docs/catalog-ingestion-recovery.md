@@ -136,7 +136,7 @@ terminal row to have both cleared.
 
 ### Required mixed-version cutover
 
-Do **not** apply migration 0008 while a pre-0008 API instance can still accept
+Do not apply migration 0008 while a pre-0008 API instance can still accept
 catalog sync/replay requests. Old writers do not populate lease fields when
 reserving a run and do not clear them when finalizing one; after the check
 constraint is installed, those writes can fail. The five-minute grace lease

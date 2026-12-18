@@ -39,7 +39,7 @@ The outbox dispatcher clears and republishes a stale queue marker only when the 
 - Concurrent claims use one conditional UPDATE; PostgreSQL rechecks the predicate after row-lock waits, so only one worker receives the active token.
 - A stale worker cannot mark success, mark failure or create a retry attempt after another worker has taken ownership.
 - The claim transaction commits before outbound HTTP. No database transaction is held open while waiting for a receiver.
-- Delivery remains **at least once**. The worker can still lose its process after a receiver accepts an event but before the result is persisted. Receivers must deduplicate using the stable `event_id`; the per-attempt delivery ID changes on retry.
+- Delivery remains at least once. The worker can still lose its process after a receiver accepts an event but before the result is persisted. Receivers must deduplicate using the stable `event_id`; the per-attempt delivery ID changes on retry.
 - A lease is not a distributed exactly-once mechanism and does not guarantee that two sends can never overlap after an external call exceeds the lease duration. The current timeout/lease bounds reduce that risk; receiver idempotency remains mandatory.
 
 ## Contract for the future Java worker

@@ -105,21 +105,21 @@ catalog run exists.
 
 ## Evidence types
 
-- **Unit/contract:** deterministic DTO, adapter and data-quality behaviour.
-- **PostgreSQL integration:** real SQLAlchemy persistence against CI PostgreSQL
+- Unit/contract: deterministic DTO, adapter and data-quality behaviour.
+- PostgreSQL integration: real SQLAlchemy persistence against CI PostgreSQL
   after Alembic migrations. The main integrated acceptance suite passed in
   CI run main CI.
-- **Redis integration:** existing generic outbox and rate-limit tests use CI
+- Redis integration: existing generic outbox and rate-limit tests use CI
   Redis; the catalog partner fetch itself is synchronous and does not use
   Redis as a job queue.
-- **Controlled partner HTTP:** the new catalog tests use HTTPX MockTransport
+- Controlled partner HTTP: the new catalog tests use HTTPX MockTransport
   with deterministic timeout/status/JSON fixtures. No public partner endpoint
   is contacted.
-- **CI:** the main workflow runs Python and Java tests, PostgreSQL migrations
+- CI: the main workflow runs Python and Java tests, PostgreSQL migrations
   and integration checks, Ruff, Docker builds, and migration/backfill
-  verification. See the [GitHub Actions history](https://github.com/sharanyasharma8/integration-hub/actions)
+  verification. See the GitHub Actions history (Link: Link: https://github.com/sharanyasharma8/integration-hub/actions)
   for the latest run.
-- **Manual operational demonstration:** not performed. No production
+- Manual operational demonstration: not performed. No production
   ingestion, live partner run or recovery drill is claimed.
 
 
