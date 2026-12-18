@@ -4,7 +4,7 @@
 
 This PRD describes the product represented by the repository's current implementation. It converts the implemented API and delivery workflow into product requirements while separating verified repository behaviour from proposed improvements.
 
-**Implementation status:** The main branch contains the authentication, integration, webhook, catalog, and worker capabilities described below. The CI workflow validates Python and Java tests, PostgreSQL migrations and integration behaviour, lint, and runtime image builds.
+Implementation status: The main branch contains the authentication, integration, webhook, catalog, and worker capabilities described below. The CI workflow validates Python and Java tests, PostgreSQL migrations and integration behaviour, lint, and runtime image builds.
 
 This is automated engineering evidence, not customer research, UAT, a penetration test, a load test, or proof of production deployment.
 
@@ -16,16 +16,16 @@ IntegrationHub is an API-based backend integration platform. It allows an authen
 
 The product is organised around four capabilities:
 
-1. **Integration and credential management:** user-owned integrations and integration-scoped API keys.
-2. **Event subscription and intake:** event-specific webhook subscriptions and authenticated event submission.
-3. **Reliable outbound delivery:** persisted delivery intent, asynchronous dispatch, HMAC signing, bounded retries and attempt history.
-4. **Operational visibility:** health/readiness checks, delivery history, queue depth, delivery-status counts and request metrics.
+1. Integration and credential management: user-owned integrations and integration-scoped API keys.
+2. Event subscription and intake: event-specific webhook subscriptions and authenticated event submission.
+3. Reliable outbound delivery: persisted delivery intent, asynchronous dispatch, HMAC signing, bounded retries and attempt history.
+4. Operational visibility: health/readiness checks, delivery history, queue depth, delivery-status counts and request metrics.
 
 The repository exposes a REST API with generated OpenAPI documentation. It does not establish a separate customer-facing web dashboard.
 
 ## Problem statement
 
-**Product problem hypothesis:** teams connecting independent services need a controlled way to register event destinations, authenticate machine clients, receive signed event notifications, and investigate delivery failures. Implementing these concerns independently in every integration can produce inconsistent credential handling, fragile delivery logic, duplicate-processing risks and limited operational visibility.
+Product problem hypothesis: teams connecting independent services need a controlled way to register event destinations, authenticate machine clients, receive signed event notifications, and investigate delivery failures. Implementing these concerns independently in every integration can produce inconsistent credential handling, fragile delivery logic, duplicate-processing risks and limited operational visibility.
 
 IntegrationHub addresses this hypothesis by centralising integration ownership, API-key handling, webhook subscriptions, event fan-out, durable delivery intent, HMAC signing, retry policy and delivery history behind a versioned API.
 
@@ -83,26 +83,26 @@ These are intended product roles, not externally assigned customers or named own
 ## Functional requirements
 
 Status meanings:
-- **Implemented in main:** corresponding application logic and API/model paths exist on the reviewed main branch.
-- **Implemented; evidence limited:** implementation exists, but the main-branch test suite does not directly exercise the complete user-facing flow.
-- **Proposed:** not currently implemented or not evidenced.
+- Implemented in main: corresponding application logic and API/model paths exist on the reviewed main branch.
+- Implemented; evidence limited: implementation exists, but the main-branch test suite does not directly exercise the complete user-facing flow.
+- Proposed: not currently implemented or not evidenced.
 
 | ID | Requirement | Expected behaviour | Repository evidence | Status |
 |---|---|---|---|---|
-| FR-01 | Integration lifecycle | Authenticated users can create, list, view, update, enable, disable and delete their integrations | [Integration routes](../../app/routes/v1/integrations.py), [service](../../app/services/integration_service.py), [repository](../../app/repositories/integration_repository.py) | Implemented |
-| FR-02 | Ownership enforcement | Integration, key and webhook operations are scoped to the authenticated owner and parent integration | [Integration repository](../../app/repositories/integration_repository.py), [API-key service](../../app/services/api_key_service.py), [webhook service](../../app/services/webhook_service.py) | Implemented; direct route tests limited |
-| FR-03 | Machine authentication | Event-trigger requests authenticate through an integration-scoped X-API-Key header | [Dependencies](../../app/core/deps.py), [API-key service](../../app/services/api_key_service.py) | Implemented |
-| FR-04 | API-key lifecycle | Keys can be created, listed, rotated and deleted; rotation deactivates the prior key and creates a new key | [API-key routes](../../app/routes/v1/api_keys.py), [repository](../../app/repositories/api_key_repository.py) | Implemented; service-level API-key ownership, authentication and revoked-key tests are now in main (tests/test_api_key_security.py); route-level UAT remains unexecuted |
-| FR-05 | Webhook lifecycle | An owner can register, list and deactivate a webhook destination for an event type | [Webhook schemas](../../app/schemas/webhook.py), [routes](../../app/routes/v1/webhooks.py), [repository](../../app/repositories/webhook_repository.py) | Implemented |
-| FR-06 | Event intake | An authenticated integration client can submit a typed event and payload with a required Idempotency-Key | [Webhook routes](../../app/routes/v1/webhooks.py), [service](../../app/services/webhook_service.py) | Implemented |
-| FR-07 | Idempotency | A repeated key for a webhook resolves to the existing delivery; reuse with a different event type or payload returns a conflict | [Delivery repository](../../app/repositories/webhook_repository.py), [delivery model](../../app/models/webhook_delivery.py) | Implemented; PostgreSQL tests exist |
-| FR-08 | Durable asynchronous delivery | Delivery intents are committed to PostgreSQL and dispatched asynchronously to Redis/RQ | [Outbox dispatcher](../../app/workers/outbox_dispatcher.py), [worker](../../app/workers/worker.py) | Implemented; enqueue rollback/recovery-selection tests exist |
-| FR-09 | Signed outbound delivery | Outbound requests include HMAC-SHA256 signature, event type, stable event ID and per-attempt delivery ID | [Delivery worker](../../app/workers/webhook_delivery_job.py), [HMAC signer](../../app/utils/hmac_signer.py) | Implemented; primitive tests exist, full live receiver acceptance not established |
-| FR-10 | Automatic retries | Selected network/DNS/transient HTTP failures are retried with bounded exponential delay and jitter; attempts stop at configured maximum | [Delivery worker](../../app/workers/webhook_delivery_job.py), [configuration](../../app/core/config.py) | Implemented; policy tests exist |
-| FR-11 | Delivery inspection | Owners can retrieve paginated delivery-attempt history for a webhook | [Webhook routes](../../app/routes/v1/webhooks.py), [repository](../../app/repositories/webhook_repository.py), [model](../../app/models/webhook_delivery.py) | Implemented; direct endpoint acceptance coverage limited |
-| FR-12 | Manual retry | Owners can request another delivery for an attempt in FAILED or EXHAUSTED state | [Webhook service](../../app/services/webhook_service.py), [routes](../../app/routes/v1/webhooks.py) | Implemented; dedicated endpoint test not identified on main |
-| FR-13 | Health and operational visibility | Liveness/readiness and token-protected metrics expose process/dependency and selected delivery measurements | [Health routes](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [metric definitions](../../app/core/metrics.py) | Implemented; measurement coverage partial |
-| FR-14 | Recovery and safe operations | Pending intents remain in PostgreSQL; stale queue/processing leases can be cleared for redispatch when the dispatcher is running | [Outbox dispatcher](../../app/workers/outbox_dispatcher.py), [operations guide](../operations.md) | Implemented; full worker-kill/restart acceptance remains unverified |
+| FR-01 | Integration lifecycle | Authenticated users can create, list, view, update, enable, disable and delete their integrations | Integration routes (Link: ../../app/routes/v1/integrations.py), service (Link: ../../app/services/integration_service.py), repository (Link: ../../app/repositories/integration_repository.py) | Implemented |
+| FR-02 | Ownership enforcement | Integration, key and webhook operations are scoped to the authenticated owner and parent integration | Integration repository (Link: ../../app/repositories/integration_repository.py), API-key service (Link: ../../app/services/api_key_service.py), webhook service (Link: ../../app/services/webhook_service.py) | Implemented; direct route tests limited |
+| FR-03 | Machine authentication | Event-trigger requests authenticate through an integration-scoped X-API-Key header | Dependencies (Link: ../../app/core/deps.py), API-key service (Link: ../../app/services/api_key_service.py) | Implemented |
+| FR-04 | API-key lifecycle | Keys can be created, listed, rotated and deleted; rotation deactivates the prior key and creates a new key | API-key routes (Link: ../../app/routes/v1/api_keys.py), repository (Link: ../../app/repositories/api_key_repository.py) | Implemented; service-level API-key ownership, authentication and revoked-key tests are now in main (tests/test_api_key_security.py); route-level UAT remains unexecuted |
+| FR-05 | Webhook lifecycle | An owner can register, list and deactivate a webhook destination for an event type | Webhook schemas (Link: ../../app/schemas/webhook.py), routes (Link: ../../app/routes/v1/webhooks.py), repository (Link: ../../app/repositories/webhook_repository.py) | Implemented |
+| FR-06 | Event intake | An authenticated integration client can submit a typed event and payload with a required Idempotency-Key | Webhook routes (Link: ../../app/routes/v1/webhooks.py), service (Link: ../../app/services/webhook_service.py) | Implemented |
+| FR-07 | Idempotency | A repeated key for a webhook resolves to the existing delivery; reuse with a different event type or payload returns a conflict | Delivery repository (Link: ../../app/repositories/webhook_repository.py), delivery model (Link: ../../app/models/webhook_delivery.py) | Implemented; PostgreSQL tests exist |
+| FR-08 | Durable asynchronous delivery | Delivery intents are committed to PostgreSQL and dispatched asynchronously to Redis/RQ | Outbox dispatcher (Link: ../../app/workers/outbox_dispatcher.py), worker (Link: ../../app/workers/worker.py) | Implemented; enqueue rollback/recovery-selection tests exist |
+| FR-09 | Signed outbound delivery | Outbound requests include HMAC-SHA256 signature, event type, stable event ID and per-attempt delivery ID | Delivery worker (Link: ../../app/workers/webhook_delivery_job.py), HMAC signer (Link: ../../app/utils/hmac_signer.py) | Implemented; primitive tests exist, full live receiver acceptance not established |
+| FR-10 | Automatic retries | Selected network/DNS/transient HTTP failures are retried with bounded exponential delay and jitter; attempts stop at configured maximum | Delivery worker (Link: ../../app/workers/webhook_delivery_job.py), configuration (Link: ../../app/core/config.py) | Implemented; policy tests exist |
+| FR-11 | Delivery inspection | Owners can retrieve paginated delivery-attempt history for a webhook | Webhook routes (Link: ../../app/routes/v1/webhooks.py), repository (Link: ../../app/repositories/webhook_repository.py), model (Link: ../../app/models/webhook_delivery.py) | Implemented; direct endpoint acceptance coverage limited |
+| FR-12 | Manual retry | Owners can request another delivery for an attempt in FAILED or EXHAUSTED state | Webhook service (Link: ../../app/services/webhook_service.py), routes (Link: ../../app/routes/v1/webhooks.py) | Implemented; dedicated endpoint test not identified on main |
+| FR-13 | Health and operational visibility | Liveness/readiness and token-protected metrics expose process/dependency and selected delivery measurements | Health routes (Link: ../../app/routes/v1/health.py), metrics route (Link: ../../app/routes/v1/metrics.py), metric definitions (Link: ../../app/core/metrics.py) | Implemented; measurement coverage partial |
+| FR-14 | Recovery and safe operations | Pending intents remain in PostgreSQL; stale queue/processing leases can be cleared for redispatch when the dispatcher is running | Outbox dispatcher (Link: ../../app/workers/outbox_dispatcher.py), operations guide (Link: ../operations.md) | Implemented; full worker-kill/restart acceptance remains unverified |
 
 ## Non-functional requirements
 
@@ -136,7 +136,7 @@ Numeric performance, availability and delivery targets are not invented. They re
 
 ### Delivery guarantees
 
-The delivery contract is **at least once**, not exactly once. A receiver may process an HTTP request and the sender may time out before receiving the response. The sender can retry, so receiver-side deduplication is required.
+The delivery contract is at least once, not exactly once. A receiver may process an HTTP request and the sender may time out before receiving the response. The sender can retry, so receiver-side deduplication is required.
 
 - Idempotency-Key is required for event submission and is unique per webhook subscription.
 - Reusing an idempotency key with a different event type or payload is rejected as a conflict.
@@ -194,14 +194,14 @@ The product baseline is acceptable for a technical portfolio demonstration when:
 
 | Product area | Primary implementation and evidence |
 |---|---|
-| Integration lifecycle | [Routes](../../app/routes/v1/integrations.py), [service](../../app/services/integration_service.py), [repository](../../app/repositories/integration_repository.py) |
-| API keys and authentication | [Routes](../../app/routes/v1/api_keys.py), [service](../../app/services/api_key_service.py), [repository](../../app/repositories/api_key_repository.py), [dependencies](../../app/core/deps.py) |
-| Webhook registration and schemas | [Routes](../../app/routes/v1/webhooks.py), [schemas](../../app/schemas/webhook.py), [service](../../app/services/webhook_service.py) |
-| Delivery persistence and idempotency | [Repository](../../app/repositories/webhook_repository.py), [delivery model](../../app/models/webhook_delivery.py) |
-| Outbox and worker | [Dispatcher](../../app/workers/outbox_dispatcher.py), [delivery job](../../app/workers/webhook_delivery_job.py), [worker](../../app/workers/worker.py) |
-| URL safety and secret encryption | [URL safety](../../app/utils/url_safety.py), [pinned HTTP](../../app/utils/pinned_http.py), [secret utility](../../app/utils/webhook_secrets.py) |
-| Operations and metrics | [Operations guide](../operations.md), [health route](../../app/routes/v1/health.py), [metrics route](../../app/routes/v1/metrics.py), [security guide](../security.md) |
-| Automated testing | [CI workflow](../../.github/workflows/ci.yml), [tests](../../tests/) |
+| Integration lifecycle | Routes (Link: ../../app/routes/v1/integrations.py), service (Link: ../../app/services/integration_service.py), repository (Link: ../../app/repositories/integration_repository.py) |
+| API keys and authentication | Routes (Link: ../../app/routes/v1/api_keys.py), service (Link: ../../app/services/api_key_service.py), repository (Link: ../../app/repositories/api_key_repository.py), dependencies (Link: ../../app/core/deps.py) |
+| Webhook registration and schemas | Routes (Link: ../../app/routes/v1/webhooks.py), schemas (Link: ../../app/schemas/webhook.py), service (Link: ../../app/services/webhook_service.py) |
+| Delivery persistence and idempotency | Repository (Link: ../../app/repositories/webhook_repository.py), delivery model (Link: ../../app/models/webhook_delivery.py) |
+| Outbox and worker | Dispatcher (Link: ../../app/workers/outbox_dispatcher.py), delivery job (Link: ../../app/workers/webhook_delivery_job.py), worker (Link: ../../app/workers/worker.py) |
+| URL safety and secret encryption | URL safety (Link: ../../app/utils/url_safety.py), pinned HTTP (Link: ../../app/utils/pinned_http.py), secret utility (Link: ../../app/utils/webhook_secrets.py) |
+| Operations and metrics | Operations guide (Link: ../operations.md), health route (Link: ../../app/routes/v1/health.py), metrics route (Link: ../../app/routes/v1/metrics.py), security guide (Link: ../security.md) |
+| Automated testing | CI workflow (Link: ../../.github/workflows/ci.yml), tests (Link: ../../tests/) |
 | API-key and delivery-worker tests | Covered by service-level security tests and PostgreSQL-backed worker outcome tests in the main test suite |
 
 ## Change control

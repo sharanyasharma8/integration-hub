@@ -8,12 +8,12 @@ These documents focus on integration management and webhook delivery. Catalog in
 
 | Document | Purpose |
 |---|---|
-| [Product requirements](prd.md) | Product problem hypothesis, target users, objectives, requirements, workflow, constraints and acceptance criteria |
-| [User stories](user-stories.md) | User stories and testable acceptance criteria tied to actual API routes and services |
-| [Product backlog](product-backlog.md) | MoSCoW-prioritised backlog, evidence gaps, dependencies and phased roadmap |
-| [UAT traceability](uat-traceability.md) | Requirement-to-story-to-test traceability and UAT status |
-| [Risk register](risk-register.md) | Product, security, operational and dependency risks with existing and proposed mitigations |
-| [Success metrics](success-metrics.md) | KPI definitions, formulas, sources, current instrumentation and proposed targets |
+| Product requirements (Link: prd.md) | Product problem hypothesis, target users, objectives, requirements, workflow, constraints and acceptance criteria |
+| User stories (Link: user-stories.md) | User stories and testable acceptance criteria tied to actual API routes and services |
+| Product backlog (Link: product-backlog.md) | MoSCoW-prioritised backlog, evidence gaps, dependencies and phased roadmap |
+| UAT traceability (Link: uat-traceability.md) | Requirement-to-story-to-test traceability and UAT status |
+| Risk register (Link: risk-register.md) | Product, security, operational and dependency risks with existing and proposed mitigations |
+| Success metrics (Link: success-metrics.md) | KPI definitions, formulas, sources, current instrumentation and proposed targets |
 
 ## How to use this folder
 
@@ -28,16 +28,16 @@ These documents focus on integration management and webhook delivery. Catalog in
 
 The product documents refer to the implementation and operational sources of truth:
 
-- [Repository README](../../README.md)
-- [Operations guide](../operations.md)
-- [Security and threat model](../security.md)
-- [Render deployment runbook](../render-deployment.md)
-- [Application routes](../../app/routes/v1/)
-- [Services](../../app/services/)
-- [Workers](../../app/workers/)
-- [Models](../../app/models/)
-- [Automated tests](../../tests/)
-- [CI workflow](../../.github/workflows/ci.yml)
+- Repository README (Link: ../../README.md)
+- Operations guide (Link: ../operations.md)
+- Security and threat model (Link: ../security.md)
+- Render deployment runbook (Link: ../render-deployment.md)
+- Application routes (Link: ../../app/routes/v1/)
+- Services (Link: ../../app/services/)
+- Workers (Link: ../../app/workers/)
+- Models (Link: ../../app/models/)
+- Automated tests (Link: ../../tests/)
+- CI workflow (Link: ../../.github/workflows/ci.yml)
 
 Technical documentation remains authoritative for endpoint mechanics, environment setup, security controls and operational procedures. This folder explains user problems, product requirements, acceptance logic, priorities and product-level measurements.
 

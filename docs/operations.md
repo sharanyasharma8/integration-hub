@@ -2,10 +2,10 @@
 
 ## Process topology
 
-- **API:** FastAPI web process; exposes authentication, integration, API-key, webhook, health and metrics routes.
-- **Worker:** RQ process; runs webhook HTTP delivery jobs and a PostgreSQL outbox dispatcher thread.
-- **Postgres:** durable source of truth for users, integrations, credentials, webhook registrations and attempt rows.
-- **Redis:** RQ transport and fixed-window rate-limit counter store.
+- API: FastAPI web process; exposes authentication, integration, API-key, webhook, health and metrics routes.
+- Worker: RQ process; runs webhook HTTP delivery jobs and a PostgreSQL outbox dispatcher thread.
+- Postgres: durable source of truth for users, integrations, credentials, webhook registrations and attempt rows.
+- Redis: RQ transport and fixed-window rate-limit counter store.
 
 The API process does not publish webhook jobs directly to Redis. It commits delivery rows first. The worker dispatcher polls due pending rows, enqueues them, then records a queue lease.
 

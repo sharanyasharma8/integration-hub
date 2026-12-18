@@ -171,8 +171,8 @@ Redirects are not followed. The client uses explicit connect/read/write/pool
 timeouts, reads decoded response bytes in bounded chunks before JSON parsing,
 checks the content type and performs exactly one request. When `total_timeout` is supplied, connect, request-write and response-header
 operations use their normal per-operation inactivity timeouts, each initially
-capped by the configured budget. **These pre-body operations are not protected
-by a continuously updated absolute deadline.** In particular, a peer that
+capped by the configured budget. These pre-body operations are not protected
+by a continuously updated absolute deadline. In particular, a peer that
 trickles response-header bytes often enough to avoid the read-inactivity timeout
 can keep header parsing alive beyond `total_timeout`; the client detects the
 overrun only after HTTPX has finished reading the headers. A regression test
@@ -184,8 +184,8 @@ The client also checks the deadline before and after each streamed chunk and
 around JSON parsing. This prevents a later body read from reusing the full
 original read timeout after earlier body reads have consumed time.
 
-This is deliberately a **best-effort budget check, not a hard wall-clock
-deadline or cancellation guarantee**. It detects overruns after the
+This is deliberately a best-effort budget check, not a hard wall-clock
+deadline or cancellation guarantee. It detects overruns after the
 pre-response phase returns and constrains body reads on the default HTTP/1.1
 transport, but it cannot asynchronously cancel an already-running connect,
 write or response-header operation. Operating-system scheduling and lower-level

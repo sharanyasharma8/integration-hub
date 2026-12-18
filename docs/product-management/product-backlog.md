@@ -9,10 +9,10 @@ It is a portfolio planning artefact, not a record of a professional Jira/Rally i
 ## Prioritisation method
 
 MoSCoW is the primary priority label:
-- **Must:** necessary to preserve the core integration/delivery contract or close a material security/reliability gap.
-- **Should:** high-value reliability, observability or test improvements.
-- **Could:** useful enhancements that can follow after the core path is validated.
-- **Won't for this scope:** explicitly excluded from the current product scope.
+- Must: necessary to preserve the core integration/delivery contract or close a material security/reliability gap.
+- Should: high-value reliability, observability or test improvements.
+- Could: useful enhancements that can follow after the core path is validated.
+- Won't for this scope: explicitly excluded from the current product scope.
 
 Business value, urgency and technical risk use qualitative High/Medium/Low assessments, not measured customer research. Dependencies and effort are relative S/M/L, not engineering estimates.
 

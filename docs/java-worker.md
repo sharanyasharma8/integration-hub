@@ -2,7 +2,7 @@
 
 ## Status and operating mode
 
-The Spring Boot worker is an optional, separate execution engine. It is **disabled by default** with `JAVA_WORKER_ENABLED=false`. The deployed Render Blueprint continues to run the existing Python + RQ worker. No automatic worker cutover or production deployment is part of this change.
+The Spring Boot worker is an optional, separate execution engine. It is disabled by default with `JAVA_WORKER_ENABLED=false`. The deployed Render Blueprint continues to run the existing Python + RQ worker. No automatic worker cutover or production deployment is part of this change.
 
 The Java worker polls PostgreSQL directly. It does not consume Redis/RQ jobs. It shares the webhook delivery schema and lease-token fencing protocol with Python, and leaves Alembic as the only schema-migration owner.
 
