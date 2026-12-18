@@ -169,20 +169,20 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 
 ## Documentation
 
-- Catalog ingestion contract (Link: docs/catalog-ingestion.md)
-- Catalog design (Link: docs/catalog-ingestion-design.md)
-- Catalog operations runbook (Link: docs/catalog-ingestion-operations.md)
-- Catalog recovery (Link: docs/catalog-ingestion-recovery.md)
-- Catalog test matrix (Link: docs/catalog-ingestion-test-matrix.md)
-- Testing and CI (Link: docs/testing.md)
-- Platform operations (Link: docs/operations.md)
-- Security (Link: docs/security.md)
-- Delivery leases (Link: docs/delivery-leases.md)
-- Java worker (Link: docs/java-worker.md)
-- Webhook contracts (Link: docs/webhook-cross-language-contracts.md)
-- Render deployment (Link: docs/render-deployment.md)
-- Partner adapters (Link: docs/partner-adapters.md)
-- Product documentation (Link: docs/product-management/README.md)
+- Catalog ingestion contract (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion.md)
+- Catalog design (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-design.md)
+- Catalog operations runbook (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-operations.md)
+- Catalog recovery (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-recovery.md)
+- Catalog test matrix (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-test-matrix.md)
+- Testing and CI (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/testing.md)
+- Platform operations (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/operations.md)
+- Security (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/security.md)
+- Delivery leases (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/delivery-leases.md)
+- Java worker (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/java-worker.md)
+- Webhook contracts (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/webhook-cross-language-contracts.md)
+- Render deployment (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/render-deployment.md)
+- Partner adapters (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/partner-adapters.md)
+- Product documentation (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/product-management/README.md)
 
 ## Deployment status
 
