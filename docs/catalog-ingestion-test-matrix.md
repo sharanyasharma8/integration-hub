@@ -117,7 +117,7 @@ catalog run exists.
   is contacted.
 - CI: the main workflow runs Python and Java tests, PostgreSQL migrations
   and integration checks, Ruff, Docker builds, and migration/backfill
-  verification. See the GitHub Actions history (Link: Link: https://github.com/sharanyasharma8/integration-hub/actions)
+  verification. See the GitHub Actions history (Link:https://github.com/sharanyasharma8/integration-hub/actions)
   for the latest run.
 - Manual operational demonstration: not performed. No production
   ingestion, live partner run or recovery drill is claimed.
