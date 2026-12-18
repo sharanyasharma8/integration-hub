@@ -46,11 +46,11 @@ Residual risks:
 - The database transaction is committed before external HTTP is attempted.
 - Lease fencing reduces duplicate concurrent execution but does not provide exactly-once delivery. Receivers must still deduplicate by stable event ID.
 
-See [Delivery lease contract](delivery-leases.md) for the detailed state transitions, legacy-row compatibility and future Java worker requirements.
+See Delivery lease contract (Link: delivery-leases.md) for the detailed state transitions, legacy-row compatibility and future Java worker requirements.
 
 ## Delivery guarantees
 
-Delivery is **at least once**. A receiver may process a request and lose its response; the sender can only infer failure and retry. Receivers should persist and deduplicate `X-IntegrationHub-Event-ID`. `X-IntegrationHub-Delivery-Id` identifies an individual attempt and changes on retry.
+Delivery is at least once. A receiver may process a request and lose its response; the sender can only infer failure and retry. Receivers should persist and deduplicate `X-IntegrationHub-Event-ID`. `X-IntegrationHub-Delivery-Id` identifies an individual attempt and changes on retry.
 
 An `Idempotency-Key` is required on the event-trigger API. It is scoped to each webhook subscription. Reusing a key with a different payload returns a conflict.
 

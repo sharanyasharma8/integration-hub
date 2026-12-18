@@ -9,12 +9,12 @@ This Blueprint is designed for a persistent, multi-process deployment—not Rend
 - Redis Key Value: \`256mb\` plan with journal/snapshot persistence.
 - Postgres: \`0.1c-256mb\` plan.
 
-Render's free web instances, free Key Value and free Postgres have limitations that are not compatible with the full operational profile: a free database expires after 30 days, free Key Value loses in-memory data on restart, and the free tier does not provide the required continuously running background-worker plan. Review the current Render [Blueprint specification](https://render.com/docs/blueprint-spec), [compute plans](https://render.com/docs/compute-plans), and [Free limitations](https://render.com/docs/free) before applying.
+Render's free web instances, free Key Value and free Postgres have limitations that are not compatible with the full operational profile: a free database expires after 30 days, free Key Value loses in-memory data on restart, and the free tier does not provide the required continuously running background-worker plan. Review the current Render Blueprint specification (Link: Link: https://render.com/docs/blueprint-spec), compute plans (Link: Link: https://render.com/docs/compute-plans), and Free limitations (Link: Link: https://render.com/docs/free) before applying.
 
 ## Before applying the Blueprint
 
 1. Push the repository to GitHub and ensure the default branch contains \`render.yaml\`.
-2. In Render, choose **New → Blueprint** and connect the repository.
+2. In Render, choose New → Blueprint and connect the repository.
 3. Review each resource and the current price shown in the dashboard. Do not apply until you approve the resources and billing.
 4. Prepare three secrets/values for the API service:
    - \`WEBHOOK_ENCRYPTION_KEY\`: a valid Fernet key. Generate locally with \`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"\`.
@@ -45,7 +45,7 @@ Render's free web instances, free Key Value and free Postgres have limitations t
 
 ## Secret rotation
 
-See [security.md](security.md) for the Fernet key-overlap and re-encryption procedure. Never replace the active key before adding the prior key to \`WEBHOOK_ENCRYPTION_KEY_PREVIOUS\`.
+See security.md (Link: security.md) for the Fernet key-overlap and re-encryption procedure. Never replace the active key before adding the prior key to \`WEBHOOK_ENCRYPTION_KEY_PREVIOUS\`.
 
 ## Rollback
 

@@ -10,9 +10,9 @@ This register describes product, security, operational and dependency risks iden
 - A control implemented in code is not considered proven under production load or a live outage unless execution evidence exists.
 
 Severity convention:
-- **High:** could cause loss or prolonged unavailability of accepted work, credential exposure or a material security/reliability breach.
-- **Medium:** could degrade service or create operator/customer impact with a known recovery path.
-- **Low:** limited impact or straightforward workaround.
+- High: could cause loss or prolonged unavailability of accepted work, credential exposure or a material security/reliability breach.
+- Medium: could degrade service or create operator/customer impact with a known recovery path.
+- Low: limited impact or straightforward workaround.
 
 Owner roles are proposed responsibility assignments, not named or formally assigned people.
 
@@ -39,23 +39,23 @@ Owner roles are proposed responsibility assignments, not named or formally assig
 
 | Dependency | Product impact if unavailable | Current handling | Evidence | Proposed owner |
 |---|---|---|---|---|
-| PostgreSQL | Cannot persist user/integration/credential/webhook/delivery state or accept durable event intents | Readiness checks DB; SQL transactions and rollback; outbox is durable source | [Database layer](../../app/core/database.py), [health route](../../app/routes/v1/health.py), [outbox tests](../../tests/test_outbox_integration.py) | Database/platform owner |
-| Redis | Rate-limit operations and queue publication unavailable | Production rate limiting fails closed; outbox rows remain in PostgreSQL; dispatcher logs and retries later | [Rate limit](../../app/core/rate_limit.py), [dispatcher](../../app/workers/outbox_dispatcher.py), [tests](../../tests/test_rate_limit.py) | Platform operations |
-| RQ worker | Persisted work remains pending until a worker/dispatcher resumes | Dispatcher starts with worker process; processing and queue leases support redispatch | [Worker](../../app/workers/worker.py), [dispatcher](../../app/workers/outbox_dispatcher.py) | Platform operations |
-| Receiver endpoint | Delivery may fail, time out or return non-2xx | Configured timeout, status classification, retry policy and attempt history | [Delivery worker](../../app/workers/webhook_delivery_job.py) | Receiver owner / integration administrator |
-| DNS resolver/outbound network | Destination cannot be resolved or reached | DNS errors classified as retryable; validated IP pinned per attempt | [URL safety](../../app/utils/url_safety.py), [pinned HTTP](../../app/utils/pinned_http.py) | Platform operations |
-| Fernet encryption keys | Existing signing secrets may be unreadable | Active/previous key support and rotation command | [Secret utility](../../app/utils/webhook_secrets.py), [security guide](../security.md) | Security/platform maintainer |
-| GitHub Actions | Automated quality/test feedback unavailable | Workflow defined; local test command remains available | [CI workflow](../../.github/workflows/ci.yml) | Repository maintainer |
+| PostgreSQL | Cannot persist user/integration/credential/webhook/delivery state or accept durable event intents | Readiness checks DB; SQL transactions and rollback; outbox is durable source | Database layer (Link: ../../app/core/database.py), health route (Link: ../../app/routes/v1/health.py), outbox tests (Link: ../../tests/test_outbox_integration.py) | Database/platform owner |
+| Redis | Rate-limit operations and queue publication unavailable | Production rate limiting fails closed; outbox rows remain in PostgreSQL; dispatcher logs and retries later | Rate limit (Link: ../../app/core/rate_limit.py), dispatcher (Link: ../../app/workers/outbox_dispatcher.py), tests (Link: ../../tests/test_rate_limit.py) | Platform operations |
+| RQ worker | Persisted work remains pending until a worker/dispatcher resumes | Dispatcher starts with worker process; processing and queue leases support redispatch | Worker (Link: ../../app/workers/worker.py), dispatcher (Link: ../../app/workers/outbox_dispatcher.py) | Platform operations |
+| Receiver endpoint | Delivery may fail, time out or return non-2xx | Configured timeout, status classification, retry policy and attempt history | Delivery worker (Link: ../../app/workers/webhook_delivery_job.py) | Receiver owner / integration administrator |
+| DNS resolver/outbound network | Destination cannot be resolved or reached | DNS errors classified as retryable; validated IP pinned per attempt | URL safety (Link: ../../app/utils/url_safety.py), pinned HTTP (Link: ../../app/utils/pinned_http.py) | Platform operations |
+| Fernet encryption keys | Existing signing secrets may be unreadable | Active/previous key support and rotation command | Secret utility (Link: ../../app/utils/webhook_secrets.py), security guide (Link: ../security.md) | Security/platform maintainer |
+| GitHub Actions | Automated quality/test feedback unavailable | Workflow defined; local test command remains available | CI workflow (Link: ../../.github/workflows/ci.yml) | Repository maintainer |
 
 ## Known issues and evidence gaps
 
-1. **No production deployment evidence:** README states Render deployment has not been run from the reviewed repository change.
-2. **No actual UAT evidence:** no completed UAT record or business sign-off is present.
-3. **Automated evidence boundary:** API-key service tests and PostgreSQL-backed delivery-worker outcome tests are now in main. Live HTTPS receiver acceptance, full RQ recovery and UAT remain unexecuted.
-4. **Delivery-worker test depth on main is limited:** tests cover retry policy, URL safety, HMAC, pinned HTTP and outbox behaviour, but not a complete outbound delivery worker scenario.
-5. **No measured queue-age or recovery-time KPI:** current metrics do not provide these measures.
-6. **No approved SLO:** availability, success-rate and latency targets have not been approved from measured operational data.
-7. **No backup-restore evidence:** operational guidance recommends backups, but a restore result is not recorded.
+1. No production deployment evidence: README states Render deployment has not been run from the reviewed repository change.
+2. No actual UAT evidence: no completed UAT record or business sign-off is present.
+3. Automated evidence boundary: API-key service tests and PostgreSQL-backed delivery-worker outcome tests are now in main. Live HTTPS receiver acceptance, full RQ recovery and UAT remain unexecuted.
+4. Delivery-worker test depth on main is limited: tests cover retry policy, URL safety, HMAC, pinned HTTP and outbox behaviour, but not a complete outbound delivery worker scenario.
+5. No measured queue-age or recovery-time KPI: current metrics do not provide these measures.
+6. No approved SLO: availability, success-rate and latency targets have not been approved from measured operational data.
+7. No backup-restore evidence: operational guidance recommends backups, but a restore result is not recorded.
 
 ## Review cadence and change control
 
