@@ -20,7 +20,7 @@ IntegrationHub combines authenticated APIs, durable event delivery, partner adap
 - Encrypted webhook secrets with Fernet and AES-256-GCM support.
 - Python worker and optional Java delivery worker.
 
-Webhook delivery is **at least once**, not exactly once. Receivers should deduplicate requests using `X-IntegrationHub-Event-ID`.
+Webhook delivery is at least once, not exactly once. Receivers should deduplicate requests using `X-IntegrationHub-Event-ID`.
 
 ### Catalog ingestion
 - Alpha and Beta adapters map different partner payloads to one canonical catalog model.
@@ -128,7 +128,7 @@ Set the generated values as `JWT_SECRET_KEY` and `WEBHOOK_ENCRYPTION_KEY` in `.e
 docker compose up --build
 ```
 
-The API is available at [http://localhost:8000](http://localhost:8000). API documentation is at [http://localhost:8000/docs](http://localhost:8000/docs).
+The API is available at Link: http://localhost:8000 (Link: Link: http://localhost:8000). API documentation is at Link: http://localhost:8000/docs (Link: Link: http://localhost:8000/docs).
 
 To run the API without Docker:
 
@@ -169,20 +169,20 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 
 ## Documentation
 
-- [Catalog ingestion contract](docs/catalog-ingestion.md)
-- [Catalog design](docs/catalog-ingestion-design.md)
-- [Catalog operations runbook](docs/catalog-ingestion-operations.md)
-- [Catalog recovery](docs/catalog-ingestion-recovery.md)
-- [Catalog test matrix](docs/catalog-ingestion-test-matrix.md)
-- [Testing and CI](docs/testing.md)
-- [Platform operations](docs/operations.md)
-- [Security](docs/security.md)
-- [Delivery leases](docs/delivery-leases.md)
-- [Java worker](docs/java-worker.md)
-- [Webhook contracts](docs/webhook-cross-language-contracts.md)
-- [Render deployment](docs/render-deployment.md)
-- [Partner adapters](docs/partner-adapters.md)
-- [Product documentation](docs/product-management/README.md)
+- Catalog ingestion contract (Link: docs/catalog-ingestion.md)
+- Catalog design (Link: docs/catalog-ingestion-design.md)
+- Catalog operations runbook (Link: docs/catalog-ingestion-operations.md)
+- Catalog recovery (Link: docs/catalog-ingestion-recovery.md)
+- Catalog test matrix (Link: docs/catalog-ingestion-test-matrix.md)
+- Testing and CI (Link: docs/testing.md)
+- Platform operations (Link: docs/operations.md)
+- Security (Link: docs/security.md)
+- Delivery leases (Link: docs/delivery-leases.md)
+- Java worker (Link: docs/java-worker.md)
+- Webhook contracts (Link: docs/webhook-cross-language-contracts.md)
+- Render deployment (Link: docs/render-deployment.md)
+- Partner adapters (Link: docs/partner-adapters.md)
+- Product documentation (Link: docs/product-management/README.md)
 
 ## Deployment status
 
