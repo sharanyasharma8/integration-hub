@@ -9,7 +9,7 @@ This Blueprint is designed for a persistent, multi-process deployment—not Rend
 - Redis Key Value: \`256mb\` plan with journal/snapshot persistence.
 - Postgres: \`0.1c-256mb\` plan.
 
-Render's free web instances, free Key Value and free Postgres have limitations that are not compatible with the full operational profile: a free database expires after 30 days, free Key Value loses in-memory data on restart, and the free tier does not provide the required continuously running background-worker plan. Review the current Render Blueprint specification (Link:https://render.com/docs/blueprint-spec), compute plans (Link:https://render.com/docs/compute-plans), and Free limitations (Link:https://render.com/docs/free) before applying.
+Render's free web instances, free Key Value and free Postgres have limitations that are not compatible with the full operational profile: a free database expires after 30 days, free Key Value loses in-memory data on restart, and the free tier does not provide the required continuously running background-worker plan. Review the current Render Blueprint specification (Link: https://render.com/docs/blueprint-spec), compute plans (Link: https://render.com/docs/compute-plans), and Free limitations (Link: https://render.com/docs/free) before applying.
 
 ## Before applying the Blueprint
 
