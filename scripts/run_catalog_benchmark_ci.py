@@ -144,6 +144,40 @@ def _render_summary(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _validate_successful_summary(
+    summary: dict[str, Any],
+    *,
+    requested_runs: int,
+    records_per_payload: int = 3,
+) -> None:
+    """Fail the CI benchmark when a normal simulator sync is not fully accepted."""
+    expected_records = requested_runs * records_per_payload
+    records = summary.get("records") or {}
+    observed = {
+        "http_failures": summary.get("http_failures", 0),
+        "failed_runs": summary.get("failed_runs", 0),
+        "completed_with_errors_runs": summary.get("completed_with_errors_runs", 0),
+        "received_records": records.get("received", 0),
+        "successful_records": records.get("successful", 0),
+        "rejected_records": records.get("rejected_quarantined", 0),
+        "failed_records": records.get("failed", 0),
+    }
+    expected = {
+        "http_failures": 0,
+        "failed_runs": 0,
+        "completed_with_errors_runs": 0,
+        "received_records": expected_records,
+        "successful_records": expected_records,
+        "rejected_records": 0,
+        "failed_records": 0,
+    }
+    if observed != expected:
+        raise RuntimeError(
+            "Normal Alpha/Beta simulator workload did not meet the acceptance "
+            f"gate; expected={expected!r}, observed={observed!r}."
+        )
+
+
 def run_ci_benchmark(output_dir: Path, port: int = 8765) -> dict[str, Any]:
     """Start local simulators, benchmark both adapters, and remove temporary data."""
     api_url = f"http://127.0.0.1:{port}"
@@ -222,6 +256,10 @@ def run_ci_benchmark(output_dir: Path, port: int = 8765) -> dict[str, Any]:
                 api_worker_count=1,
                 api_pid=process.pid,
                 include_db_diagnostics=diagnostics,
+            )
+            _validate_successful_summary(
+                report["summary"],
+                requested_runs=requests,
             )
             results.append(
                 {
