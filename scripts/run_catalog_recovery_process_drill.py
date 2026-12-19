@@ -145,8 +145,6 @@ def _create_abandoned_run() -> dict[str, uuid.UUID]:
     except Exception:
         db.rollback()
         if owner_id is not None:
-            from app.models.user import User
-
             db.execute(delete(User).where(User.id == owner_id))
             db.commit()
         raise
@@ -233,9 +231,17 @@ def _run_recovery_cli(*, dry_run: bool) -> tuple[dict[str, Any], float]:
     if dry_run:
         command.append("--dry-run")
     started = time.perf_counter()
+    env = os.environ.copy()
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        f"{ROOT}{os.pathsep}{existing_pythonpath}"
+        if existing_pythonpath
+        else str(ROOT)
+    )
     completed = subprocess.run(
         command,
         cwd=ROOT,
+        env=env,
         check=False,
         capture_output=True,
         text=True,
