@@ -46,7 +46,7 @@ def _wait_for_api(api_url: str, process: subprocess.Popen[Any], timeout: float =
 
 def _register_benchmark_owner(api_url: str) -> tuple[str, str]:
     """Create an isolated short-lived account and return only its ID/token."""
-    email = f"catalog-benchmark-{uuid.uuid4().hex}@example.test"
+    email = f"catalog-benchmark-{uuid.uuid4().hex}@example.com"
     password = f"CI-Benchmark-{secrets.token_urlsafe(24)}"
     with httpx.Client(timeout=5.0, trust_env=False) as client:
         response = client.post(
@@ -58,8 +58,25 @@ def _register_benchmark_owner(api_url: str) -> tuple[str, str]:
             },
         )
     if response.status_code != 201:
+        try:
+            error_payload = response.json()
+        except ValueError:
+            error_payload = {}
+        detail = error_payload.get("detail") if isinstance(error_payload, dict) else None
+        safe_errors = []
+        if isinstance(detail, list):
+            for item in detail:
+                if isinstance(item, dict):
+                    safe_errors.append(
+                        {
+                            "loc": item.get("loc"),
+                            "msg": item.get("msg"),
+                            "type": item.get("type"),
+                        }
+                    )
         raise RuntimeError(
-            f"Local benchmark account registration failed with HTTP {response.status_code}."
+            f"Local benchmark account registration failed with HTTP "
+            f"{response.status_code}; validation={safe_errors!r}."
         )
     payload = response.json()
     owner_id = payload.get("user", {}).get("id")
