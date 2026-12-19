@@ -71,7 +71,9 @@ time python scripts/recover_abandoned_catalog_runs.py --limit 10
 
 Then reconnect through a new database session and verify the run is failed, lease token and expiry are cleared, partial audit rows have terminal outcomes, and no partner retry or completion outbox event was emitted. Record the wall-clock duration and row counts. Repeat with a dry run first. Never perform this drill against production or a database containing customer records.
 
-The test suite includes a session-boundary recovery regression for this lifecycle. The manual CLI drill remains separate runtime evidence.
+The CI workflow also runs `scripts/run_catalog_recovery_process_drill.py` against its ephemeral PostgreSQL service. It commits a synthetic processing run, starts a separate child process that locks the durable run row, kills that process, then runs the recovery CLI first in dry-run mode and then for real. A fresh database session verifies terminal failure, cleared lease fields, reconciled audit rows, no partner retry and no completion webhook delivery. The machine-readable result is uploaded as the `catalog-recovery-process-drill` artifact.
+
+This is a literal process-termination/lock-release and recovery-CLI exercise, but it is not a kill of a live partner HTTP request or a production worker. The manual CLI drill remains useful as a separate operator exercise.
 
 ## Evidence boundaries
 
