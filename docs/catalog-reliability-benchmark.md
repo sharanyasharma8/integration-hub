@@ -6,6 +6,14 @@ The main branch already contains PostgreSQL-backed regression coverage for webho
 
 The existing Alpha and Beta partner simulators are deterministic local fixtures. They are not live partner systems. The CI suite and local simulator tests do not establish production reliability or production performance.
 
+## CI-run Alpha/Beta simulator benchmark
+
+The CI workflow runs a fixed workload matrix against the repository's own Alpha/Beta simulator and isolated PostgreSQL service. The matrix is 10 requests at concurrency 1 and 20 requests at concurrency 4 for each adapter. Results are uploaded as the `catalog-simulator-benchmark` artifact and summarised in `summary.json` and `summary.md`.
+
+The artifact records API p50/p95 latency, total duration, successful/failed/degraded run counts, record throughput, retries and quarantine rate, CPU/platform/host memory information, API process count, before/after API RSS and CPU-time samples, PostgreSQL version and read-only query plans. The database is an ephemeral CI database and temporary user/catalog rows are deleted after each run.
+
+This supplies reproducible CI-runner simulator measurements, not a developer-workstation benchmark or production traffic. The CI runner uses one API process and zero RQ workers because catalog sync is invoked synchronously by the API route.
+
 ## Repeatable local API benchmark
 
 The benchmark script is intentionally restricted to loopback API origins. Configure a local IntegrationHub instance and its Alpha/Beta simulator URLs, create or reuse an integration, merchant and store, and obtain an owner access token. Run the existing demo setup helper first if those rows are not present.
