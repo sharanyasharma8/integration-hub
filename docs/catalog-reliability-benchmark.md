@@ -37,11 +37,13 @@ python scripts/benchmark_catalog_ingestion.py \
   --partner-type alpha \
   --requests 50 \
   --concurrency 4 \
+  --api-worker-count 2 \
+  --rq-worker-count 1 \
   --output artifacts/catalog-benchmark-alpha-50x4.json \
   --include-db-diagnostics
 ~~~
 
-Repeat for Beta, and select the matrix before inspecting results. The runner records p50/p95 API latency, total elapsed time, received and successful records per second, successful/failed/degraded runs, retries, quarantine rate, client concurrency, Python/platform/CPU metadata, and (when enabled) PostgreSQL version and read-only EXPLAIN ANALYZE plans.
+Repeat for Beta, and select the matrix before inspecting results. The runner records p50/p95 API latency, total elapsed time, received and successful records per second, successful/failed/degraded runs, retries, quarantine rate, client concurrency, Python/platform/CPU and memory metadata, configured API/RQ worker counts, and (when enabled) PostgreSQL version and read-only EXPLAIN ANALYZE plans. Worker counts are supplied as run metadata; the script does not claim to auto-detect them.
 
 The benchmark issues unique idempotency keys. It does not retry failed API requests on the caller side, and it stores only response status and aggregate counts, not raw partner payloads or the access token. A failed HTTP call remains a failure in the result.
 
