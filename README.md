@@ -165,7 +165,7 @@ cd java-worker
 mvn --batch-mode --no-transfer-progress verify
 ```
 
-The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks migrations and backfills, runs Ruff, validates deployment configuration, and builds the Python and Java runtime images.
+The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks migrations and backfills, runs Ruff, executes a fixed Alpha/Beta catalog simulator benchmark, retains its evidence artifact, validates deployment configuration, and builds the Python and Java runtime images.
 
 ## Documentation
 
@@ -174,6 +174,7 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 - Catalog operations runbook (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-operations.md)
 - Catalog recovery (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-recovery.md)
 - Catalog test matrix (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-test-matrix.md)
+- Catalog reliability and benchmark evidence (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-reliability-benchmark.md)
 - Testing and CI (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/testing.md)
 - Platform operations (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/operations.md)
 - Security (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/security.md)
