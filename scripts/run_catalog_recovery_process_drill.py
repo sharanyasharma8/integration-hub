@@ -22,7 +22,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -144,11 +144,7 @@ def _create_abandoned_run() -> dict[str, uuid.UUID]:
         if owner_id is not None:
             from app.models.user import User
 
-            db.execute(
-                update(User)
-                .where(User.id == owner_id)
-                .values(is_active=False)
-            )
+            db.execute(delete(User).where(User.id == owner_id))
             db.commit()
         raise
     finally:
