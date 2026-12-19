@@ -14,6 +14,10 @@ The artifact records API p50/p95 latency, total duration, successful/failed/degr
 
 This supplies reproducible CI-runner simulator measurements, not a developer-workstation benchmark or production traffic. The CI runner uses one API process and zero RQ workers because catalog sync is invoked synchronously by the API route.
 
+## Recorded CI evidence
+
+The fixed CI workload completed on 19 December 2026. The exact results, workload matrix, run/commit references and interpretation limits are recorded in [the dated benchmark report](../reports/benchmarks/catalog-simulator-ci-2026-12-19.md). The six-file JSON/Markdown artifact is attached to [GitHub Actions run 50484793455](https://github.com/sharanyasharma8/integration-hub/actions/runs/50484793455).
+
 ## Repeatable local API benchmark
 
 The benchmark script is intentionally restricted to loopback API origins. Configure a local IntegrationHub instance and its Alpha/Beta simulator URLs, create or reuse an integration, merchant and store, and obtain an owner access token. Run the existing demo setup helper first if those rows are not present.
