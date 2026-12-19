@@ -88,10 +88,24 @@ jobs:
         run: |
           alembic upgrade head
           python scripts/verify_payload_backfill.py verify
-      - name: Compile catalog benchmark scripts
-        run: python -m py_compile scripts/benchmark_catalog_ingestion.py scripts/run_catalog_benchmark_ci.py
+      - name: Compile catalog benchmark and recovery scripts
+        run: >-
+          python -m py_compile scripts/benchmark_catalog_ingestion.py
+          scripts/run_catalog_benchmark_ci.py
+          scripts/run_catalog_recovery_process_drill.py
       - name: Run local Alpha/Beta catalog benchmark
         run: python scripts/run_catalog_benchmark_ci.py --output-dir artifacts/catalog-benchmark
+      - name: Run isolated process-kill catalog recovery drill
+        run: >-
+          python scripts/run_catalog_recovery_process_drill.py
+          --output artifacts/catalog-recovery-drill/process_recovery.json
+      - name: Upload recovery drill evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-recovery-process-drill
+          path: artifacts/catalog-recovery-drill/
+          if-no-files-found: warn
       - name: Upload catalog benchmark evidence
         if: always()
         uses: actions/upload-artifact@v4
