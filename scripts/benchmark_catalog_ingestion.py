@@ -273,7 +273,190 @@ def _memory_snapshot() -> dict[str, int | None]:
     }
 
 
+def _process_snapshot(pid: int | None) -> dict[str, float | int | None]:
+    """Best-effort Linux process RSS and CPU-time snapshot for the API process."""
+    if pid is None:
+        return {"resident_memory_bytes": None, "cpu_seconds": None}
+    proc_root = Path("/proc") / str(pid)
+    try:
+        status = (proc_root / "status").read_text(encoding="utf-8")
+        rss_kb = None
+        for line in status.splitlines():
+            if line.startswith("VmRSS:"):
+                rss_kb = int(line.split()[1])
+                break
+        stat = (proc_root / "stat").read_text(encoding="utf-8")
+        fields = stat.rpartition(")")[2].split()
+        clock_ticks = int(os.sysconf("SC_CLK_TCK"))
+        cpu_ticks = int(fields[11]) + int(fields[12])
+        return {
+            "resident_memory_bytes": rss_kb * 1024 if rss_kb is not None else None,
+            "cpu_seconds": cpu_ticks / clock_ticks if clock_ticks > 0 else None,
+        }
+    except (OSError, ValueError, IndexError, AttributeError):
+        return {"resident_memory_bytes": None, "cpu_seconds": None}
+
+
 def run_benchmark(
+    *,
+    api_url: str,
+    access_token: str,
+    integration_id: str,
+    merchant_id: str,
+    store_id: str,
+    partner_type: str,
+    requests: int,
+    concurrency: int,
+    output: Path,
+    api_worker_count: int | None = None,
+    rq_worker_count: int | None = None,
+    api_pid: int | None = None,
+    include_db_diagnostics: bool = False,
+) -> dict[str, Any]:
+    """Configure a local simulator connection and issue bounded sync requests."""
+    local_url = _validate_local_api_url(api_url)
+    for value, label in (
+        (integration_id, "integration_id"),
+        (merchant_id, "merchant_id"),
+        (store_id, "store_id"),
+    ):
+        try:
+            uuid.UUID(value)
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError(f"{label} must be a UUID") from exc
+    if partner_type not in {"alpha", "beta"}:
+        raise ValueError("partner_type must be alpha or beta")
+    if isinstance(requests, bool) or not 1 <= requests <= 1000:
+        raise ValueError("requests must be between 1 and 1000")
+    if isinstance(concurrency, bool) or not 1 <= concurrency <= 32:
+        raise ValueError("concurrency must be between 1 and 32")
+    if not access_token.strip():
+        raise ValueError("An access token is required through the environment.")
+    for worker_count, label in (
+        (api_worker_count, "api_worker_count"),
+        (rq_worker_count, "rq_worker_count"),
+    ):
+        if worker_count is not None and (
+            isinstance(worker_count, bool) or worker_count < 1
+        ):
+            raise ValueError(f"{label} must be a positive integer when supplied.")
+
+    headers = {"Authorization": f"Bearer {access_token}"}
+    timeout = httpx.Timeout(90.0, connect=5.0)
+    key_prefix = f"local-benchmark-{uuid.uuid4().hex[:12]}"
+    with httpx.Client(
+        headers=headers,
+        timeout=timeout,
+        follow_redirects=False,
+        trust_env=False,
+    ) as client:
+        _configure_connection(
+            client, local_url, integration_id, merchant_id, store_id, partner_type
+        )
+        api_process_before = _process_snapshot(api_pid)
+        started = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=concurrency) as executor:
+            results = list(
+                executor.map(
+                    lambda index: _sync_once(
+                        client, local_url, integration_id, index, key_prefix
+                    ),
+                    range(1, requests + 1),
+                )
+            )
+        elapsed_seconds = time.perf_counter() - started
+        api_process_after = _process_snapshot(api_pid)
+
+    report: dict[str, Any] = {
+        "run_date_utc": datetime.now(timezone.utc).isoformat(),
+        "api_origin": local_url,
+        "integration_id": integration_id,
+        "environment": {
+            "python": sys.version.split()[0],
+            "platform": platform.platform(),
+            "cpu_count": os.cpu_count(),
+            **_memory_snapshot(),
+        },
+        "configured_worker_counts": {
+            "api_processes": api_worker_count,
+            "rq_workers": rq_worker_count,
+        },
+        "api_process_observations": {
+            "pid": api_pid,
+            "before": api_process_before,
+            "after": api_process_after,
+            "note": "Linux /proc samples, not peak memory or a service-level objective.",
+        },
+        "summary": _summarize(
+            results,
+            elapsed_seconds,
+            partner_type=partner_type,
+            concurrency=concurrency,
+        ),
+        "runs": results,
+    }
+    if include_db_diagnostics:
+        report["database_diagnostics"] = _database_diagnostics(integration_id)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Benchmark catalog ingestion against a local Alpha/Beta simulator."
+    )
+    parser.add_argument("--api-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--integration-id", required=True)
+    parser.add_argument("--merchant-id", required=True)
+    parser.add_argument("--store-id", required=True)
+    parser.add_argument("--partner-type", choices=("alpha", "beta"), default="alpha")
+    parser.add_argument("--requests", type=int, default=10)
+    parser.add_argument("--concurrency", type=int, default=1)
+    parser.add_argument(
+        "--api-worker-count",
+        type=int,
+        help="API process/worker count for environment metadata; not auto-detected.",
+    )
+    parser.add_argument(
+        "--rq-worker-count",
+        type=int,
+        help="RQ worker process count for environment metadata; not auto-detected.",
+    )
+    parser.add_argument(
+        "--api-pid",
+        type=int,
+        help="Optional local API PID for before/after RSS and CPU-time samples.",
+    )
+    parser.add_argument("--output", default="artifacts/catalog-benchmark.json")
+    parser.add_argument("--include-db-diagnostics", action="store_true")
+    args = parser.parse_args(argv)
+    token = os.getenv("INTEGRATIONHUB_ACCESS_TOKEN", "")
+    try:
+        report = run_benchmark(
+            api_url=args.api_url,
+            access_token=token,
+            integration_id=args.integration_id,
+            merchant_id=args.merchant_id,
+            store_id=args.store_id,
+            partner_type=args.partner_type,
+            requests=args.requests,
+            concurrency=args.concurrency,
+            output=Path(args.output),
+            api_worker_count=args.api_worker_count,
+            rq_worker_count=args.rq_worker_count,
+            api_pid=args.api_pid,
+            include_db_diagnostics=args.include_db_diagnostics,
+        )
+    except Exception as exc:
+        print(f"Catalog benchmark failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(report["summary"], indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
     *,
     api_url: str,
     access_token: str,
