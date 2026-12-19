@@ -26,7 +26,10 @@ from app.services.catalog_ingestion_lease import (
     CatalogRunLeaseHeartbeat,
     CatalogRunLeaseLostError,
 )
-from app.services.catalog_ingestion_recovery import (\n    recover_abandoned_catalog_runs,\n    recover_abandoned_catalog_runs_with_session,\n)
+from app.services.catalog_ingestion_recovery import (
+    recover_abandoned_catalog_runs,
+    recover_abandoned_catalog_runs_with_session,
+)
 from app.services.catalog_ingestion_service import CatalogIngestionService
 
 EMPTY_HASH = hashlib.sha256(b"").hexdigest()
