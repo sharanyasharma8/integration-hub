@@ -26,6 +26,9 @@ from sqlalchemy import delete, func, select, text, update
 
 ROOT = Path(__file__).resolve().parents[1]
 
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 
 def _hold_run_lock(run_id: str) -> None:
     """Hold a durable processing run lock until the parent kills this process."""
