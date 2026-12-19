@@ -250,6 +250,29 @@ def _database_diagnostics(integration_id: str) -> dict[str, Any]:
         db.close()
 
 
+def _memory_snapshot() -> dict[str, int | None]:
+    """Best-effort host memory and this process' peak resident memory."""
+    total_memory = None
+    process_peak_rss = None
+    try:
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        page_count = os.sysconf("SC_PHYS_PAGES")
+        total_memory = int(page_size * page_count)
+    except (AttributeError, OSError, ValueError):
+        pass
+    try:
+        import resource
+
+        peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        process_peak_rss = peak if platform.system() == "Darwin" else peak * 1024
+    except (ImportError, AttributeError, OSError, ValueError):
+        pass
+    return {
+        "host_total_memory_bytes": total_memory,
+        "benchmark_process_peak_rss_bytes": process_peak_rss,
+    }
+
+
 def run_benchmark(
     *,
     api_url: str,
@@ -261,6 +284,8 @@ def run_benchmark(
     requests: int,
     concurrency: int,
     output: Path,
+    api_worker_count: int | None = None,
+    rq_worker_count: int | None = None,
     include_db_diagnostics: bool = False,
 ) -> dict[str, Any]:
     """Configure a local simulator connection and issue bounded sync requests."""
@@ -282,6 +307,14 @@ def run_benchmark(
         raise ValueError("concurrency must be between 1 and 32")
     if not access_token.strip():
         raise ValueError("An access token is required through the environment.")
+    for worker_count, label in (
+        (api_worker_count, "api_worker_count"),
+        (rq_worker_count, "rq_worker_count"),
+    ):
+        if worker_count is not None and (
+            isinstance(worker_count, bool) or worker_count < 1
+        ):
+            raise ValueError(f"{label} must be a positive integer when supplied.")
 
     headers = {"Authorization": f"Bearer {access_token}"}
     timeout = httpx.Timeout(90.0, connect=5.0)
@@ -315,6 +348,11 @@ def run_benchmark(
             "python": sys.version.split()[0],
             "platform": platform.platform(),
             "cpu_count": os.cpu_count(),
+            **_memory_snapshot(),
+        },
+        "configured_worker_counts": {
+            "api_processes": api_worker_count,
+            "rq_workers": rq_worker_count,
         },
         "summary": _summarize(
             results,
@@ -342,6 +380,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--partner-type", choices=("alpha", "beta"), default="alpha")
     parser.add_argument("--requests", type=int, default=10)
     parser.add_argument("--concurrency", type=int, default=1)
+    parser.add_argument(
+        "--api-worker-count",
+        type=int,
+        help="API process/worker count for environment metadata; not auto-detected.",
+    )
+    parser.add_argument(
+        "--rq-worker-count",
+        type=int,
+        help="RQ worker process count for environment metadata; not auto-detected.",
+    )
     parser.add_argument("--output", default="artifacts/catalog-benchmark.json")
     parser.add_argument("--include-db-diagnostics", action="store_true")
     args = parser.parse_args(argv)
@@ -357,6 +405,8 @@ def main(argv: list[str] | None = None) -> int:
             requests=args.requests,
             concurrency=args.concurrency,
             output=Path(args.output),
+            api_worker_count=args.api_worker_count,
+            rq_worker_count=args.rq_worker_count,
             include_db_diagnostics=args.include_db_diagnostics,
         )
     except Exception as exc:
