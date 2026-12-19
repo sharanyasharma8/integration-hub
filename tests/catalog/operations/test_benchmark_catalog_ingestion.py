@@ -4,6 +4,7 @@ import pytest
 
 from scripts.benchmark_catalog_ingestion import (
     _percentile,
+    _process_snapshot,
     _summarize,
     _validate_local_api_url,
 )
@@ -72,3 +73,15 @@ def test_summary_counts_runs_retries_and_quarantine() -> None:
     assert summary["records"]["retry_count"] == 3
     assert summary["records"]["quarantine_rate"] == pytest.approx(0.2)
     assert summary["completed_with_errors_runs"] == 1
+
+
+
+def test_process_snapshot_is_safe_for_missing_and_current_pids() -> None:
+    import os
+
+    missing = _process_snapshot(-1)
+    assert set(missing) == {"resident_memory_bytes", "cpu_seconds"}
+    current = _process_snapshot(os.getpid())
+    assert set(current) == {"resident_memory_bytes", "cpu_seconds"}
+    assert current["resident_memory_bytes"] is None or current["resident_memory_bytes"] > 0
+    assert current["cpu_seconds"] is None or current["cpu_seconds"] >= 0
