@@ -176,11 +176,11 @@ def run_ci_benchmark(output_dir: Path, port: int = 8765) -> dict[str, Any]:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.STDOUT,
     )
-    owner_id: str | None = None
+    owner_ids: list[str] = []
+    adapter_accounts: dict[str, tuple[str, str]] = {}
     results: list[dict[str, Any]] = []
     try:
         _wait_for_api(api_url, process)
-        owner_id, access_token = _register_benchmark_owner(api_url)
 
         # Fixed before observations: adapter x (10,1) and (20,4).
         workload_matrix = [
@@ -193,6 +193,13 @@ def run_ci_benchmark(output_dir: Path, port: int = 8765) -> dict[str, Any]:
             workload_matrix,
             start=1,
         ):
+            # The domain permits one partner connection per Integration.
+            # Use a distinct temporary owner/Integration for Alpha and Beta.
+            if partner_type not in adapter_accounts:
+                owner_id, access_token = _register_benchmark_owner(api_url)
+                owner_ids.append(owner_id)
+                adapter_accounts[partner_type] = (owner_id, access_token)
+            _, access_token = adapter_accounts[partner_type]
             demo = setup_demo_catalog(
                 api_url=api_url,
                 access_token=access_token,
@@ -270,7 +277,8 @@ def run_ci_benchmark(output_dir: Path, port: int = 8765) -> dict[str, Any]:
         return combined
     finally:
         try:
-            _delete_benchmark_owner(owner_id)
+            for owner_id in owner_ids:
+                _delete_benchmark_owner(owner_id)
         finally:
             process.terminate()
             try:
