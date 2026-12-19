@@ -88,6 +88,8 @@ jobs:
         run: |
           alembic upgrade head
           python scripts/verify_payload_backfill.py verify
+      - name: Compile catalog benchmark scripts
+        run: python -m py_compile scripts/benchmark_catalog_ingestion.py scripts/run_catalog_benchmark_ci.py
       - name: Run local Alpha/Beta catalog benchmark
         run: python scripts/run_catalog_benchmark_ci.py --output-dir artifacts/catalog-benchmark
       - name: Upload catalog benchmark evidence
