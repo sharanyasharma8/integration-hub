@@ -26,7 +26,10 @@ from app.services.catalog_ingestion_lease import (
     CatalogRunLeaseHeartbeat,
     CatalogRunLeaseLostError,
 )
-from app.services.catalog_ingestion_recovery import recover_abandoned_catalog_runs
+from app.services.catalog_ingestion_recovery import (
+    recover_abandoned_catalog_runs,
+    recover_abandoned_catalog_runs_with_session,
+)
 from app.services.catalog_ingestion_service import CatalogIngestionService
 
 EMPTY_HASH = hashlib.sha256(b"").hexdigest()
@@ -503,4 +506,69 @@ def test_heartbeat_loses_fence_after_recovery_terminalizes_the_run() -> None:
     finally:
         setup.rollback()
         setup.close()
+        delete_owner(owner_id)
+
+
+
+def test_expired_run_is_recovered_after_original_session_is_closed() -> None:
+    """A fresh recovery session can finalize state left durable by a lost worker."""
+    owner_id = None
+    seed = SessionLocal()
+    try:
+        owner, integration = create_owner_context(seed)
+        owner_id = owner.id
+        run, _token = create_run(
+            seed,
+            integration.id,
+            key="restart-boundary-recovery",
+            lease_offset_seconds=-60,
+            received_record_count=3,
+            records=True,
+        )
+        run_id = run.id
+        seed.commit()
+    finally:
+        seed.close()
+
+    # The recovery helper opens its own database session, as it does in the CLI
+    # and worker lifecycle after the original process/session is gone.
+    try:
+        recovered = recover_abandoned_catalog_runs_with_session(limit=10)
+        assert len(recovered) == 1
+        assert recovered[0]["run_id"] == str(run_id)
+        assert recovered[0]["classification"] == "abandoned_run_recovered"
+
+        verification = SessionLocal()
+        try:
+            current = verification.get(CatalogIngestionRun, run_id)
+            assert current is not None
+            assert current.status == "failed"
+            assert current.completed_at is not None
+            assert current.lease_token is None
+            assert current.lease_expires_at is None
+            assert current.received_record_count == 3
+            assert current.successful_record_count == 1
+            assert current.failed_record_count == 2
+
+            audit = (
+                verification.execute(
+                    select(CatalogIngestionRecord)
+                    .where(CatalogIngestionRecord.run_id == run_id)
+                    .order_by(CatalogIngestionRecord.record_index)
+                )
+                .scalars()
+                .all()
+            )
+            assert len(audit) == 3
+            assert all(record.processing_completed_at is not None for record in audit)
+            assert [record.outcome_status for record in audit] == [
+                "created",
+                "failed",
+                "failed",
+            ]
+        finally:
+            verification.close()
+
+        assert recover_abandoned_catalog_runs_with_session(limit=10) == []
+    finally:
         delete_owner(owner_id)
