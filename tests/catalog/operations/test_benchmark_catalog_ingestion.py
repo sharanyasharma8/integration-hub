@@ -85,3 +85,31 @@ def test_process_snapshot_is_safe_for_missing_and_current_pids() -> None:
     assert set(current) == {"resident_memory_bytes", "cpu_seconds"}
     assert current["resident_memory_bytes"] is None or current["resident_memory_bytes"] > 0
     assert current["cpu_seconds"] is None or current["cpu_seconds"] >= 0
+
+
+def test_ci_benchmark_acceptance_requires_all_normal_fixture_records() -> None:
+    from scripts.run_catalog_benchmark_ci import _validate_successful_summary
+
+    healthy = {
+        "http_failures": 0,
+        "failed_runs": 0,
+        "completed_with_errors_runs": 0,
+        "records": {
+            "received": 30,
+            "successful": 30,
+            "rejected_quarantined": 0,
+            "failed": 0,
+        },
+    }
+    _validate_successful_summary(healthy, requested_runs=10)
+
+    degraded = {
+        **healthy,
+        "records": {
+            **healthy["records"],
+            "successful": 29,
+            "rejected_quarantined": 1,
+        },
+    }
+    with pytest.raises(RuntimeError, match="acceptance gate"):
+        _validate_successful_summary(degraded, requested_runs=10)
