@@ -16,7 +16,7 @@ This supplies reproducible CI-runner simulator measurements, not a developer-wor
 
 ## Recorded CI evidence
 
-The fixed CI workload completed on 19 December 2026 on the default branch. The exact results, workload matrix, run/commit references and interpretation limits are recorded in [the dated benchmark report](../reports/benchmarks/catalog-simulator-ci-2026-12-19.md). The six-file JSON/Markdown artifact is attached to [post-merge GitHub Actions run 50485196018](https://github.com/sharanyasharma8/integration-hub/actions/runs/50485196018).
+The fixed CI workload completed on 19 December 2026 on the default branch. The exact results, workload matrix, run/commit references and interpretation limits are recorded in [the dated benchmark report](../reports/benchmarks/catalog-simulator-ci-2026-12-19.md). The six-file JSON/Markdown artifact is attached to [latest main-branch GitHub Actions run 50485500930](https://github.com/sharanyasharma8/integration-hub/actions/runs/50485500930).
 
 ## Repeatable local API benchmark
 
