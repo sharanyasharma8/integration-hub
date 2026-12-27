@@ -278,7 +278,7 @@ def test_invite_cli_previews_without_creating_an_invitation(monkeypatch, capsys)
     assert spec and spec.loader
     spec.loader.exec_module(module)
 
-    monkeypatch.setenv("HACKERRANK_API_KEY", "test-key")
+    monkeypatch.delenv("HACKERRANK_API_KEY", raising=False)
     monkeypatch.delenv("HACKERRANK_CLIENT_ID", raising=False)
     monkeypatch.delenv("HACKERRANK_CLIENT_SECRET", raising=False)
     monkeypatch.setattr(
