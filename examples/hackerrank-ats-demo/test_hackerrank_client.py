@@ -176,7 +176,7 @@ def test_report_url_uses_documented_pdf_url_format() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/tests/123/candidates/456/pdf")
         assert request.url.params["format"] == "url"
-        return httpx.Response(200, text="https://reports.example.test/report.pdf")
+        return httpx.Response(200, text="https://reports.example.test/report.pdf\\n")
 
     http = httpx.Client(transport=httpx.MockTransport(handler))
     with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
@@ -304,3 +304,16 @@ def test_invite_cli_previews_without_creating_an_invitation(monkeypatch, capsys)
     assert '"test_result_url": "https://ats.example.test/hackerrank/results"' in output.out
     assert '"accept_result_updates": true' in output.out
     assert "Pass --confirm" in output.err
+
+
+
+def test_report_url_rejects_insecure_http_links() -> None:
+    http = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, text="http://reports.example.test/report.pdf")
+        )
+    )
+    with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
+        with pytest.raises(Exception, match="HTTPS report download URL"):
+            client.get_candidate_report_url("123", "456")
+    http.close()
