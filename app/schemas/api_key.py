@@ -2,6 +2,7 @@
 import uuid
 from datetime import datetime
 
+from app.core.permissions import SUPPORTED_API_KEY_SCOPES
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.permissions import SUPPORTED_API_KEY_SCOPES
