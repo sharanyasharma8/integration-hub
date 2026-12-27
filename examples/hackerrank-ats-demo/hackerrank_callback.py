@@ -153,6 +153,14 @@ def process_result_callback(
     test_id = result.get("assessment_id")
     storage_key = f"{test_id}:{result['candidate_id']}" if test_id else result["candidate_id"]
     with lock:
+        # Reuse an existing sync-created row when it already represents this
+        # same test/candidate pair; otherwise keep assessments separate.
+        existing_by_candidate = candidates.get(result["candidate_id"])
+        if (
+            existing_by_candidate
+            and str(existing_by_candidate.get("assessment_id", "")) == str(test_id or "")
+        ):
+            storage_key = result["candidate_id"]
         if fingerprint in seen_events:
             return 200, {"status": "duplicate_ignored", "event_id": fingerprint}
         seen_events.add(fingerprint)
