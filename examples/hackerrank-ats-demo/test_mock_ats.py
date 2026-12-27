@@ -40,8 +40,10 @@ class MockATSReceiverTests(unittest.TestCase):
         body = json.dumps(
             {
                 "candidate_id": "candidate-42",
+                "candidate_name": "Jordan Patel",
                 "candidate_email": "candidate@example.test",
                 "assessment_id": "assessment-9",
+                "assessment_name": "Backend Screen",
                 "assessment_status": "completed",
                 "score": 91,
             },
@@ -67,6 +69,18 @@ class MockATSReceiverTests(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read())
 
+    def test_seed_demo_data_creates_synthetic_dashboard_rows(self) -> None:
+        mock_ats.seed_demo_data()
+        self.assertEqual(len(mock_ats._candidates), 4)
+        self.assertEqual(
+            mock_ats._candidates["demo-1042"]["candidate_name"],
+            "Avery Chen",
+        )
+        self.assertEqual(
+            mock_ats._candidates["demo-1042"]["assessment_status"],
+            "completed",
+        )
+
     def test_rejects_invalid_signature(self) -> None:
         status, payload = self.post_event("evt-invalid", signature="bad")
         self.assertEqual(status, 401)
@@ -78,6 +92,8 @@ class MockATSReceiverTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "accepted")
         self.assertEqual(mock_ats._candidates["candidate-42"]["score"], 91)
+        self.assertEqual(mock_ats._candidates["candidate-42"]["candidate_name"], "Jordan Patel")
+        self.assertEqual(mock_ats._candidates["candidate-42"]["assessment_name"], "Backend Screen")
 
     def test_duplicate_event_is_acknowledged_without_reapplying(self) -> None:
         first_status, first = self.post_event("evt-duplicate")
