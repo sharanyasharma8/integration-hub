@@ -25,7 +25,7 @@ def test_catalog_integrity_revision_follows_catalog_domain_revision():
     lease = revisions.get_revision("0008_catalog_ingest_lease")
     assert lease is not None
     assert lease.down_revision == "0007_catalog_integrity"
-    assert revisions.get_current_head() == "0008_catalog_ingest_lease"
+    assert revisions.get_current_head() == "0009_api_key_scopes"
 
 
 def test_lease_migration_backfills_existing_processing_runs_with_grace_lease():
@@ -71,7 +71,7 @@ def test_lease_migration_backfills_existing_processing_runs_with_grace_lease():
             config = Config(str(repository_root / "alembic.ini"))
             config.set_main_option("script_location", str(repository_root / "alembic"))
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, "0008_catalog_ingest_lease")
 
             rows = connection.execute(
                 text(
