@@ -163,8 +163,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if not SIGNING_SECRET:
-        raise SystemExit("Set ATS_WEBHOOK_SECRET to the signing secret shown when creating the IntegrationHub webhook.")
+    if not SIGNING_SECRET and not SEED_DEMO_DATA:
+        raise SystemExit("Set ATS_WEBHOOK_SECRET for webhook delivery, or ATS_DEMO_SEED=1 for a dashboard-only preview.")
     if SEED_DEMO_DATA:
         seed_demo_data()
         print("Loaded synthetic dashboard records (ATS_DEMO_SEED=1).")
