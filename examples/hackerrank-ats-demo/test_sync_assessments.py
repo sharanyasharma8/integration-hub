@@ -82,3 +82,23 @@ def test_publish_event_sends_api_key_and_idempotency_key() -> None:
     assert requests[0].read() == (
         b'{"event_type":"assessment.result","payload":{"candidate_id":"candidate-34"}}'
     )
+
+
+def test_idempotency_key_changes_when_percentage_score_changes() -> None:
+    test = {"id": "test-12", "name": "Backend screen"}
+    candidate = {"id": "candidate-34", "status": 7, "score": 88, "percentage_score": 91}
+    updated = {**candidate, "percentage_score": 92}
+
+    assert _event_for_candidate(test, candidate)["idempotency_key"] != (
+        _event_for_candidate(test, updated)["idempotency_key"]
+    )
+
+
+def test_status_one_is_completed_but_waiting_for_report() -> None:
+    event = _event_for_candidate(
+        {"id": "test-12", "name": "Backend screen"},
+        {"id": "candidate-34", "status": 1},
+    )
+
+    assert event["payload"]["assessment_status"] == "completed_pending_report"
+    assert "score" not in event["payload"]
