@@ -105,6 +105,19 @@ class HackerRankCallbackTests(unittest.TestCase):
         self.assertEqual(second["status"], "duplicate_ignored")
         self.assertEqual(len(mock_ats._seen_events), 1)
 
+    def test_callback_updates_existing_synced_candidate_row(self) -> None:
+        mock_ats._candidates["hr-candidate-17"] = {
+            "candidate_id": "hr-candidate-17",
+            "candidate_name": "Jordan Patel",
+            "assessment_id": "412345",
+            "assessment_status": "completed_pending_report",
+            "score": None,
+        }
+        status, _ = self.post(self.sample(95), "Bearer callback-secret")
+        self.assertEqual(status, 200)
+        self.assertEqual(mock_ats._candidates["hr-candidate-17"]["score"], 95)
+        self.assertNotIn("412345:hr-candidate-17", mock_ats._candidates)
+
     def test_later_result_update_replaces_score_without_duplicate_loss(self) -> None:
         self.post(self.sample(70), "Bearer callback-secret")
         status, response = self.post(self.sample(92), "Bearer callback-secret")
