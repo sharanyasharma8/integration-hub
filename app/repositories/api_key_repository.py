@@ -1,7 +1,4 @@
-"""
-Data access layer for the APIKey entity.
-"""
-
+"""Data access layer for the APIKey entity."""
 import uuid
 from datetime import datetime, timezone
 
@@ -24,11 +21,6 @@ class APIKeyRepository:
         return self.db.execute(stmt).scalar_one_or_none()
 
     def get_by_hash(self, key_hash: str) -> APIKey | None:
-        """
-        Used exclusively by the authentication path (get_current_integration)
-        to resolve a raw API key presented on an incoming request to its
-        owning Integration.
-        """
         stmt = select(APIKey).where(APIKey.key_hash == key_hash)
         return self.db.execute(stmt).scalar_one_or_none()
 
@@ -41,10 +33,12 @@ class APIKeyRepository:
         return list(self.db.execute(stmt).scalars().all())
 
     def create(
-        self, *, integration_id: uuid.UUID, key_hash: str, key_prefix: str, name: str
+        self, *, integration_id: uuid.UUID, key_hash: str, key_prefix: str,
+        name: str, scopes: list[str],
     ) -> APIKey:
         api_key = APIKey(
-            integration_id=integration_id, key_hash=key_hash, key_prefix=key_prefix, name=name
+            integration_id=integration_id, key_hash=key_hash, key_prefix=key_prefix,
+            name=name, scopes=scopes,
         )
         self.db.add(api_key)
         self.db.commit()
