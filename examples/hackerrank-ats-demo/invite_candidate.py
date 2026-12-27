@@ -44,6 +44,26 @@ def main() -> int:
     if args.result_url and not args.result_url.startswith("https://"):
         parser.error("--result-url must use HTTPS")
 
+    webhook_authentication: dict[str, Any] | None = None
+    callback_token = os.environ.get("HACKERRANK_WEBHOOK_TOKEN")
+    callback_username = os.environ.get("HACKERRANK_WEBHOOK_USERNAME")
+    callback_password = os.environ.get("HACKERRANK_WEBHOOK_PASSWORD")
+    if callback_token:
+        webhook_authentication = {
+            "type": "bearer_token",
+            "data": {"token": callback_token},
+        }
+    elif callback_username and callback_password:
+        webhook_authentication = {
+            "type": "basic_auth",
+            "data": {"username": callback_username, "password": callback_password},
+        }
+    elif callback_username or callback_password:
+        parser.error("Set both HACKERRANK_WEBHOOK_USERNAME and HACKERRANK_WEBHOOK_PASSWORD.")
+
+    if args.confirm and args.result_url and not webhook_authentication:
+        parser.error("Set HACKERRANK_WEBHOOK_TOKEN or both HACKERRANK_WEBHOOK_USERNAME and HACKERRANK_WEBHOOK_PASSWORD before creating a callback-enabled invitation.")
+
     plan: dict[str, Any] = {
         "action": "invite_candidate",
         "test_id": args.test_id,
@@ -53,6 +73,10 @@ def main() -> int:
         "invite_metadata": {"ats_application_id": args.ats_application_id},
         "test_result_url": args.result_url,
         "accept_result_updates": args.accept_result_updates if args.result_url else None,
+        "webhook_authentication": (
+            {"type": webhook_authentication["type"], "data": "<configured secret omitted>"}
+            if webhook_authentication else None
+        ),
     }
     if not args.confirm:
         print(json.dumps({"mode": "preview", "planned_request": plan}, sort_keys=True))
@@ -89,6 +113,7 @@ def main() -> int:
                     invite_metadata={"ats_application_id": args.ats_application_id},
                     test_result_url=args.result_url,
                     accept_result_updates=args.accept_result_updates if args.result_url else None,
+                    webhook_authentication=webhook_authentication if args.result_url else None,
                 )
             except (HackerRankAPIError, httpx.HTTPError, ValueError, KeyError) as exc:
                 print(
