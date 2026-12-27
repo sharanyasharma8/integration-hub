@@ -1,4 +1,4 @@
-"""Human webhook management and API-key-authenticated event trigger routes."""
+"""Human webhook management and scoped API-key event trigger routes."""
 import uuid
 
 from fastapi import APIRouter, Depends, Header, Query, status
@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import get_current_integration, get_current_user
+from app.core.deps import AuthenticatedIntegration, get_current_integration, get_current_user
 from app.core.rate_limit import rate_limit
 from app.models.integration import Integration
 from app.models.user import User
@@ -105,15 +105,15 @@ def retry_delivery(
 def trigger_event(
     payload: TriggerEventRequest,
     idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=255),
-    integration: Integration = Depends(get_current_integration),
+    credential: AuthenticatedIntegration = Depends(get_current_integration),
     db: Session = Depends(get_db),
 ) -> dict:
+    credential.require_scope("events:trigger")
+    integration: Integration = credential.integration
     deliveries = WebhookService(db).trigger_event(
         integration=integration, event_type=payload.event_type,
         payload=payload.payload, idempotency_key=idempotency_key,
     )
-    # Keep the old field for existing clients; rows are persisted to the outbox
-    # here, then published to RQ by the background dispatcher.
     return {
         "event_type": payload.event_type,
         "deliveries_created": len(deliveries),
