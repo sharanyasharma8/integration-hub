@@ -22,6 +22,15 @@ def main() -> int:
     parser.add_argument("--email", required=True)
     parser.add_argument("--name")
     parser.add_argument("--ats-application-id", required=True)
+    parser.add_argument(
+        "--result-url",
+        help="HTTPS endpoint that should receive the result when HackerRank's report is ready.",
+    )
+    parser.add_argument(
+        "--accept-result-updates",
+        action="store_true",
+        help="Also receive later changes to the assessment result.",
+    )
     parser.add_argument("--send-email", action="store_true")
     parser.add_argument(
         "--confirm",
@@ -40,6 +49,11 @@ def main() -> int:
         )
         return 2
 
+    if args.accept_result_updates and not args.result_url:
+        parser.error("--accept-result-updates requires --result-url")
+    if args.result_url and not args.result_url.startswith("https://"):
+        parser.error("--result-url must use HTTPS")
+
     plan: dict[str, Any] = {
         "action": "invite_candidate",
         "test_id": args.test_id,
@@ -47,6 +61,8 @@ def main() -> int:
         "full_name": args.name,
         "send_email": args.send_email,
         "invite_metadata": {"ats_application_id": args.ats_application_id},
+        "test_result_url": args.result_url,
+        "accept_result_updates": args.accept_result_updates if args.result_url else None,
     }
     if not args.confirm:
         print(json.dumps({"mode": "preview", "planned_request": plan}, sort_keys=True))
@@ -71,6 +87,8 @@ def main() -> int:
                     args.test_id,
                     candidate_id,
                     invite_metadata={"ats_application_id": args.ats_application_id},
+                    test_result_url=args.result_url,
+                    accept_result_updates=args.accept_result_updates if args.result_url else None,
                 )
             except (HackerRankAPIError, httpx.HTTPError, ValueError, KeyError) as exc:
                 print(
