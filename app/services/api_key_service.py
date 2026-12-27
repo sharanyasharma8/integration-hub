@@ -1,13 +1,10 @@
 """
-API Key business logic.
+API key business logic.
 
-Note that generation itself (generate_api_key -> raw/hash/prefix) lives
-in app/core/security.py alongside the rest of the crypto surface — this
-service is the business-rule layer on top: enforcing that keys are
-always created/rotated/deleted through an Integration the requesting
-user actually owns, and touching last_used_at on successful auth.
+Machine credentials are integration-scoped and carry explicit action scopes.
+Only a hash of each raw key is persisted; authentication returns the credential
+record so the caller can authorize the requested action.
 """
-
 import uuid
 
 from sqlalchemy.orm import Session
@@ -22,6 +19,7 @@ from app.models.api_key import APIKey
 from app.models.integration import Integration
 from app.repositories.api_key_repository import APIKeyRepository
 from app.repositories.integration_repository import IntegrationRepository
+from app.schemas.api_key import SUPPORTED_API_KEY_SCOPES
 
 
 class APIKeyService:
@@ -36,14 +34,28 @@ class APIKeyService:
             raise IntegrationNotFoundError(f"Integration '{integration_id}' not found.")
         return integration
 
+    @staticmethod
+    def _validate_scopes(scopes: list[str]) -> list[str]:
+        normalized = list(dict.fromkeys(scope.strip() for scope in scopes))
+        if not normalized or any(not scope for scope in normalized):
+            raise ValueError("At least one non-empty API key scope is required.")
+        unsupported = set(normalized) - SUPPORTED_API_KEY_SCOPES
+        if unsupported:
+            raise ValueError(f"Unsupported API key scope(s): {', '.join(sorted(unsupported))}")
+        return normalized
+
     def create(
-        self, *, integration_id: uuid.UUID, owner_id: uuid.UUID, name: str
+        self, *, integration_id: uuid.UUID, owner_id: uuid.UUID, name: str,
+        scopes: list[str] | None = None,
     ) -> tuple[APIKey, str]:
         self._get_owned_integration(integration_id, owner_id)
-
+        effective_scopes = self._validate_scopes(
+            scopes if scopes is not None else ["events:trigger"]
+        )
         raw_key, key_hash, key_prefix = generate_api_key()
         api_key = self.repo.create(
-            integration_id=integration_id, key_hash=key_hash, key_prefix=key_prefix, name=name
+            integration_id=integration_id, key_hash=key_hash, key_prefix=key_prefix,
+            name=name, scopes=effective_scopes,
         )
         return api_key, raw_key
 
@@ -54,26 +66,15 @@ class APIKeyService:
     def rotate(
         self, *, integration_id: uuid.UUID, owner_id: uuid.UUID, api_key_id: uuid.UUID
     ) -> tuple[APIKey, str]:
-        """
-        Rotation = revoke the old key, mint a brand new one. The old
-        key's row is retained (revoked, not deleted) so delivery/audit
-        history referencing it stays intact; a fresh row is created for
-        the new secret so old and new keys never share a hash.
-        """
         self._get_owned_integration(integration_id, owner_id)
-
         old_key = self.repo.get_by_id_for_integration(api_key_id, integration_id)
         if old_key is None:
             raise APIKeyNotFoundError(f"API key '{api_key_id}' not found.")
-
         self.repo.revoke(old_key)
-
         raw_key, key_hash, key_prefix = generate_api_key()
         new_key = self.repo.create(
-            integration_id=integration_id,
-            key_hash=key_hash,
-            key_prefix=key_prefix,
-            name=old_key.name,
+            integration_id=integration_id, key_hash=key_hash, key_prefix=key_prefix,
+            name=old_key.name, scopes=list(old_key.scopes),
         )
         return new_key, raw_key
 
@@ -81,27 +82,18 @@ class APIKeyService:
         self, *, integration_id: uuid.UUID, owner_id: uuid.UUID, api_key_id: uuid.UUID
     ) -> None:
         self._get_owned_integration(integration_id, owner_id)
-
         api_key = self.repo.get_by_id_for_integration(api_key_id, integration_id)
         if api_key is None:
             raise APIKeyNotFoundError(f"API key '{api_key_id}' not found.")
-
         self.repo.delete(api_key)
 
-    def authenticate(self, *, raw_key: str) -> Integration:
-        """
-        Resolves a raw API key (as presented in an X-API-Key header) to
-        its owning, active Integration. Used by get_current_integration.
-        """
+    def authenticate(self, *, raw_key: str) -> APIKey:
         key_hash = hash_token_value(raw_key)
         api_key = self.repo.get_by_hash(key_hash)
-
         if api_key is None or not api_key.is_active:
             raise InvalidAPIKeyError("API key is invalid or has been revoked.")
-
         integration = api_key.integration
         if integration is None or not integration.is_enabled:
             raise InvalidAPIKeyError("The integration for this API key is disabled.")
-
         self.repo.touch_last_used(api_key)
-        return integration
+        return api_key
