@@ -8,6 +8,7 @@ from hackerrank_client import (
     API_BASE_URL,
     OAUTH_TOKEN_URL,
     HackerRankAPIError,
+    HackerRankProtocolError,
     HackerRankClient,
 )
 
@@ -314,6 +315,6 @@ def test_report_url_rejects_insecure_http_links() -> None:
         )
     )
     with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
-        with pytest.raises(Exception, match="HTTPS report download URL"):
+        with pytest.raises(HackerRankProtocolError, match="HTTPS report download URL"):
             client.get_candidate_report_url("123", "456")
     http.close()
