@@ -1,132 +1,169 @@
 # HackerRank → ATS Integration Demo
 
-A small, runnable reference integration that sends assessment lifecycle events through IntegrationHub and receives signed webhooks in a mock Applicant Tracking System (ATS).
+A runnable reference integration between HackerRank for Work and an applicant tracking system (ATS), using IntegrationHub as the integration layer.
 
-The demo focuses on the integration work an implementation engineer needs to get right:
+The demo has two directions:
 
-- Publishing candidate assessment events through an authenticated API.
-- Using an idempotency key when publishing an event.
-- Receiving HMAC-SHA256 signed webhooks.
-- Rejecting invalid signatures.
-- Deduplicating repeated deliveries using the stable event ID.
-- Updating a candidate's assessment status in the mock ATS.
+- **HackerRank → ATS:** Read tests and candidate attempt status from the live HackerRank for Work v4 API, then publish assessment updates through IntegrationHub's authenticated event endpoint. IntegrationHub delivers signed webhooks to the mock ATS.
+- **ATS → HackerRank:** The API client also supports inviting a candidate to a test. Invitation email delivery is opt-in.
 
-This is a local reference implementation. It does not call HackerRank's production API or connect to a real ATS.
+The mock ATS remains local and uses synthetic data. Live HackerRank access requires an organisation's authorised HackerRank for Work credentials.
 
 ## Architecture
 
 ```text
-HackerRank event (simulated)
-        |
-        v
-send_assessment.py
-        |
-        | POST /api/v1/events/trigger
-        | X-API-Key + Idempotency-Key
-        v
+HackerRank for Work v4
+  | OAuth client credentials or API key
+  | GET /tests
+  | GET /tests/{test_id}/candidates
+  v
+sync_assessments.py
+  | normalise candidate status
+  | deterministic idempotency key
+  v
 IntegrationHub
-        |
-        | signed webhook
-        | X-IntegrationHub-Signature
-        | X-IntegrationHub-Event-ID
-        v
+  | POST /api/v1/events/trigger
+  | durable outbox + Redis/RQ
+  | HMAC-SHA256 signed webhook
+  v
 mock_ats.py
-        |
-        v
-Candidate assessment status
+  | verify signature + deduplicate event ID
+  v
+Candidate assessment record
 ```
 
 ## Prerequisites
 
 - Python 3.12
-- A running IntegrationHub instance (see the repository's main README)
-- An IntegrationHub integration and API key
-- A public HTTPS URL for the mock receiver if your IntegrationHub deployment blocks private webhook destinations
+- A running IntegrationHub instance
+- An IntegrationHub integration, API key and webhook configured for `assessment.result`
+- A HackerRank for Work organisation with API access
+- `resources:read` scope to list tests and candidates
+- `resources:write` scope to invite candidates
 
-## 1. Start the mock ATS
+The HackerRank API recommends no more than 10 requests per second. The client paginates at up to 100 records per request and retries read-only GET requests on rate limits and transient server errors. It does not automatically retry invitation POST requests because a timed-out write may already have succeeded.
 
-Set the signing secret returned once when you create the IntegrationHub webhook:
+## 1. Configure HackerRank credentials
+
+Choose one authentication method.
+
+### OAuth client credentials
+
+Create an OAuth client in HackerRank for Work under Settings → Authentication. Select the required scopes and set:
 
 ```bash
-export ATS_WEBHOOK_SECRET='paste-the-webhook-signing-secret-here'
-python examples/hackerrank-ats-demo/mock_ats.py
+export HACKERRANK_CLIENT_ID='your-client-id'
+export HACKERRANK_CLIENT_SECRET='your-client-secret'
 ```
 
-The receiver listens on port 8090. Check it:
+The client obtains and caches a short-lived access token from HackerRank's integration OAuth token endpoint.
+
+### API key
+
+Create an API key in HackerRank for Work under Settings → API:
 
 ```bash
-curl http://localhost:8090/health
+export HACKERRANK_API_KEY='your-api-key'
 ```
 
-If IntegrationHub is running locally and permits private webhook targets in your development configuration, register:
+Do not commit credentials or use a personal API token as an ATS integration credential. Use an organisation-approved credential and least-privilege scopes.
 
-- Target URL: `http://host.docker.internal:8090/webhooks/assessments` (Docker Desktop) or a reachable host URL
-- Event type: `assessment.result`
+## 2. Configure IntegrationHub and the mock ATS
 
-For deployments that enforce public destinations, expose port 8090 through a trusted HTTPS tunnel and register the tunnel URL ending in `/webhooks/assessments`. Do not use a public tunnel for real candidate data.
-
-## 2. Configure IntegrationHub
-
-Create an integration in IntegrationHub, create an API key for it, then create a webhook for the event type `assessment.result`. The webhook creation response includes the signing secret; copy it into `ATS_WEBHOOK_SECRET` before starting the receiver.
-
-The API is documented at `http://localhost:8000/docs`. The relevant routes are:
-
-- `POST /api/v1/integrations` (JWT-authenticated)
-- `POST /api/v1/integrations/{integration_id}/api-keys` (JWT-authenticated)
-- `POST /api/v1/integrations/{integration_id}/webhooks` (JWT-authenticated)
-- `POST /api/v1/events/trigger` (integration API key)
-
-## 3. Publish an assessment result
-
-Set the integration credentials:
+Set the IntegrationHub credentials:
 
 ```bash
 export INTEGRATIONHUB_URL='http://localhost:8000'
-export INTEGRATIONHUB_API_KEY='paste-the-integration-api-key-here'
+export INTEGRATIONHUB_API_KEY='your-integrationhub-api-key'
 ```
 
-Publish a sample completed assessment:
+Create an IntegrationHub webhook for `assessment.result`. Set the signing secret returned by IntegrationHub and start the receiver:
 
 ```bash
-python examples/hackerrank-ats-demo/send_assessment.py \
-  --candidate-id cand-1042 \
-  --candidate-email candidate@example.com \
-  --assessment-id assessment-778 \
-  --status completed \
-  --score 91
+export ATS_WEBHOOK_SECRET='your-webhook-signing-secret'
+python examples/hackerrank-ats-demo/mock_ats.py
 ```
 
-The command prints the IntegrationHub event and delivery identifiers. The webhook worker delivers the event asynchronously.
+The receiver listens on port 8090. It verifies the exact raw request body with HMAC-SHA256 and deduplicates deliveries by event ID. Its in-memory store is for local demonstration only.
 
-## 4. Verify the ATS record
+## 3. Preview a live assessment sync
+
+The sync command is read-only by default. It lists active tests, retrieves each test's candidate attempts, maps HackerRank status codes `-1`, `0` and `7` to invited, in-progress and completed, and prints the events it would publish:
+
+```bash
+python examples/hackerrank-ats-demo/sync_assessments.py
+```
+
+To inspect one test only:
+
+```bash
+python examples/hackerrank-ats-demo/sync_assessments.py --test-id 412345
+```
+
+## 4. Publish assessment updates
+
+After reviewing the preview, explicitly opt in to publishing:
+
+```bash
+python examples/hackerrank-ats-demo/sync_assessments.py --test-id 412345 --send
+```
+
+Each event carries the HackerRank test ID, candidate ID, email when available, status code, score when available, and attempt end time. A deterministic idempotency key is derived from the attempt snapshot, so repeating the same sync does not create duplicate IntegrationHub events.
+
+Verify the ATS record:
 
 ```bash
 curl http://localhost:8090/candidates
 ```
 
-The response contains the candidate's latest assessment result. Re-delivery of the same event ID is acknowledged as a duplicate and does not apply the update twice.
+## 5. Invite a candidate
 
-## 5. Exercise idempotency
+The client exposes `invite_candidate` for the HackerRank `POST /tests/{test_id}/candidates` operation. Email delivery defaults to `false`; callers must explicitly pass `send_email=True` to ask HackerRank to email the candidate.
 
-Run the publisher twice with the same idempotency key:
+A minimal Python example:
 
-```bash
-python examples/hackerrank-ats-demo/send_assessment.py \
-  --candidate-id cand-1042 \
-  --candidate-email candidate@example.com \
-  --assessment-id assessment-778 \
-  --status completed \
-  --score 91 \
-  --idempotency-key assessment-778-result-v1
+```python
+import os
+from hackerrank_client import HackerRankClient
+
+with HackerRankClient(api_key=os.environ["HACKERRANK_API_KEY"]) as client:
+    invitation = client.invite_candidate(
+        "412345",
+        email="candidate@example.test",
+        full_name="Example Candidate",
+        send_email=False,
+    )
+    print(invitation["id"], invitation["test_link"])
 ```
 
-IntegrationHub uses the idempotency key to prevent duplicate event creation. The receiver independently deduplicates delivery attempts by `X-IntegrationHub-Event-ID`.
+Do not invite real candidates from a demo account without the organisation's approval.
 
-## Security notes
+## 6. Local mock-only mode
 
-- The receiver verifies the signature against the exact raw request bytes.
-- The signing secret is read from an environment variable and must not be committed.
-- The receiver rejects missing or invalid signatures.
-- Event IDs are retained in memory for this demo. A production ATS integration should persist its idempotency ledger.
-- The mock receiver is intentionally unauthenticated beyond webhook signature verification and must not be exposed with real candidate data.
-- The mock receiver's in-memory candidate store resets when the process restarts.
+The existing `send_assessment.py` script can publish a synthetic assessment event without HackerRank credentials. It is useful for testing IntegrationHub webhook delivery independently from the live API.
+
+## Tests
+
+Run the mock ATS and HackerRank client tests:
+
+```bash
+python -m unittest examples/hackerrank-ats-demo/test_mock_ats.py
+cd examples/hackerrank-ats-demo
+python -m pytest -q
+```
+
+The HackerRank client tests use HTTPX mock transport. They cover API-key authentication, OAuth token reuse, pagination, GET retry behaviour, no automatic retries for invitation writes, and the opt-in email flag.
+
+## API references
+
+- [HackerRank for Work API v4](https://www.hackerrank.com/work/apidocs/v4)
+- [HackerRank OAuth authentication](https://support.hackerrank.com/articles/1648801566-authenticate-hackerrank-api-requests-with-oauth)
+- [HackerRank API overview and rate limits](https://support.hackerrank.com/articles/2067417637-api-overview)
+
+## Security and operational boundaries
+
+- Keep HackerRank credentials in environment variables or a managed secret store; never commit them.
+- Use `resources:read` for sync-only access and add `resources:write` only when candidate invitations are needed.
+- Only GET requests are retried automatically. Invitation writes are not retried because the remote outcome may be ambiguous after a timeout.
+- The mock ATS stores candidate records and seen event IDs in memory. It is not a production ATS and must not receive real candidate data.
+- A live end-to-end run requires authorised HackerRank for Work credentials. Mock transport tests do not claim live account connectivity.
