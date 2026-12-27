@@ -12,15 +12,33 @@ import json
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
+
+from ats_storage import PersistentCandidateRecords, PersistentEventIDs, SQLiteATSStore
 
 SIGNING_SECRET = os.environ.get("ATS_WEBHOOK_SECRET", "")
 HOST = os.environ.get("ATS_HOST", "0.0.0.0")
 PORT = int(os.environ.get("ATS_PORT", "8090"))
 SEED_DEMO_DATA = os.environ.get("ATS_DEMO_SEED", "").lower() in {"1", "true", "yes"}
+DEFAULT_DB_PATH = os.environ.get(
+    "ATS_DB_PATH",
+    str(Path.home() / ".cache" / "integration-hub" / "hackerrank-ats-demo.sqlite3"),
+)
 _lock = threading.Lock()
-_seen_events: set[str] = set()
-_candidates: dict[str, dict[str, Any]] = {}
+_storage = SQLiteATSStore(DEFAULT_DB_PATH)
+_candidates = PersistentCandidateRecords(_storage)
+_seen_events = PersistentEventIDs(_storage)
+
+
+def configure_storage(path: str | Path) -> None:
+    """Reopen the local ATS database. Used by tests to isolate their state."""
+    global _storage, _candidates, _seen_events
+    replacement = SQLiteATSStore(path)
+    with _lock:
+        _storage = replacement
+        _candidates = PersistentCandidateRecords(_storage)
+        _seen_events = PersistentEventIDs(_storage)
 
 
 def seed_demo_data() -> None:

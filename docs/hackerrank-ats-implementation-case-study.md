@@ -39,6 +39,10 @@ Mock ATS candidate record
 
 The mock ATS is intentionally replaceable. A real implementation would substitute the receiver with the customer's ATS adapter and map the event to that platform's candidate/application identifiers and update semantics.
 
+## Local persistence
+
+The demo receiver stores candidate assessment snapshots and processed event IDs in a local SQLite database. This keeps the mock ATS state and duplicate-delivery checks intact when the receiver process restarts. Set `ATS_DB_PATH` to select the database file; otherwise it uses `~/.cache/integration-hub/hackerrank-ats-demo.sqlite3`. The database contains only the synthetic/local demo records unless an operator explicitly sends authorised candidate data to the receiver. In a customer rollout, the customer's ATS remains the system of record.
+
 ## Integration decisions
 
 | Concern | Decision | Reason |
@@ -59,7 +63,7 @@ The mock ATS is intentionally replaceable. A real implementation would substitut
 - **Partial sync:** a failed page or request raises an error rather than silently treating an incomplete candidate list as complete.
 - **Ambiguous invitation outcome:** invitation writes are not retried automatically. An operator should check HackerRank before attempting the invitation again.
 - **Receiver unavailable:** IntegrationHub's durable outbox and delivery retry path decouple event acceptance from immediate receiver availability.
-- **Duplicate delivery:** the mock ATS records event IDs and ignores a duplicate event.
+- **Duplicate delivery:** the mock ATS persists event IDs in SQLite and ignores a duplicate event, including after a receiver restart.
 - **Invalid signature:** the receiver rejects requests that do not match the configured HMAC-SHA256 signature.
 - **Live account access:** end-to-end verification against a real HackerRank organisation requires customer-authorised credentials and was not part of the automated test suite.
 

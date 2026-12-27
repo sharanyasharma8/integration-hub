@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -31,6 +32,9 @@ class HackerRankCallbackTests(unittest.TestCase):
         cls.thread.join(timeout=2)
 
     def setUp(self) -> None:
+        self._temporary_directory = tempfile.TemporaryDirectory()
+        self.db_path = Path(self._temporary_directory.name) / "ats.sqlite3"
+        mock_ats.configure_storage(self.db_path)
         os.environ["HACKERRANK_WEBHOOK_TOKEN"] = "callback-secret"
         os.environ.pop("HACKERRANK_WEBHOOK_USERNAME", None)
         os.environ.pop("HACKERRANK_WEBHOOK_PASSWORD", None)
@@ -40,6 +44,7 @@ class HackerRankCallbackTests(unittest.TestCase):
     def tearDown(self) -> None:
         for key in ("HACKERRANK_WEBHOOK_TOKEN", "HACKERRANK_WEBHOOK_USERNAME", "HACKERRANK_WEBHOOK_PASSWORD"):
             os.environ.pop(key, None)
+        self._temporary_directory.cleanup()
 
     def post(self, payload: object, authorization: str | None = None) -> tuple[int, dict]:
         body = json.dumps(payload, sort_keys=True).encode()
@@ -117,6 +122,17 @@ class HackerRankCallbackTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(mock_ats._candidates["hr-candidate-17"]["score"], 95)
         self.assertNotIn("412345:hr-candidate-17", mock_ats._candidates)
+
+    def test_callback_record_survives_store_reopen(self) -> None:
+        status, _ = self.post(self.sample(), "Bearer callback-secret")
+        self.assertEqual(status, 200)
+
+        mock_ats.configure_storage(self.db_path)
+
+        record = mock_ats._candidates["412345:hr-candidate-17"]
+        self.assertEqual(record["candidate_name"], "Jordan Patel")
+        self.assertEqual(record["score"], 88)
+        self.assertEqual(len(mock_ats._seen_events), 1)
 
     def test_later_result_update_replaces_score_without_duplicate_loss(self) -> None:
         self.post(self.sample(70), "Bearer callback-secret")

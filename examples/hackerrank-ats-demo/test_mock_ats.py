@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -11,6 +13,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 MODULE_PATH = Path(__file__).with_name("mock_ats.py")
+if str(MODULE_PATH.parent) not in sys.path:
+    sys.path.insert(0, str(MODULE_PATH.parent))
 SPEC = importlib.util.spec_from_file_location("mock_ats_demo", MODULE_PATH)
 mock_ats = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
@@ -32,9 +36,15 @@ class MockATSReceiverTests(unittest.TestCase):
         cls.thread.join(timeout=2)
 
     def setUp(self) -> None:
+        self._temporary_directory = tempfile.TemporaryDirectory()
+        self.db_path = Path(self._temporary_directory.name) / "ats.sqlite3"
+        mock_ats.configure_storage(self.db_path)
         mock_ats.SIGNING_SECRET = "test-signing-secret"
         mock_ats._seen_events.clear()
         mock_ats._candidates.clear()
+
+    def tearDown(self) -> None:
+        self._temporary_directory.cleanup()
 
     def post_event(self, event_id: str, signature: str | None = None) -> tuple[int, dict]:
         body = json.dumps(
@@ -102,6 +112,19 @@ class MockATSReceiverTests(unittest.TestCase):
         self.assertEqual(mock_ats._candidates["candidate-42"]["score"], 91)
         self.assertEqual(mock_ats._candidates["candidate-42"]["candidate_name"], "Jordan Patel")
         self.assertEqual(mock_ats._candidates["candidate-42"]["assessment_name"], "Backend Screen")
+
+    def test_candidate_record_and_event_id_survive_store_reopen(self) -> None:
+        status, payload = self.post_event("evt-persisted")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["status"], "accepted")
+
+        mock_ats.configure_storage(self.db_path)
+
+        self.assertEqual(mock_ats._candidates["candidate-42"]["score"], 91)
+        self.assertIn("evt-persisted", mock_ats._seen_events)
+        duplicate_status, duplicate = self.post_event("evt-persisted")
+        self.assertEqual(duplicate_status, 200)
+        self.assertEqual(duplicate["status"], "duplicate_ignored")
 
     def test_duplicate_event_is_acknowledged_without_reapplying(self) -> None:
         first_status, first = self.post_event("evt-duplicate")
