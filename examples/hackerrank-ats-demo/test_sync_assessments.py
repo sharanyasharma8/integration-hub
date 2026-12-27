@@ -12,6 +12,7 @@ def test_assessment_event_maps_completed_candidate_and_preserves_score() -> None
         {
             "id": "candidate-34",
             "email": "candidate@example.test",
+            "full_name": "Taylor Example",
             "status": 7,
             "score": 88.5,
             "percentage_score": 92.2,
@@ -23,6 +24,7 @@ def test_assessment_event_maps_completed_candidate_and_preserves_score() -> None
     assert event["payload"] == {
         "candidate_id": "candidate-34",
         "candidate_email": "candidate@example.test",
+        "candidate_name": "Taylor Example",
         "assessment_id": "test-12",
         "assessment_name": "Backend screen",
         "assessment_status": "completed",
