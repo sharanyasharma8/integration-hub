@@ -203,7 +203,6 @@ def test_update_candidate_links_ats_application_and_result_callback() -> None:
             invite_metadata={"ats_application_id": "APP-9"},
             test_result_url="https://ats.example.test/hackerrank/results",
             accept_result_updates=True,
-            webhook_authentication={"type": "bearer", "data": "test-secret"},
         )
     http.close()
 
@@ -224,3 +223,43 @@ def test_update_candidate_rejects_invalid_pipeline_state_and_empty_body() -> Non
         with pytest.raises(ValueError):
             client.update_test_candidate("123", "456")
     http.close()
+
+
+
+def test_candidate_event_can_include_selected_report_summary() -> None:
+    import importlib.util
+    from pathlib import Path
+
+    module_path = Path(__file__).with_name("sync_assessments.py")
+    spec = importlib.util.spec_from_file_location("sync_assessments_demo", module_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+
+    event = module._event_for_candidate(
+        {"id": "123", "name": "Backend Screen"},
+        {
+            "id": "456",
+            "email": "candidate@example.test",
+            "status": 7,
+            "score": 88,
+            "attempt_endtime": "2026-12-27T10:00:00+0000",
+        },
+        {
+            "code_quality_score": 92,
+            "code_quality_grade": "A",
+            "scores_skills_split": {"Python": 45},
+            "plagiarism_report": {"sensitive": "do not forward"},
+            "copy_paste": True,
+            "raw_submission": "do not forward",
+        },
+    )
+
+    assert event["payload"]["assessment_status"] == "completed"
+    assert event["payload"]["report_summary"] == {
+        "code_quality_score": 92,
+        "code_quality_grade": "A",
+        "scores_skills_split": {"Python": 45},
+    }
+    assert "plagiarism_report" not in event["payload"]["report_summary"]
+    assert "raw_submission" not in event["payload"]["report_summary"]
