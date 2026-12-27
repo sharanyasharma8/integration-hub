@@ -196,7 +196,20 @@ python examples/hackerrank-ats-demo/invite_candidate.py \
   --accept-result-updates
 ```
 
-The optional result URL configures HackerRank to send the report-ready result to the ATS callback endpoint. The endpoint must be reachable over HTTPS and must implement the callback payload and authentication configured for the HackerRank account. This CLI sets the callback URL and update preference; it does not guess a webhook-authentication scheme. Configure `webhook_authentication` through `update_test_candidate` only after confirming the supported scheme in your account's API schema. The `--accept-result-updates` flag asks HackerRank to send subsequent result changes as well.
+The optional result URL configures HackerRank to send the report-ready result to the ATS callback endpoint. The mock ATS now implements `POST /webhooks/hackerrank/results` and supports the documented `bearer_token` and `basic_auth` authentication modes. Configure the receiver with one of these options before exposing it over HTTPS:
+
+```bash
+# Bearer-token mode (recommended)
+export HACKERRANK_WEBHOOK_TOKEN='a-long-random-secret'
+
+# Or basic-auth mode
+export HACKERRANK_WEBHOOK_USERNAME='ats-callback'
+export HACKERRANK_WEBHOOK_PASSWORD='a-long-random-password'
+```
+
+Configure the same credential with HackerRank's `webhook_authentication` field when creating/updating the test candidate. For bearer mode use `{"type":"bearer_token","data":{"token":"..."}}`; for basic mode use `{"type":"basic_auth","data":{"username":"...","password":"..."}}`. Keep the credential in a secret manager or environment variable; never put it in source control or a URL. The callback endpoint requires HTTPS in any non-local deployment.
+
+The receiver limits request bodies to 1 MiB, validates authentication before parsing, rejects malformed or unidentifiable results, and deduplicates identical deliveries using a SHA-256 payload fingerprint. Later callbacks with changed scores are accepted as updates. It stores only candidate identity, assessment status, scores, timestamps and a small allowlist of report-summary fields; it does not retain raw submissions or integrity evidence. The dashboard record is keyed by test and candidate so one candidate's different assessments do not overwrite each other. The in-memory store remains a local demo, not production storage. The `--accept-result-updates` flag asks HackerRank to send subsequent result changes as well.
 
 After reviewing the preview, pass `--confirm` to create the invitation. HackerRank email delivery remains off unless `--send-email` is also supplied:
 

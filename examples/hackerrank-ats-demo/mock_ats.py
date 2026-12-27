@@ -113,6 +113,23 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not_found"})
 
     def do_POST(self) -> None:
+        if self.path == "/webhooks/hackerrank/results":
+            from hackerrank_callback import process_result_callback
+
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 1_048_576:
+                self._send(413, {"error": "invalid_body_size"})
+                return
+            body = self.rfile.read(length)
+            status, payload = process_result_callback(
+                body,
+                self.headers,
+                candidates=_candidates,
+                seen_events=_seen_events,
+                lock=_lock,
+            )
+            self._send(status, payload)
+            return
         if self.path != "/webhooks/assessments":
             self._send(404, {"error": "not_found"})
             return
