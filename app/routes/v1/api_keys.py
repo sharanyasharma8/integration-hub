@@ -22,7 +22,8 @@ def create_api_key(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> APIKeyCreatedResponse:
     api_key, raw_key = APIKeyService(db).create(
-        integration_id=integration_id, owner_id=current_user.id, name=payload.name
+        integration_id=integration_id, owner_id=current_user.id,
+        name=payload.name, scopes=payload.scopes,
     )
     return APIKeyCreatedResponse(**APIKeyResponse.model_validate(api_key).model_dump(), raw_key=raw_key)
 
