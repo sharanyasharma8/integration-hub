@@ -92,3 +92,13 @@ def test_idempotency_key_changes_when_percentage_score_changes() -> None:
     assert _event_for_candidate(test, candidate)["idempotency_key"] != (
         _event_for_candidate(test, updated)["idempotency_key"]
     )
+
+
+def test_status_one_is_completed_but_waiting_for_report() -> None:
+    event = _event_for_candidate(
+        {"id": "test-12", "name": "Backend screen"},
+        {"id": "candidate-34", "status": 1},
+    )
+
+    assert event["payload"]["assessment_status"] == "completed_pending_report"
+    assert "score" not in event["payload"]
