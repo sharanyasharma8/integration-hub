@@ -1,5 +1,6 @@
-"""JWT user and API-key integration authentication dependencies."""
+"""JWT user and scoped API-key authentication dependencies."""
 import uuid
+from dataclasses import dataclass
 
 from fastapi import Depends, Header
 from fastapi.security import OAuth2PasswordBearer
@@ -7,12 +8,26 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import TokenType, decode_token
-from app.exceptions.custom_exceptions import InvalidAPIKeyError, InvalidTokenError, UnauthorizedError
+from app.exceptions.custom_exceptions import (
+    ForbiddenError, InvalidAPIKeyError, InvalidTokenError, UnauthorizedError,
+)
 from app.models.integration import Integration
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+
+
+@dataclass(frozen=True)
+class AuthenticatedIntegration:
+    """An authenticated machine principal and its explicitly granted scopes."""
+    integration: Integration
+    scopes: frozenset[str]
+
+    def require_scope(self, scope: str) -> None:
+        if scope not in self.scopes:
+            raise ForbiddenError("API key does not have permission for this action.")
 
 
 def get_current_user(
@@ -34,9 +49,13 @@ def get_current_user(
 def get_current_integration(
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     db: Session = Depends(get_db),
-) -> Integration:
+) -> AuthenticatedIntegration:
     from app.services.api_key_service import APIKeyService
 
     if x_api_key is None:
         raise InvalidAPIKeyError("Missing X-API-Key header.")
-    return APIKeyService(db).authenticate(raw_key=x_api_key)
+    api_key = APIKeyService(db).authenticate(raw_key=x_api_key)
+    return AuthenticatedIntegration(
+        integration=api_key.integration,
+        scopes=frozenset(api_key.scopes),
+    )
