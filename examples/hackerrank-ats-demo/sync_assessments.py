@@ -24,7 +24,11 @@ STATUS_LABELS = {
 }
 
 
-def _event_for_candidate(test: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+def _event_for_candidate(
+    test: dict[str, Any],
+    candidate: dict[str, Any],
+    report_details: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     candidate_id = str(candidate.get("id", "")).strip()
     email = str(candidate.get("email", "")).strip()
     status_code = str(candidate.get("status", "")).strip()
@@ -47,6 +51,22 @@ def _event_for_candidate(test: dict[str, Any], candidate: dict[str, Any]) -> dic
         payload["percentage_score"] = percentage_score
     if candidate.get("attempt_endtime") is not None:
         payload["attempt_endtime"] = candidate["attempt_endtime"]
+    if report_details:
+        # Keep the ATS payload intentionally small. Do not forward raw submissions,
+        # plagiarism evidence, proctoring flags, or full reports.
+        allowed_report_fields = (
+            "code_quality_score",
+            "code_quality_grade",
+            "scores_skills_split",
+            "scores_sections_split",
+        )
+        summary = {
+            key: report_details[key]
+            for key in allowed_report_fields
+            if report_details.get(key) is not None
+        }
+        if summary:
+            payload["report_summary"] = summary
 
     snapshot = json.dumps(
         {
@@ -55,6 +75,7 @@ def _event_for_candidate(test: dict[str, Any], candidate: dict[str, Any]) -> dic
             "status": status_code,
             "score": score,
             "attempt_endtime": candidate.get("attempt_endtime"),
+            "report_summary": payload.get("report_summary"),
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -91,6 +112,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-id", help="Sync one test; otherwise sync all active tests.")
     parser.add_argument("--send", action="store_true", help="Publish events to IntegrationHub. Without this flag, only preview.")
+    parser.add_argument(
+        "--include-report-details",
+        action="store_true",
+        help="Fetch selected score breakdown fields for completed candidates.",
+    )
     args = parser.parse_args()
 
     api_key = os.environ.get("HACKERRANK_API_KEY")
@@ -124,7 +150,19 @@ def main() -> int:
             for test in tests:
                 test_id = str(test["id"])
                 for candidate in hacker_rank.list_test_candidates(test_id):
-                    event = _event_for_candidate(test, candidate)
+                    report_details = None
+                    if args.include_report_details and str(candidate.get("status")) == "7":
+                        report_details = hacker_rank.get_test_candidate(
+                            test_id,
+                            str(candidate["id"]),
+                            additional_fields=[
+                                "code_quality_score",
+                                "code_quality_grade",
+                                "scores_skills_split",
+                                "scores_sections_split",
+                            ],
+                        )
+                    event = _event_for_candidate(test, candidate, report_details)
                     if args.send:
                         result = publish_event(
                             integrationhub,
