@@ -45,7 +45,7 @@ The HackerRank API recommends no more than 10 requests per second. The client pa
 
 ## 1. Configure HackerRank credentials
 
-Choose one authentication method.
+Use OAuth client credentials for the ATS integration. HackerRank's API overview cautions against using a user's personal API token for ATS integrations. API-key support in this demo is retained for manual development/testing only where the organisation permits it.
 
 ### OAuth client credentials
 
@@ -66,7 +66,7 @@ Create an API key in HackerRank for Work under Settings → API:
 export HACKERRANK_API_KEY='your-api-key'
 ```
 
-Do not commit credentials or use a personal API token as an ATS integration credential. Use an organisation-approved credential and least-privilege scopes.
+Do not commit credentials. Do not use a personal API token as the production ATS integration credential; use an organisation-managed OAuth client with least-privilege scopes.
 
 ## 2. Preview the ATS dashboard
 
@@ -196,7 +196,7 @@ python examples/hackerrank-ats-demo/invite_candidate.py \
   --accept-result-updates
 ```
 
-The optional result URL configures HackerRank to send the report-ready result to the ATS callback endpoint. The endpoint must be reachable over HTTPS and must implement the callback payload and authentication configured for the HackerRank account. The `--accept-result-updates` flag asks HackerRank to send subsequent result changes as well.
+The optional result URL configures HackerRank to send the report-ready result to the ATS callback endpoint. The endpoint must be reachable over HTTPS and must implement the callback payload and authentication configured for the HackerRank account. This CLI sets the callback URL and update preference; it does not guess a webhook-authentication scheme. Configure `webhook_authentication` through `update_test_candidate` only after confirming the supported scheme in your account's API schema. The `--accept-result-updates` flag asks HackerRank to send subsequent result changes as well.
 
 After reviewing the preview, pass `--confirm` to create the invitation. HackerRank email delivery remains off unless `--send-email` is also supplied:
 
