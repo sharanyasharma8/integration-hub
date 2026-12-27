@@ -1,0 +1,131 @@
+"""Tests for the HackerRank for Work API client."""
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from hackerrank_client import (
+    API_BASE_URL,
+    OAUTH_TOKEN_URL,
+    HackerRankAPIError,
+    HackerRankClient,
+)
+
+
+def test_api_key_authentication_and_test_pagination() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        assert request.headers["Authorization"].startswith("Basic ")
+        offset = int(request.url.params["offset"])
+        records = [{"id": str(index), "name": f"Test {index}"} for index in range(offset, offset + (2 if offset == 0 else 1))]
+        return httpx.Response(200, json={"data": records})
+
+    transport = httpx.MockTransport(handler)
+    http = httpx.Client(transport=transport)
+    with HackerRankClient(api_key="test-api-key", http_client=http, max_retries=0) as client:
+        tests = list(client.list_tests())
+    http.close()
+
+    assert [item["id"] for item in tests] == ["0", "1", "2"]
+    assert len(seen) == 2
+    assert str(seen[0].url).startswith(f"{API_BASE_URL}/tests")
+
+
+def test_oauth_token_is_reused_for_api_requests() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if str(request.url) == OAUTH_TOKEN_URL:
+            return httpx.Response(200, json={"access_token": "short-lived-token", "expires_in": 3600})
+        return httpx.Response(200, json={"data": []})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(
+        client_id="client-id",
+        client_secret="client-secret",
+        http_client=http,
+        max_retries=0,
+    ) as client:
+        list(client.list_tests())
+        list(client.list_tests())
+    http.close()
+
+    assert calls.count(OAUTH_TOKEN_URL) == 1
+    assert calls.count(f"{API_BASE_URL}/tests?state=active&limit=100&offset=0") == 2
+
+
+def test_get_retries_rate_limit_but_post_is_not_retried() -> None:
+    calls: list[str] = []
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"data": []})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(
+        api_key="test-api-key",
+        http_client=http,
+        max_retries=2,
+        sleep=sleeps.append,
+    ) as client:
+        list(client.list_tests())
+    http.close()
+
+    assert calls == ["GET", "GET"]
+    assert sleeps == [0.0]
+
+
+def test_invitation_is_not_retried_on_server_error() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(503, json={"error": "temporary"})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(api_key="test-api-key", http_client=http, max_retries=3) as client:
+        with pytest.raises(HackerRankAPIError) as error:
+            client.invite_candidate("123", email="candidate@example.test")
+    http.close()
+
+    assert error.value.status_code == 503
+    assert calls == 1
+
+
+def test_invite_defaults_to_no_email_and_can_opt_in() -> None:
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(__import__("json").loads(request.content))
+        return httpx.Response(200, json={"id": "456", "email": "candidate@example.test"})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(api_key="test-api-key", http_client=http, max_retries=0) as client:
+        client.invite_candidate("123", email="candidate@example.test")
+        client.invite_candidate(
+            "123",
+            email="candidate2@example.test",
+            full_name="Candidate Two",
+            send_email=True,
+        )
+    http.close()
+
+    assert captured[0]["send_email"] is False
+    assert captured[1]["send_email"] is True
+    assert captured[1]["full_name"] == "Candidate Two"
+
+
+def test_invalid_credentials_are_rejected() -> None:
+    with pytest.raises(ValueError):
+        HackerRankClient()
+    with pytest.raises(ValueError):
+        HackerRankClient(client_id="only-client-id")
+    with pytest.raises(ValueError):
+        HackerRankClient(api_key="key", client_id="id", client_secret="secret")
