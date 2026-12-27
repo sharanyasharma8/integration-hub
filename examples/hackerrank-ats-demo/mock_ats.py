@@ -35,7 +35,6 @@ def seed_demo_data() -> None:
         for candidate_id, name, email, assessment_id, status, score in samples:
             _candidates[candidate_id] = {
                 "candidate_id": candidate_id,
-                "candidate_name": data.get("candidate_name") or data.get("full_name"),
                 "candidate_name": name,
                 "candidate_email": email,
                 "assessment_id": assessment_id,
@@ -149,8 +148,10 @@ class Handler(BaseHTTPRequestHandler):
             _seen_events.add(event_id)
             _candidates[candidate_id] = {
                 "candidate_id": candidate_id,
+                "candidate_name": data.get("candidate_name") or data.get("full_name"),
                 "candidate_email": data.get("candidate_email"),
                 "assessment_id": data.get("assessment_id"),
+                "assessment_name": data.get("assessment_name"),
                 "assessment_status": data.get("assessment_status"),
                 "score": data.get("score"),
                 "event_id": event_id,
