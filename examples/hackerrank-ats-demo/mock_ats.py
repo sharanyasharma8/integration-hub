@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 SIGNING_SECRET = os.environ.get("ATS_WEBHOOK_SECRET", "")
-HOST = os.environ.get("ATS_HOST", "127.0.0.1")
+HOST = os.environ.get("ATS_HOST", "0.0.0.0")
 PORT = int(os.environ.get("ATS_PORT", "8090"))
 _lock = threading.Lock()
 _seen_events: set[str] = set()
