@@ -77,6 +77,7 @@ def _event_for_candidate(
             "candidate_id": candidate_id,
             "status": status_code,
             "score": score,
+            "percentage_score": percentage_score,
             "attempt_endtime": candidate.get("attempt_endtime"),
             "report_summary": payload.get("report_summary"),
         },
