@@ -147,9 +147,8 @@ The existing `send_assessment.py` script can publish a synthetic assessment even
 Run the mock ATS and HackerRank client tests:
 
 ```bash
-python -m unittest examples/hackerrank-ats-demo/test_mock_ats.py
-cd examples/hackerrank-ats-demo
-python -m pytest -q
+python examples/hackerrank-ats-demo/test_mock_ats.py
+python -m pytest -q examples/hackerrank-ats-demo
 ```
 
 The HackerRank client tests use HTTPX mock transport. They cover API-key authentication, OAuth token reuse, pagination, GET retry behaviour, no automatic retries for invitation writes, and the opt-in email flag.
