@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -34,11 +36,11 @@ class SQLiteATSStore:
                 """
             )
 
-    def _connection(self):
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.path, timeout=5)
         try:
-            yield_connection = connection
-            yield yield_connection
+            yield connection
             connection.commit()
         except Exception:
             connection.rollback()
