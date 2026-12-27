@@ -179,6 +179,7 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 - Platform operations (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/operations.md)
 - Security (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/security.md)
 - Delivery leases (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/delivery-leases.md)
+- HackerRank ATS implementation case study (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/hackerrank-ats-implementation-case-study.md)
 - Java worker (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/java-worker.md)
 - Webhook contracts (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/webhook-cross-language-contracts.md)
 - Render deployment (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/render-deployment.md)
