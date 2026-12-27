@@ -1,22 +1,14 @@
 """
 APIKey model.
 
-Represents a machine credential scoped to a single Integration. Only
-a SHA-256 hash of the raw key is ever persisted — the raw value is
-generated, returned to the caller exactly once at creation/rotation
-time, and never stored or logged in recoverable form (mirroring how
-Stripe, GitHub, and AWS handle API credentials).
-
-`key_prefix` is stored in plaintext specifically so keys can be
-identified in UIs and logs (e.g. "ihub_live_a1b2c3...") without ever
-reconstructing or exposing the secret itself.
+Machine credentials are scoped to one Integration and a least-privilege
+set of actions. Only a SHA-256 hash of the raw key is persisted.
 """
-
 import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -39,6 +31,9 @@ class APIKey(Base):
     )
     key_prefix: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False, default="Default Key")
+    scopes: Mapped[list[str]] = mapped_column(
+        JSONB, default=lambda: ["events:trigger"], nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_used_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
