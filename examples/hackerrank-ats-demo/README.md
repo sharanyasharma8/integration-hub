@@ -252,6 +252,8 @@ HACKERRANK_WEBHOOK_TOKEN='local-demo-secret' ATS_DEMO_SEED=1 \
   python examples/hackerrank-ats-demo/mock_ats.py
 ```
 
+The mock ATS persists candidate snapshots and processed event IDs in SQLite, so records and duplicate-delivery protection survive a receiver restart. The default database is `~/.cache/integration-hub/hackerrank-ats-demo.sqlite3`; set `ATS_DB_PATH` to choose another location. Seed data is synthetic and is upserted without clearing existing records.
+
 Open [http://localhost:8090](http://localhost:8090). Find Jordan Patel (`demo-1043`), whose assessment is `assessment-backend`.
 
 In terminal 2, post a synthetic report-ready result:
