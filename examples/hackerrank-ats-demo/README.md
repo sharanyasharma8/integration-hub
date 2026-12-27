@@ -68,7 +68,17 @@ export HACKERRANK_API_KEY='your-api-key'
 
 Do not commit credentials or use a personal API token as an ATS integration credential. Use an organisation-approved credential and least-privilege scopes.
 
-## 2. Configure IntegrationHub and the mock ATS
+## 2. Preview the ATS dashboard
+
+You can run the browser dashboard without HackerRank credentials, an IntegrationHub instance, or a webhook secret:
+
+```bash
+ATS_DEMO_SEED=1 python examples/hackerrank-ats-demo/mock_ats.py
+```
+
+Open [http://localhost:8090](http://localhost:8090) to see four fictional candidate records. The dashboard refreshes automatically and supports candidate and assessment search. This mode is for a quick product walkthrough; it does not receive webhook events.
+
+## 3. Configure IntegrationHub and the mock ATS
 
 Set the IntegrationHub credentials:
 
@@ -88,7 +98,7 @@ python examples/hackerrank-ats-demo/mock_ats.py
 
 The receiver listens on port 8090. Open `http://localhost:8090` for the live ATS dashboard, which refreshes candidate results every five seconds and supports filtering by candidate, email, assessment, status, or event ID. Set `ATS_DEMO_SEED=1` to preload four fictional candidate records for a quick visual preview without connecting either API. The `/health` endpoint reports receiver availability and `/candidates` returns the current records as JSON. The receiver verifies the exact raw request body with HMAC-SHA256 and deduplicates deliveries by event ID. Its in-memory store is for local demonstration only.
 
-## 3. Preview a live assessment sync
+## 4. Preview a live assessment sync
 
 The sync command is read-only by default. It lists active tests, retrieves each test's candidate attempts, maps HackerRank status codes `-1`, `0` and `7` to invited, in-progress and completed, and prints the events it would publish:
 
@@ -102,7 +112,7 @@ To inspect one test only:
 python examples/hackerrank-ats-demo/sync_assessments.py --test-id 412345
 ```
 
-## 4. Publish assessment updates
+## 5. Publish assessment updates
 
 After reviewing the preview, explicitly opt in to publishing:
 
@@ -118,7 +128,7 @@ Verify the ATS record:
 curl http://localhost:8090/candidates
 ```
 
-## 5. Invite a candidate
+## 6. Invite a candidate
 
 The client exposes `invite_candidate` for the HackerRank `POST /tests/{test_id}/candidates` operation. Email delivery defaults to `false`; callers must explicitly pass `send_email=True` to ask HackerRank to email the candidate.
 
@@ -140,7 +150,7 @@ with HackerRankClient(api_key=os.environ["HACKERRANK_API_KEY"]) as client:
 
 Do not invite real candidates from a demo account without the organisation's approval.
 
-## 6. Local mock-only mode
+## 7. Local mock-only mode
 
 The existing `send_assessment.py` script can publish a synthetic assessment event without HackerRank credentials. It is useful for testing IntegrationHub webhook delivery independently from the live API.
 
