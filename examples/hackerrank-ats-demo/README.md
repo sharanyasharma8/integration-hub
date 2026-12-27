@@ -81,6 +81,8 @@ Create an IntegrationHub webhook for `assessment.result`. Set the signing secret
 
 ```bash
 export ATS_WEBHOOK_SECRET='your-webhook-signing-secret'
+# Optional: preload fictional candidates to preview the dashboard.
+export ATS_DEMO_SEED=1
 python examples/hackerrank-ats-demo/mock_ats.py
 ```
 
