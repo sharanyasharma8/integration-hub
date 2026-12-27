@@ -20,6 +20,7 @@ from hackerrank_client import HackerRankClient, HackerRankAPIError
 STATUS_LABELS = {
     "-1": "invited",
     "0": "in_progress",
+    "1": "completed_pending_report",
     "7": "completed",
 }
 
