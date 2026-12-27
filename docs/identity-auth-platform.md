@@ -42,7 +42,9 @@ A credential authenticates a principal. It does not, by itself, authorize every 
 
 ## Authorization model
 
-The next implementation slice should introduce named permissions rather than scattering role-name comparisons across routes. Permissions should describe actions (for example, `integration:read`, `integration:write`, `webhook:deliver`, `credential:rotate`) and be evaluated against both principal type and resource ownership.
+Machine API keys now carry an explicit scope list. New keys default to `events:trigger`, and the event-trigger route checks that scope before invoking the webhook service. Unknown scopes are rejected at request validation and service boundaries. Key rotation preserves the original scope set. The migration assigns existing keys `events:trigger`, which preserves their only currently supported machine-key operation while making the permission explicit.
+
+The next implementation slice can add further named permissions (for example, `integration:read`, `integration:write`, `webhook:deliver`, `credential:rotate`) as corresponding machine-key routes are introduced. Permissions are evaluated alongside principal type and resource ownership.
 
 Important invariants:
 
