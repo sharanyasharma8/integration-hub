@@ -38,6 +38,7 @@ def _event_for_candidate(
     payload: dict[str, Any] = {
         "candidate_id": candidate_id,
         "candidate_email": email or None,
+        "candidate_name": candidate.get("full_name") or candidate.get("name"),
         "assessment_id": str(test.get("id", "")),
         "assessment_name": test.get("name"),
         "assessment_status": STATUS_LABELS.get(status_code, f"status_{status_code}"),
