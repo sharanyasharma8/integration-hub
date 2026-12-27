@@ -42,6 +42,7 @@ class MockATSReceiverTests(unittest.TestCase):
                 "candidate_id": "candidate-42",
                 "candidate_name": "Jordan Patel",
                 "candidate_email": "candidate@example.test",
+                "candidate_name": "Taylor Example",
                 "assessment_id": "assessment-9",
                 "assessment_name": "Backend Screen",
                 "assessment_status": "completed",
@@ -81,6 +82,22 @@ class MockATSReceiverTests(unittest.TestCase):
             "completed",
         )
 
+    def test_dashboard_is_served(self) -> None:
+        with urllib.request.urlopen(f"{self.base_url}/", timeout=3) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/html", response.headers.get("Content-Type", ""))
+            page = response.read().decode()
+        self.assertIn("Assessment inbox", page)
+        self.assertIn('fetch("/candidates"', page)
+
+    def test_seed_demo_data_populates_synthetic_candidates(self) -> None:
+        mock_ats.seed_demo_data()
+        self.assertEqual(len(mock_ats._candidates), 4)
+        self.assertTrue(all(
+            item["candidate_email"].endswith("@example.test")
+            for item in mock_ats._candidates.values()
+        ))
+
     def test_rejects_invalid_signature(self) -> None:
         status, payload = self.post_event("evt-invalid", signature="bad")
         self.assertEqual(status, 401)
@@ -92,6 +109,7 @@ class MockATSReceiverTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "accepted")
         self.assertEqual(mock_ats._candidates["candidate-42"]["score"], 91)
+        self.assertEqual(mock_ats._candidates["candidate-42"]["candidate_name"], "Taylor Example")
         self.assertEqual(mock_ats._candidates["candidate-42"]["candidate_name"], "Jordan Patel")
         self.assertEqual(mock_ats._candidates["candidate-42"]["assessment_name"], "Backend Screen")
 
