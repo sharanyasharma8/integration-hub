@@ -217,6 +217,105 @@ class HackerRankClient:
             page_size=page_size,
         )
 
+    def search_test_candidates(
+        self,
+        test_id: str,
+        search: str,
+        *,
+        page_size: int = 100,
+    ) -> Iterator[dict[str, Any]]:
+        """Search a test's candidates by name, email or tags."""
+        if not test_id.strip() or not search.strip():
+            raise ValueError("test_id and search cannot be blank.")
+        return self._list_pages(
+            f"tests/{test_id}/candidates/search",
+            resource_name="candidates",
+            params={"search": search},
+            page_size=page_size,
+        )
+
+    def get_test_candidate(
+        self,
+        test_id: str,
+        candidate_id: str,
+        *,
+        additional_fields: list[str] | None = None,
+        expand: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Fetch one candidate attempt, optionally including detailed report fields."""
+        if not test_id.strip() or not candidate_id.strip():
+            raise ValueError("test_id and candidate_id cannot be blank.")
+        params: dict[str, Any] = {}
+        if additional_fields:
+            params["additional_fields"] = ",".join(additional_fields)
+        if expand:
+            params["expand"] = ",".join(expand)
+        result = self._request(
+            "GET",
+            f"tests/{test_id}/candidates/{candidate_id}",
+            params=params or None,
+        )
+        if not isinstance(result, dict):
+            raise HackerRankProtocolError("Test candidate response was not a JSON object.")
+        return result
+
+    def get_candidate_report_url(self, test_id: str, candidate_id: str) -> str:
+        """Return HackerRank's temporary report URL once the report is ready."""
+        if not test_id.strip() or not candidate_id.strip():
+            raise ValueError("test_id and candidate_id cannot be blank.")
+        result = self._request(
+            "GET",
+            f"tests/{test_id}/candidates/{candidate_id}/pdf",
+            params={"format": "url"},
+        )
+        if not isinstance(result, str) or not result.startswith(("https://", "http://")):
+            raise HackerRankProtocolError("HackerRank did not return a report download URL.")
+        return result
+
+    def update_test_candidate(
+        self,
+        test_id: str,
+        candidate_id: str,
+        *,
+        ats_state: int | None = None,
+        tags: list[str] | None = None,
+        invite_metadata: dict[str, Any] | None = None,
+        test_finish_url: str | None = None,
+        test_result_url: str | None = None,
+        accept_result_updates: bool | None = None,
+        webhook_authentication: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Update ATS linkage and result callback settings for a test candidate."""
+        if not test_id.strip() or not candidate_id.strip():
+            raise ValueError("test_id and candidate_id cannot be blank.")
+        body: dict[str, Any] = {}
+        if ats_state is not None:
+            if not 1 <= ats_state <= 22:
+                raise ValueError("ats_state must be between 1 and 22.")
+            body["ats_state"] = ats_state
+        if tags is not None:
+            body["tags"] = tags
+        if invite_metadata is not None:
+            body["invite_metadata"] = invite_metadata
+        if test_finish_url is not None:
+            body["test_finish_url"] = test_finish_url
+        if test_result_url is not None:
+            body["test_result_url"] = test_result_url
+        if accept_result_updates is not None:
+            body["accept_result_updates"] = accept_result_updates
+        if webhook_authentication is not None:
+            body["webhook_authentication"] = webhook_authentication
+        if not body:
+            raise ValueError("At least one candidate update field is required.")
+        result = self._request(
+            "PUT",
+            f"tests/{test_id}/candidates/{candidate_id}",
+            json_body=body,
+        )
+        if not isinstance(result, dict):
+            raise HackerRankProtocolError("Updated test candidate response was not a JSON object.")
+        return result
+
     def invite_candidate(
         self,
         test_id: str,
@@ -224,6 +323,7 @@ class HackerRankClient:
         email: str,
         full_name: str | None = None,
         send_email: bool = False,
+        subject: str | None = None,
     ) -> dict[str, Any]:
         """Invite one candidate. Email delivery is opt-in and defaults to false."""
         if not test_id.strip() or not email.strip():
@@ -231,6 +331,8 @@ class HackerRankClient:
         body: dict[str, Any] = {"email": email, "send_email": send_email}
         if full_name:
             body["full_name"] = full_name
+        if subject:
+            body["subject"] = subject
         result = self._request(
             "POST", f"tests/{test_id}/candidates", json_body=body
         )
