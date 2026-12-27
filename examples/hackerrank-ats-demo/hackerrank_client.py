@@ -92,9 +92,13 @@ class HackerRankClient:
             token = payload["access_token"]
             expires_in = int(payload.get("expires_in", 3600))
         except (ValueError, KeyError, TypeError) as exc:
-            raise HackerRankProtocolError("OAuth token response is missing access_token or expires_in.") from exc
+            raise HackerRankProtocolError(
+                "OAuth token response is missing access_token or expires_in."
+            ) from exc
         if not isinstance(token, str) or not token or expires_in <= 0:
-            raise HackerRankProtocolError("OAuth token response contains an invalid token or expiry.")
+            raise HackerRankProtocolError(
+                "OAuth token response contains an invalid token or expiry."
+            )
         self._access_token = token
         self._token_expires_at = time.monotonic() + max(1, expires_in - 30)
         return token
@@ -165,7 +169,9 @@ class HackerRankClient:
         else:
             raise HackerRankProtocolError("Expected a JSON object or list from HackerRank.")
         if not all(isinstance(item, dict) for item in records):
-            raise HackerRankProtocolError(f"The {resource_name} response contains a non-object record.")
+            raise HackerRankProtocolError(
+                f"The {resource_name} response contains a non-object record."
+            )
         return records
 
     def _list_pages(
@@ -189,19 +195,26 @@ class HackerRankClient:
                 return
             offset += len(records)
 
-    def list_tests(self, *, state: str = "active") -> Iterator[dict[str, Any]]:
+    def list_tests(
+        self, *, state: str = "active", page_size: int = 100
+    ) -> Iterator[dict[str, Any]]:
         """Yield tests visible to the connected HackerRank company."""
         if state not in {"active", "archived"}:
             raise ValueError("state must be 'active' or 'archived'.")
-        return self._list_pages("tests", resource_name="tests", params={"state": state})
+        return self._list_pages(
+            "tests", resource_name="tests", params={"state": state}, page_size=page_size
+        )
 
-    def list_test_candidates(self, test_id: str) -> Iterator[dict[str, Any]]:
+    def list_test_candidates(
+        self, test_id: str, *, page_size: int = 100
+    ) -> Iterator[dict[str, Any]]:
         """Yield candidates invited to a test, including their status and score."""
         if not test_id.strip():
             raise ValueError("test_id cannot be blank.")
         return self._list_pages(
             f"tests/{test_id}/candidates",
             resource_name="candidates",
+            page_size=page_size,
         )
 
     def invite_candidate(
@@ -218,7 +231,11 @@ class HackerRankClient:
         body: dict[str, Any] = {"email": email, "send_email": send_email}
         if full_name:
             body["full_name"] = full_name
-        result = self._request("POST", f"tests/{test_id}/candidates", json_body=body)
+        result = self._request(
+            "POST", f"tests/{test_id}/candidates", json_body=body
+        )
         if not isinstance(result, dict):
-            raise HackerRankProtocolError("Candidate invitation response was not a JSON object.")
+            raise HackerRankProtocolError(
+                "Candidate invitation response was not a JSON object."
+            )
         return result
