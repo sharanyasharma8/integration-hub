@@ -39,16 +39,6 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    api_key = os.environ.get("HACKERRANK_API_KEY")
-    client_id = os.environ.get("HACKERRANK_CLIENT_ID")
-    client_secret = os.environ.get("HACKERRANK_CLIENT_SECRET")
-    if not api_key and not (client_id and client_secret):
-        print(
-            "Set HACKERRANK_API_KEY or both HACKERRANK_CLIENT_ID and HACKERRANK_CLIENT_SECRET.",
-            file=sys.stderr,
-        )
-        return 2
-
     if args.accept_result_updates and not args.result_url:
         parser.error("--accept-result-updates requires --result-url")
     if args.result_url and not args.result_url.startswith("https://"):
@@ -68,6 +58,16 @@ def main() -> int:
         print(json.dumps({"mode": "preview", "planned_request": plan}, sort_keys=True))
         print("Pass --confirm to create the invitation.", file=sys.stderr)
         return 0
+
+    api_key = os.environ.get("HACKERRANK_API_KEY")
+    client_id = os.environ.get("HACKERRANK_CLIENT_ID")
+    client_secret = os.environ.get("HACKERRANK_CLIENT_SECRET")
+    if not api_key and not (client_id and client_secret):
+        print(
+            "Set HACKERRANK_API_KEY or both HACKERRANK_CLIENT_ID and HACKERRANK_CLIENT_SECRET.",
+            file=sys.stderr,
+        )
+        return 2
 
     try:
         with HackerRankClient(
