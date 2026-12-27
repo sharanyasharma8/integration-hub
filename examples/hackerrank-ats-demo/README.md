@@ -179,8 +179,12 @@ python examples/hackerrank-ats-demo/invite_candidate.py \
   --test-id 412345 \
   --email candidate@example.test \
   --name "Example Candidate" \
-  --ats-application-id APP-42
+  --ats-application-id APP-42 \
+  --result-url https://ats.example.test/hackerrank/results \
+  --accept-result-updates
 ```
+
+The optional result URL configures HackerRank to send the report-ready result to the ATS callback endpoint. The endpoint must be reachable over HTTPS and must implement the callback payload and authentication configured for the HackerRank account. The `--accept-result-updates` flag asks HackerRank to send subsequent result changes as well.
 
 After reviewing the preview, pass `--confirm` to create the invitation. HackerRank email delivery remains off unless `--send-email` is also supplied:
 
@@ -190,6 +194,8 @@ python examples/hackerrank-ats-demo/invite_candidate.py \
   --email candidate@example.test \
   --name "Example Candidate" \
   --ats-application-id APP-42 \
+  --result-url https://ats.example.test/hackerrank/results \
+  --accept-result-updates \
   --confirm
 ```
 
