@@ -9,6 +9,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.core.permissions import SUPPORTED_API_KEY_SCOPES
 from app.core.security import generate_api_key, hash_token_value
 from app.exceptions.custom_exceptions import (
     APIKeyNotFoundError,
