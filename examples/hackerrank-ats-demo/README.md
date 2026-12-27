@@ -166,3 +166,45 @@ The HackerRank client tests use HTTPX mock transport. They cover API-key authent
 - Only GET requests are retried automatically. Invitation writes are not retried because the remote outcome may be ambiguous after a timeout.
 - The mock ATS stores candidate records and seen event IDs in memory. It is not a production ATS and must not receive real candidate data.
 - A live end-to-end run requires authorised HackerRank for Work credentials. Mock transport tests do not claim live account connectivity.
+
+
+## ATS-to-HackerRank candidate invitation
+
+The `invite_candidate.py` command demonstrates the reverse direction: take an application from an ATS and invite its candidate to a HackerRank test. It stores the ATS application ID in HackerRank's `invite_metadata` field so the records can be reconciled later.
+
+Preview is the default and creates no invitation:
+
+```bash
+python examples/hackerrank-ats-demo/invite_candidate.py \
+  --test-id 412345 \
+  --email candidate@example.test \
+  --name "Example Candidate" \
+  --ats-application-id APP-42
+```
+
+After reviewing the preview, pass `--confirm` to create the invitation. HackerRank email delivery remains off unless `--send-email` is also supplied:
+
+```bash
+python examples/hackerrank-ats-demo/invite_candidate.py \
+  --test-id 412345 \
+  --email candidate@example.test \
+  --name "Example Candidate" \
+  --ats-application-id APP-42 \
+  --confirm
+```
+
+The workflow first creates the invitation, then updates the resulting test-candidate record with `invite_metadata.ats_application_id`. If that second request fails, the command reports that the candidate was invited but the ATS link could not be saved; it does not silently create another invitation.
+
+## Detailed result synchronisation
+
+The sync command can optionally fetch a candidate's detailed result after HackerRank reports status `7` (completed with report ready):
+
+```bash
+python examples/hackerrank-ats-demo/sync_assessments.py \
+  --test-id 412345 \
+  --include-report-details
+```
+
+The optional summary is deliberately restricted to code quality score/grade and skill/section score breakdowns when those fields are enabled for the assessment. Raw code submissions, plagiarism evidence and proctoring/integrity flags are not copied into the ATS event. Add `--send` only after reviewing the preview to publish these events.
+
+The API client also supports candidate search, individual candidate retrieval, report PDF download URLs, and candidate updates. Candidate updates can store ATS metadata, move the candidate to an ATS pipeline stage, and configure a result-ready callback URL. Configure callback authentication only with a scheme and credential supported by your HackerRank account's API schema.
