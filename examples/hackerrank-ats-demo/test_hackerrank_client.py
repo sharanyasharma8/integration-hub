@@ -177,7 +177,7 @@ def test_report_url_uses_documented_pdf_url_format() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/tests/123/candidates/456/pdf")
         assert request.url.params["format"] == "url"
-        return httpx.Response(200, text="https://reports.example.test/report.pdf\\n")
+        return httpx.Response(200, text="https://reports.example.test/report.pdf ")
 
     http = httpx.Client(transport=httpx.MockTransport(handler))
     with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
