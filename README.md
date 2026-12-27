@@ -169,6 +169,8 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 
 ## Documentation
 
+- Identity platform project walkthrough (docs/identity-auth-project-walkthrough.md)
+
 - Identity and authorization platform design (docs/identity-auth-platform.md)
 - Identity and authorization test matrix (docs/identity-auth-test-matrix.md)
 - Identity and authorization system design exercise (docs/identity-auth-system-design-exercise.md)
