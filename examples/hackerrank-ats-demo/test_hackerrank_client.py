@@ -129,3 +129,98 @@ def test_invalid_credentials_are_rejected() -> None:
         HackerRankClient(client_id="only-client-id")
     with pytest.raises(ValueError):
         HackerRankClient(api_key="key", client_id="id", client_secret="secret")
+
+
+
+def test_search_test_candidates_uses_search_endpoint_and_paginates() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"data": [{"id": "77", "email": "jane@example.test"}]})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
+        found = list(client.search_test_candidates("123", "jane"))
+    http.close()
+
+    assert found[0]["id"] == "77"
+    assert requests[0].url.path.endswith("/tests/123/candidates/search")
+    assert requests[0].url.params["search"] == "jane"
+
+
+def test_get_candidate_details_requests_only_selected_additional_fields() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(200, json={"id": "456", "status": 7, "score": 92})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
+        candidate = client.get_test_candidate(
+            "123",
+            "456",
+            additional_fields=["code_quality_score", "copy_paste"],
+            expand=["questions"],
+        )
+    http.close()
+
+    assert candidate["score"] == 92
+    assert captured[0].url.path.endswith("/tests/123/candidates/456")
+    assert captured[0].url.params["additional_fields"] == "code_quality_score,copy_paste"
+    assert captured[0].url.params["expand"] == "questions"
+
+
+def test_report_url_uses_documented_pdf_url_format() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/tests/123/candidates/456/pdf")
+        assert request.url.params["format"] == "url"
+        return httpx.Response(200, text="https://reports.example.test/report.pdf")
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
+        url = client.get_candidate_report_url("123", "456")
+    http.close()
+
+    assert url == "https://reports.example.test/report.pdf"
+
+
+def test_update_candidate_links_ats_application_and_result_callback() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(200, json={"id": "456", "invite_metadata": {"ats_application_id": "APP-9"}})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
+        result = client.update_test_candidate(
+            "123",
+            "456",
+            ats_state=2,
+            tags=["backend", "screen"],
+            invite_metadata={"ats_application_id": "APP-9"},
+            test_result_url="https://ats.example.test/hackerrank/results",
+            accept_result_updates=True,
+            webhook_authentication={"type": "bearer", "data": "test-secret"},
+        )
+    http.close()
+
+    assert result["invite_metadata"]["ats_application_id"] == "APP-9"
+    assert captured[0].method == "PUT"
+    assert captured[0].url.path.endswith("/tests/123/candidates/456")
+    body = __import__("json").loads(captured[0].content)
+    assert body["ats_state"] == 2
+    assert body["invite_metadata"] == {"ats_application_id": "APP-9"}
+    assert body["accept_result_updates"] is True
+
+
+def test_update_candidate_rejects_invalid_pipeline_state_and_empty_body() -> None:
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})))
+    with HackerRankClient(api_key="key", http_client=http, max_retries=0) as client:
+        with pytest.raises(ValueError):
+            client.update_test_candidate("123", "456", ats_state=23)
+        with pytest.raises(ValueError):
+            client.update_test_candidate("123", "456")
+    http.close()
