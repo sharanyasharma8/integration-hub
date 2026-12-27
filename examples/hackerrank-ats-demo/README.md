@@ -239,3 +239,45 @@ python examples/hackerrank-ats-demo/sync_assessments.py \
 The optional summary is deliberately restricted to code quality score/grade and skill/section score breakdowns when those fields are enabled for the assessment. Raw code submissions, plagiarism evidence and proctoring/integrity flags are not copied into the ATS event. Add `--send` only after reviewing the preview to publish these events.
 
 The API client also supports candidate search, individual candidate retrieval, report PDF download URLs, and candidate updates. Candidate updates can store ATS metadata, move the candidate to an ATS pipeline stage, and configure a result-ready callback URL. Configure callback authentication only with a scheme and credential supported by your HackerRank account's API schema.
+
+
+## Complete local result-callback walkthrough
+
+This walkthrough exercises the browser dashboard and the authenticated HackerRank result callback without an IntegrationHub deployment or HackerRank credentials. It uses fictional data only.
+
+In terminal 1, start the ATS receiver with a local callback secret and seeded candidates:
+
+```bash
+HACKERRANK_WEBHOOK_TOKEN='local-demo-secret' ATS_DEMO_SEED=1 \
+  python examples/hackerrank-ats-demo/mock_ats.py
+```
+
+Open [http://localhost:8090](http://localhost:8090). Find Jordan Patel (`demo-1043`), whose assessment is `assessment-backend`.
+
+In terminal 2, post a synthetic report-ready result:
+
+```bash
+curl -i http://localhost:8090/webhooks/hackerrank/results \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer local-demo-secret' \
+  -d '{
+    "id": "demo-1043",
+    "full_name": "Jordan Patel",
+    "email": "jordan.patel@example.test",
+    "status": 7,
+    "score": 94,
+    "percentage_score": 94,
+    "test": {"id": "assessment-backend", "name": "Backend Screen"},
+    "code_quality_grade": "A"
+  }'
+```
+
+The dashboard refreshes and updates Jordan's existing assessment row with the completed status and score. Verify the stored record:
+
+```bash
+curl -s http://localhost:8090/candidates
+```
+
+Send the identical request again to verify duplicate delivery is ignored. Change the score and resend it to verify a later result update replaces the previous score. An incorrect bearer token returns `401` and does not change the dashboard.
+
+This local walkthrough validates the callback-to-dashboard path. The separate client tests exercise HackerRank invitation requests and ATS metadata updates with mocked HTTP responses. A real invitation and live callback from HackerRank still require organisation-authorised HackerRank for Work credentials and a publicly reachable HTTPS callback URL; this demo does not claim live account connectivity.
