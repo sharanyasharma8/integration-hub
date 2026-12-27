@@ -11,6 +11,8 @@ import os
 import sys
 from typing import Any
 
+import httpx
+
 from hackerrank_client import HackerRankAPIError, HackerRankClient
 
 
@@ -70,7 +72,7 @@ def main() -> int:
                     candidate_id,
                     invite_metadata={"ats_application_id": args.ats_application_id},
                 )
-            except (HackerRankAPIError, ValueError, KeyError) as exc:
+            except (HackerRankAPIError, httpx.HTTPError, ValueError, KeyError) as exc:
                 print(
                     json.dumps(
                         {
@@ -96,7 +98,7 @@ def main() -> int:
                     sort_keys=True,
                 )
             )
-    except (HackerRankAPIError, OSError, ValueError, KeyError) as exc:
+    except (HackerRankAPIError, httpx.HTTPError, OSError, ValueError, KeyError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     return 0
