@@ -184,7 +184,7 @@ The HackerRank client tests use HTTPX mock transport. They cover API-key authent
 
 The `invite_candidate.py` command demonstrates the reverse direction: take an application from an ATS and invite its candidate to a HackerRank test. It stores the ATS application ID in HackerRank's `invite_metadata` field so the records can be reconciled later.
 
-Preview is the default and creates no invitation:
+Preview is the default, creates no invitation, and can be run without API credentials:
 
 ```bash
 python examples/hackerrank-ats-demo/invite_candidate.py \
