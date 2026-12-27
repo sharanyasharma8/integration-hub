@@ -17,6 +17,13 @@ class MemoryAPIKeyRepository:
         self.keys_by_hash = keys_by_hash or {}
         self.created_values = None
         self.touched = []
+        self.keys_by_id = {}
+
+    def get_by_id_for_integration(self, api_key_id, integration_id):
+        return self.keys_by_id.get((api_key_id, integration_id))
+
+    def revoke(self, api_key):
+        api_key.is_active = False
 
     def get_by_hash(self, key_hash):
         return self.keys_by_hash.get(key_hash)
@@ -118,6 +125,35 @@ def test_api_key_creation_rejects_unsupported_scope(monkeypatch):
 def test_api_key_request_schema_rejects_unknown_scopes():
     with pytest.raises(ValueError, match="Unsupported API key scope"):
         APIKeyCreateRequest(scopes=["events:trigger", "users:delete"])
+
+
+def test_api_key_request_schema_deduplicates_and_normalizes_scopes():
+    request = APIKeyCreateRequest(scopes=[" events:trigger ", "events:trigger"])
+    assert request.scopes == ["events:trigger"]
+
+
+def test_key_rotation_preserves_the_original_scope_set(monkeypatch):
+    owner_id = uuid.uuid4()
+    integration = SimpleNamespace(id=uuid.uuid4(), owner_id=owner_id, is_enabled=True)
+    old_key_id = uuid.uuid4()
+    old_key = SimpleNamespace(
+        id=old_key_id, name="event-publisher",
+        scopes=["events:trigger"], is_active=True,
+    )
+    key_repository = MemoryAPIKeyRepository()
+    key_repository.keys_by_id[(old_key_id, integration.id)] = old_key
+    service = install_repositories(
+        monkeypatch, key_repository, StaticIntegrationRepository(integration)
+    )
+
+    new_key, raw_key = service.rotate(
+        integration_id=integration.id, owner_id=owner_id, api_key_id=old_key_id
+    )
+
+    assert old_key.is_active is False
+    assert new_key.scopes == ["events:trigger"]
+    assert key_repository.created_values["scopes"] == ["events:trigger"]
+    assert key_repository.created_values["key_hash"] == hash_token_value(raw_key)
 
 
 def test_valid_api_keys_resolve_only_to_their_bound_integration_and_scopes(monkeypatch):
