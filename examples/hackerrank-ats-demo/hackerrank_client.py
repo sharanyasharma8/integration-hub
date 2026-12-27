@@ -268,8 +268,11 @@ class HackerRankClient:
             f"tests/{test_id}/candidates/{candidate_id}/pdf",
             params={"format": "url"},
         )
-        if not isinstance(result, str) or not result.startswith(("https://", "http://")):
+        if not isinstance(result, str):
             raise HackerRankProtocolError("HackerRank did not return a report download URL.")
+        result = result.strip()
+        if not result.startswith("https://"):
+            raise HackerRankProtocolError("HackerRank did not return an HTTPS report download URL.")
         return result
 
     def update_test_candidate(
