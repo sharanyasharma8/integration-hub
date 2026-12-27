@@ -20,7 +20,6 @@ from app.models.api_key import APIKey
 from app.models.integration import Integration
 from app.repositories.api_key_repository import APIKeyRepository
 from app.repositories.integration_repository import IntegrationRepository
-from app.core.permissions import SUPPORTED_API_KEY_SCOPES
 
 
 class APIKeyService:
