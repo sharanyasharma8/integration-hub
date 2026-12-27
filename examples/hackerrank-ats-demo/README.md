@@ -84,7 +84,7 @@ export ATS_WEBHOOK_SECRET='your-webhook-signing-secret'
 python examples/hackerrank-ats-demo/mock_ats.py
 ```
 
-The receiver listens on port 8090. It verifies the exact raw request body with HMAC-SHA256 and deduplicates deliveries by event ID. Its in-memory store is for local demonstration only.
+The receiver listens on port 8090. Open `http://localhost:8090` for the live ATS dashboard, which refreshes candidate results every five seconds and supports filtering by candidate, email, assessment, status, or event ID. The `/health` endpoint reports receiver availability and `/candidates` returns the current records as JSON. The receiver verifies the exact raw request body with HMAC-SHA256 and deduplicates deliveries by event ID. Its in-memory store is for local demonstration only.
 
 ## 3. Preview a live assessment sync
 
