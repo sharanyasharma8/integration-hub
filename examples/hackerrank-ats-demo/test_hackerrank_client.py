@@ -263,3 +263,39 @@ def test_candidate_event_can_include_selected_report_summary() -> None:
     }
     assert "plagiarism_report" not in event["payload"]["report_summary"]
     assert "raw_submission" not in event["payload"]["report_summary"]
+
+
+
+def test_invite_cli_previews_without_creating_an_invitation(monkeypatch, capsys) -> None:
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    module_path = Path(__file__).with_name("invite_candidate.py")
+    spec = importlib.util.spec_from_file_location("invite_candidate_demo", module_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+
+    monkeypatch.setenv("HACKERRANK_API_KEY", "test-key")
+    monkeypatch.delenv("HACKERRANK_CLIENT_ID", raising=False)
+    monkeypatch.delenv("HACKERRANK_CLIENT_SECRET", raising=False)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "invite_candidate.py",
+            "--test-id",
+            "123",
+            "--email",
+            "candidate@example.test",
+            "--ats-application-id",
+            "APP-42",
+        ],
+    )
+
+    assert module.main() == 0
+    output = capsys.readouterr()
+    assert '"mode": "preview"' in output.out
+    assert '"ats_application_id": "APP-42"' in output.out
+    assert "Pass --confirm" in output.err
