@@ -14,6 +14,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate-id", required=True)
     parser.add_argument("--candidate-email", required=True)
+    parser.add_argument("--candidate-name", default=None)
     parser.add_argument("--assessment-id", required=True)
     parser.add_argument("--status", choices=("completed", "expired", "invited"), default="completed")
     parser.add_argument("--score", type=float, default=82.5)
@@ -31,6 +32,7 @@ def main() -> int:
         "payload": {
             "candidate_id": args.candidate_id,
             "candidate_email": args.candidate_email,
+            "candidate_name": args.candidate_name,
             "assessment_id": args.assessment_id,
             "assessment_status": args.status,
             "score": args.score,
