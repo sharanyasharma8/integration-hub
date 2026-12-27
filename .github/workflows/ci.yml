@@ -53,6 +53,10 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+      - name: Verify HackerRank ATS integration example
+        run: |
+          python -m compileall -q examples/hackerrank-ats-demo
+          python -m pytest -q examples/hackerrank-ats-demo
       - name: Compile Python sources
         run: python -m compileall -q app tests
       - name: Ruff lint
