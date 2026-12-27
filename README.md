@@ -169,6 +169,10 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 
 ## Documentation
 
+- Identity and authorization platform design (docs/identity-auth-platform.md)
+- Identity and authorization test matrix (docs/identity-auth-test-matrix.md)
+- Identity and authorization system design exercise (docs/identity-auth-system-design-exercise.md)
+
 - Catalog ingestion contract (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion.md)
 - Catalog design (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-design.md)
 - Catalog operations runbook (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-operations.md)
