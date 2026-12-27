@@ -25,7 +25,7 @@ def test_api_key_authentication_and_test_pagination() -> None:
     transport = httpx.MockTransport(handler)
     http = httpx.Client(transport=transport)
     with HackerRankClient(api_key="test-api-key", http_client=http, max_retries=0) as client:
-        tests = list(client.list_tests())
+        tests = list(client.list_tests(page_size=2))
     http.close()
 
     assert [item["id"] for item in tests] == ["0", "1", "2"]
