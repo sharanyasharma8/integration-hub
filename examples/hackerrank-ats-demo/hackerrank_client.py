@@ -157,7 +157,7 @@ class HackerRankClient:
             records = payload
         elif isinstance(payload, dict):
             records = None
-            for key in ("data", "items", resource_name):
+            for key in ("data", "items", "results", resource_name):
                 value = payload.get(key)
                 if isinstance(value, list):
                     records = value
