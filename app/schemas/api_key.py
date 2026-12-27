@@ -4,8 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-
-SUPPORTED_API_KEY_SCOPES = frozenset({"events:trigger"})
+from app.core.permissions import SUPPORTED_API_KEY_SCOPES
 
 
 class APIKeyCreateRequest(BaseModel):
