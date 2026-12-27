@@ -291,6 +291,9 @@ def test_invite_cli_previews_without_creating_an_invitation(monkeypatch, capsys)
             "candidate@example.test",
             "--ats-application-id",
             "APP-42",
+            "--result-url",
+            "https://ats.example.test/hackerrank/results",
+            "--accept-result-updates",
         ],
     )
 
@@ -298,4 +301,6 @@ def test_invite_cli_previews_without_creating_an_invitation(monkeypatch, capsys)
     output = capsys.readouterr()
     assert '"mode": "preview"' in output.out
     assert '"ats_application_id": "APP-42"' in output.out
+    assert '"test_result_url": "https://ats.example.test/hackerrank/results"' in output.out
+    assert '"accept_result_updates": true' in output.out
     assert "Pass --confirm" in output.err
