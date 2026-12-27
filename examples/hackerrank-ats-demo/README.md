@@ -100,7 +100,7 @@ The receiver listens on port 8090. Open `http://localhost:8090` for the live ATS
 
 ## 4. Preview a live assessment sync
 
-The sync command is read-only by default. It lists active tests, retrieves each test's candidate attempts, maps HackerRank status codes `-1`, `0` and `7` to invited, in-progress and completed, and prints the events it would publish:
+The sync command is read-only by default. It lists active tests, retrieves each test's candidate attempts, maps HackerRank status codes `-1`, `0`, `1` and `7` to invited, in-progress, completed-but-report-pending and completed-with-report-ready, and prints the events it would publish:
 
 ```bash
 python examples/hackerrank-ats-demo/sync_assessments.py
