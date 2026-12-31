@@ -7,10 +7,10 @@ export for semantic discovery and interoperability.
 
 ## Ontology standards
 
-- OWL/RDF ontology: \`app/semantic/ontology/catalog-ontology.ttl\`
-- SKOS availability vocabulary: \`app/semantic/ontology/availability.skos.ttl\`
-- SHACL constraints: \`app/semantic/ontology/catalog-shapes.ttl\`
-- SPARQL examples: \`app/semantic/ontology/catalog-queries.sparql\`
+- OWL/RDF ontology: `app/semantic/ontology/catalog-ontology.ttl`
+- SKOS availability vocabulary: `app/semantic/ontology/availability.skos.ttl`
+- SHACL constraints: `app/semantic/ontology/catalog-shapes.ttl`
+- SPARQL examples: `app/semantic/ontology/catalog-queries.sparql`
 
 The ontology describes Integration, Merchant, Store, CatalogConnection,
 CatalogCategory, Product, ProductVariant, ModifierGroup and ModifierOption.
@@ -65,21 +65,21 @@ PostgreSQL constraints or ingestion validation service.
 
 Install the optional semantic dependencies:
 
-\`\`\`bash
+```bash
 pip install -r requirements-semantic.txt
-\`\`\`
+```
 
 After the database has been migrated and the API environment is configured,
 export one integration:
 
-\`\`\`bash
-python scripts/export_catalog_knowledge_graph.py \\
-  --integration-id <INTERNAL-INTEGRATION-UUID> \\
-  --output artifacts/catalog-knowledge-graph.ttl \\
+```bash
+python scripts/export_catalog_knowledge_graph.py \
+  --integration-id <INTERNAL-INTEGRATION-UUID> \
+  --output artifacts/catalog-knowledge-graph.ttl \
   --report artifacts/catalog-knowledge-graph.json
-\`\`\`
+```
 
-Add \`--infer\` to run an OWL 2 RL closure after SHACL validation. The script
+Add `--infer` to run an OWL 2 RL closure after SHACL validation. The script
 selects the requested integration, its catalog connection, its merchant and
 store, and only that integration's categories/products and related variants
 and modifier records. It does not export every tenant's catalog in one graph.
@@ -89,7 +89,7 @@ fails. Turtle and JSON output are written only after the graph conforms.
 
 ## SPARQL examples
 
-The queries in \`catalog-queries.sparql\` demonstrate:
+The queries in `catalog-queries.sparql` demonstrate:
 
 - Product discovery with its merchant, store, category and canonical category
   key.
@@ -102,7 +102,7 @@ catalog records or perform partner synchronization.
 ## CI and evidence
 
 IntegrationHub's normal CI installs the optional semantic dependencies,
-compiles the exporter and runs \`tests/semantic\` as part of the full pytest
+compiles the exporter and runs `tests/semantic` as part of the full pytest
 suite. Unit tests cover canonical relationships, SHACL acceptance and
 rejection, inverse-property inference, and exclusion of owner identifiers and
 credential-like fields.
