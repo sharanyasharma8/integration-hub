@@ -412,7 +412,7 @@ def _run_model(
 
 
 def _render_summary(summary: dict[str, Any]) -> str:
-    lines = ["# Agent and RAG evaluation", "", f"**Run:** \`{summary['run_id']}\`", ""]
+    lines = ["# Agent and RAG evaluation", "", f"**Run:** `{summary['run_id']}`", ""]
     if summary["status"] == "not_configured":
         lines.extend(
             [
@@ -437,36 +437,36 @@ def _render_summary(summary: dict[str, Any]) -> str:
             )
         else:
             lines.append(
-                f"| {item['model_name']} | {item['model_version']} | {item['case_count']} | {baseline} | {regressions} | \`{item['result_file']}\` |"
+                f"| {item['model_name']} | {item['model_version']} | {item['case_count']} | {baseline} | {regressions} | `{item['result_file']}` |"
             )
         for regression in item.get("baseline", {}).get("regressions", []):
             lines.append(
-                f"\n- Regression: \`{regression['metric']}\` ({regression['direction']} is better), "
-                f"baseline \`{regression['baseline']}\`, current \`{regression['current']}\`, "
-                f"tolerance \`{regression['tolerance']}\`."
+                f"\n- Regression: `{regression['metric']}` ({regression['direction']} is better), "
+                f"baseline `{regression['baseline']}`, current `{regression['current']}`, "
+                f"tolerance `{regression['tolerance']}`."
             )
         if baseline == "missing":
             lines.append("\n- No approved baseline exists for this model key; regression comparison is not yet available.")
         if item.get("baseline", {}).get("untracked_metrics"):
             lines.append(
                 "\n- Metrics without a configured comparison direction: "
-                + ", ".join(f"\`{name}\`" for name in item["baseline"]["untracked_metrics"])
+                + ", ".join(f"`{name}`" for name in item["baseline"]["untracked_metrics"])
                 + "."
             )
         if item.get("baseline", {}).get("missing_metrics"):
             lines.append(
                 "\n- Baseline metrics missing from this run: "
-                + ", ".join(f"\`{name}\`" for name in item["baseline"]["missing_metrics"])
+                + ", ".join(f"`{name}`" for name in item["baseline"]["missing_metrics"])
                 + "."
             )
         if item.get("baseline", {}).get("new_metrics"):
             lines.append(
                 "\n- New metrics not yet present in the baseline: "
-                + ", ".join(f"\`{name}\`" for name in item["baseline"]["new_metrics"])
+                + ", ".join(f"`{name}`" for name in item["baseline"]["new_metrics"])
                 + "."
             )
         if item.get("status") == "error":
-            lines.append(f"\n- Evaluation failed: \`{item.get('error_type', 'Error')}\`.")
+            lines.append(f"\n- Evaluation failed: `{item.get('error_type', 'Error')}`.")
     lines.append("")
     lines.append(f"Overall status: **{summary['status']}**.")
     lines.append("")
