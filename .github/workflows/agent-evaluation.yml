@@ -1,0 +1,88 @@
+name: Agent Evaluation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/agents/**"
+      - "app/rag/**"
+      - "app/llm/**"
+      - "app/*agent*"
+      - "app/*rag*"
+      - "app/**/*agent*"
+      - "app/**/*rag*"
+      - "app/services/agents/**"
+      - "app/services/rag/**"
+      - "app/services/*agent*"
+      - "app/services/**/*agent*"
+      - "app/services/*rag*"
+      - "app/services/**/*rag*"
+      - "app/workers/**/*agent*"
+      - "app/workers/**/*rag*"
+      - "llm/**"
+      - "prompts/**"
+      - "evals/**"
+      - "requirements*.txt"
+      - ".github/workflows/agent-evaluation.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/agents/**"
+      - "app/rag/**"
+      - "app/llm/**"
+      - "app/*agent*"
+      - "app/*rag*"
+      - "app/**/*agent*"
+      - "app/**/*rag*"
+      - "app/services/agents/**"
+      - "app/services/rag/**"
+      - "app/services/*agent*"
+      - "app/services/**/*agent*"
+      - "app/services/*rag*"
+      - "app/services/**/*rag*"
+      - "app/workers/**/*agent*"
+      - "app/workers/**/*rag*"
+      - "llm/**"
+      - "prompts/**"
+      - "evals/**"
+      - "requirements*.txt"
+      - ".github/workflows/agent-evaluation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AGENT_EVAL_API_KEY: ${{ secrets.AGENT_EVAL_API_KEY }}
+
+jobs:
+  agent-evaluation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install project and evaluation dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Compile evaluation code
+        run: python -m compileall -q evals tests/evaluation
+      - name: Lint evaluation code
+        run: ruff check evals tests/evaluation
+      - name: Test evaluation runner and regression checks
+        run: PYTHONPATH=. pytest -q tests/evaluation
+      - name: Run the full configured model evaluation suite
+        run: >-
+          python -m evals.runner
+          --config evals/models.json
+          --output-dir artifacts/agent-evaluations
+          --run-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+      - name: Upload model- and version-specific evaluation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-evaluations-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/agent-evaluations/
+          if-no-files-found: warn
+          retention-days: 90
