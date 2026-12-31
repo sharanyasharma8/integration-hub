@@ -106,10 +106,6 @@ def main() -> int:
             "inferred_triple_count": inferred_count,
             "conforms": conforms,
             "output": str(output_path),
-            "entities": {
-                name: sum(1 for _ in graph.subjects(predicate=None, object=None))
-                for name in []
-            },
             "note": "Owner IDs, user accounts, API keys, webhook secrets and credentials are not exported.",
         }
         args.report.parent.mkdir(parents=True, exist_ok=True)
