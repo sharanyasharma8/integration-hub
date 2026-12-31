@@ -1,0 +1,65 @@
+@prefix ih: <https://w3id.org/integrationhub/catalog#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://w3id.org/integrationhub/catalog> a owl:Ontology ;
+    rdfs:label "IntegrationHub Catalog Ontology" ;
+    rdfs:comment "A vocabulary for canonical partner catalog data and its integration, merchant and store context." .
+
+ih:Integration a owl:Class .
+ih:Merchant a owl:Class .
+ih:Store a owl:Class .
+ih:CatalogConnection a owl:Class .
+ih:CatalogCategory a owl:Class .
+ih:Product a owl:Class .
+ih:ProductVariant a owl:Class .
+ih:ModifierGroup a owl:Class .
+ih:ModifierOption a owl:Class .
+
+ih:integrationId a owl:DatatypeProperty ; rdfs:domain ih:Integration ; rdfs:range xsd:string .
+ih:merchantId a owl:DatatypeProperty ; rdfs:domain ih:Merchant ; rdfs:range xsd:string .
+ih:storeId a owl:DatatypeProperty ; rdfs:domain ih:Store ; rdfs:range xsd:string .
+ih:connectionId a owl:DatatypeProperty ; rdfs:domain ih:CatalogConnection ; rdfs:range xsd:string .
+ih:partnerType a owl:DatatypeProperty ; rdfs:domain ih:CatalogConnection ; rdfs:range xsd:string .
+ih:partnerSchemaVersion a owl:DatatypeProperty ; rdfs:domain ih:CatalogConnection ; rdfs:range xsd:string .
+ih:externalCategoryId a owl:DatatypeProperty ; rdfs:domain ih:CatalogCategory ; rdfs:range xsd:string .
+ih:canonicalCategoryKey a owl:DatatypeProperty ; rdfs:domain ih:CatalogCategory ; rdfs:range xsd:string .
+ih:categoryName a owl:DatatypeProperty ; rdfs:domain ih:CatalogCategory ; rdfs:range xsd:string .
+ih:isMapped a owl:DatatypeProperty ; rdfs:domain ih:CatalogCategory ; rdfs:range xsd:boolean .
+ih:externalProductId a owl:DatatypeProperty ; rdfs:domain ih:Product ; rdfs:range xsd:string .
+ih:productName a owl:DatatypeProperty ; rdfs:domain ih:Product ; rdfs:range xsd:string .
+ih:priceAmount a owl:DatatypeProperty ; rdfs:domain ih:Product ; rdfs:range xsd:decimal .
+ih:currencyCode a owl:DatatypeProperty ; rdfs:range xsd:string .
+ih:sourceUpdatedAt a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+ih:productDescription a owl:DatatypeProperty ; rdfs:domain ih:Product ; rdfs:range xsd:string .
+ih:priceOverride a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:decimal .
+ih:isRequired a owl:DatatypeProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range xsd:boolean .
+ih:isAvailable a owl:DatatypeProperty ; rdfs:range xsd:boolean .
+ih:variantId a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:string .
+ih:variantName a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:string .
+ih:sku a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:string .
+ih:modifierGroupId a owl:DatatypeProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range xsd:string .
+ih:modifierGroupName a owl:DatatypeProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range xsd:string .
+ih:minimumSelections a owl:DatatypeProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range xsd:integer .
+ih:maximumSelections a owl:DatatypeProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range xsd:integer .
+ih:modifierOptionId a owl:DatatypeProperty ; rdfs:domain ih:ModifierOption ; rdfs:range xsd:string .
+ih:modifierOptionName a owl:DatatypeProperty ; rdfs:domain ih:ModifierOption ; rdfs:range xsd:string .
+ih:priceAdjustment a owl:DatatypeProperty ; rdfs:domain ih:ModifierOption ; rdfs:range xsd:decimal .
+ih:isEnabled a owl:DatatypeProperty ; rdfs:range xsd:boolean .
+
+ih:hasCatalogConnection a owl:ObjectProperty ; rdfs:domain ih:Integration ; rdfs:range ih:CatalogConnection .
+ih:connectsMerchant a owl:ObjectProperty ; rdfs:domain ih:CatalogConnection ; rdfs:range ih:Merchant .
+ih:connectsStore a owl:ObjectProperty ; rdfs:domain ih:CatalogConnection ; rdfs:range ih:Store .
+ih:operatesStore a owl:ObjectProperty ; rdfs:domain ih:Merchant ; rdfs:range ih:Store .
+ih:hasProduct a owl:ObjectProperty ; rdfs:domain ih:Store ; rdfs:range ih:Product .
+ih:belongsToIntegration a owl:ObjectProperty ; rdfs:domain ih:Product ; rdfs:range ih:Integration .
+ih:inCategory a owl:ObjectProperty ; rdfs:domain ih:Product ; rdfs:range ih:CatalogCategory .
+ih:availabilityStatus a owl:ObjectProperty ; rdfs:domain ih:Product ; rdfs:range skos:Concept .
+ih:hasVariant a owl:ObjectProperty ; rdfs:domain ih:Product ; rdfs:range ih:ProductVariant ; owl:inverseOf ih:variantOf .
+ih:variantOf a owl:ObjectProperty ; rdfs:domain ih:ProductVariant ; rdfs:range ih:Product .
+ih:hasModifierGroup a owl:ObjectProperty ; rdfs:domain ih:Product ; rdfs:range ih:ModifierGroup ; owl:inverseOf ih:groupForProduct .
+ih:groupForProduct a owl:ObjectProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range ih:Product .
+ih:hasModifierOption a owl:ObjectProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range ih:ModifierOption ; owl:inverseOf ih:optionInGroup .
+ih:optionInGroup a owl:ObjectProperty ; rdfs:domain ih:ModifierOption ; rdfs:range ih:ModifierGroup .

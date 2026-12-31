@@ -1,0 +1,36 @@
+# Product catalog with merchant, store, category and canonical category key.
+PREFIX ih: <https://w3id.org/integrationhub/catalog#>
+SELECT ?product ?productName ?merchant ?store ?category ?canonicalKey
+WHERE {
+  ?store ih:hasProduct ?product .
+  ?connection ih:connectsStore ?store ; ih:connectsMerchant ?merchant .
+  OPTIONAL {
+    ?product ih:inCategory ?category .
+    OPTIONAL { ?category ih:canonicalCategoryKey ?canonicalKey . }
+  }
+  ?product ih:productName ?productName .
+}
+ORDER BY ?merchant ?store ?productName
+
+# Categories that have not been mapped into the canonical taxonomy.
+PREFIX ih: <https://w3id.org/integrationhub/catalog#>
+SELECT ?category ?name
+WHERE {
+  ?category a ih:CatalogCategory ; ih:categoryName ?name .
+  OPTIONAL { ?category ih:isMapped ?mapped . }
+  FILTER (!BOUND(?mapped) || ?mapped = false)
+}
+ORDER BY ?name
+
+# Product variants and modifier options for a product.
+PREFIX ih: <https://w3id.org/integrationhub/catalog#>
+SELECT ?product ?variant ?group ?option
+WHERE {
+  ?product a ih:Product .
+  OPTIONAL { ?product ih:hasVariant ?variant . }
+  OPTIONAL {
+    ?product ih:hasModifierGroup ?group .
+    OPTIONAL { ?group ih:hasModifierOption ?option . }
+  }
+}
+ORDER BY ?product ?variant ?group ?option

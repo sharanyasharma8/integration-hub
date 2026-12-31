@@ -22,6 +22,16 @@ IntegrationHub combines authenticated APIs, durable event delivery, partner adap
 
 Webhook delivery is at least once, not exactly once. Receivers should deduplicate requests using `X-IntegrationHub-Event-ID`.
 
+### Semantic catalog ontology
+
+- OWL/RDF vocabulary for integrations, merchants, stores, partner connections, products, categories, variants and modifier groups.
+- SKOS vocabulary for the canonical availability states already supported by the catalog model.
+- SHACL validation for catalog entity fields, currency codes, non-negative prices, category mapping and modifier selection bounds.
+- SPARQL queries for product discovery, unmapped categories and product variants/modifier options.
+- Integration-scoped Turtle export from PostgreSQL, with optional OWL 2 RL inference.
+
+The relational database remains the source of truth. The semantic graph is a read-only export and does not contain owner identifiers, API keys, webhook secrets or partner credentials. See [catalog ontology documentation](docs/catalog-ontology.md).
+
 ### Catalog ingestion
 - Alpha and Beta adapters map different partner payloads to one canonical catalog model.
 - Field-presence tracking distinguishes omitted fields from explicit nulls and empty collections.
@@ -169,6 +179,7 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 
 ## Documentation
 
+- Catalog semantic ontology (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ontology.md)
 - Catalog ingestion contract (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion.md)
 - Catalog design (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-design.md)
 - Catalog operations runbook (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/catalog-ingestion-operations.md)

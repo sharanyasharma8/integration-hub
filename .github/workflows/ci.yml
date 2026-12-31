@@ -53,12 +53,14 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+      - name: Install optional semantic dependencies
+        run: pip install -r requirements-semantic.txt
       - name: Verify HackerRank ATS integration example
         run: |
           python -m compileall -q examples/hackerrank-ats-demo
           python -m pytest -q examples/hackerrank-ats-demo
       - name: Compile Python sources
-        run: python -m compileall -q app tests
+        run: python -m compileall -q app tests scripts
       - name: Ruff lint
         run: ruff check app tests
       - name: Validate Render Blueprint and Docker Compose
