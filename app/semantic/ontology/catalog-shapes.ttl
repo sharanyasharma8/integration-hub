@@ -1,0 +1,55 @@
+@prefix ih: <https://w3id.org/integrationhub/catalog#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+ih:IntegrationShape a sh:NodeShape ; sh:targetClass ih:Integration ;
+    sh:property [ sh:path ih:integrationId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+ih:MerchantShape a sh:NodeShape ; sh:targetClass ih:Merchant ;
+    sh:property [ sh:path ih:merchantId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+ih:StoreShape a sh:NodeShape ; sh:targetClass ih:Store ;
+    sh:property [ sh:path ih:storeId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:currencyCode ; sh:minCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z]{3}$" ] .
+ih:CatalogConnectionShape a sh:NodeShape ; sh:targetClass ih:CatalogConnection ;
+    sh:property [ sh:path ih:connectionId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:partnerType ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:partnerSchemaVersion ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:connectsMerchant ; sh:minCount 1 ; sh:class ih:Merchant ] ;
+    sh:property [ sh:path ih:connectsStore ; sh:minCount 1 ; sh:class ih:Store ] .
+ih:CatalogCategoryShape a sh:NodeShape ; sh:targetClass ih:CatalogCategory ;
+    sh:property [ sh:path ih:externalCategoryId ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:categoryName ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:sparql [
+      sh:message "A mapped category must have a non-empty canonical category key." ;
+      sh:select """
+        PREFIX ih: <https://w3id.org/integrationhub/catalog#>
+        SELECT $this WHERE {
+          $this ih:isMapped true .
+          FILTER NOT EXISTS { $this ih:canonicalCategoryKey ?key . FILTER (STRLEN(STR(?key)) > 0) }
+        }
+      """
+    ] .
+ih:ProductShape a sh:NodeShape ; sh:targetClass ih:Product ;
+    sh:property [ sh:path ih:externalProductId ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:productName ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:belongsToIntegration ; sh:minCount 1 ; sh:class ih:Integration ] ;
+    sh:property [ sh:path ih:priceAmount ; sh:minCount 1 ; sh:datatype xsd:decimal ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path ih:currencyCode ; sh:minCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z]{3}$" ] ;
+    sh:property [ sh:path ih:availabilityStatus ; sh:minCount 1 ; sh:class skos:Concept ] .
+ih:ModifierGroupShape a sh:NodeShape ; sh:targetClass ih:ModifierGroup ;
+    sh:property [ sh:path ih:modifierGroupId ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:modifierGroupName ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:sparql [
+      sh:message "Modifier group selection bounds must be non-negative and maximum must be at least minimum." ;
+      sh:select """
+        PREFIX ih: <https://w3id.org/integrationhub/catalog#>
+        SELECT $this WHERE {
+          $this ih:minimumSelections ?minimum ; ih:maximumSelections ?maximum .
+          FILTER (?minimum < 0 || ?maximum < ?minimum)
+        }
+      """
+    ] .
+ih:ModifierOptionShape a sh:NodeShape ; sh:targetClass ih:ModifierOption ;
+    sh:property [ sh:path ih:modifierOptionId ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:modifierOptionName ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ih:priceAdjustment ; sh:minCount 1 ; sh:datatype xsd:decimal ] .
