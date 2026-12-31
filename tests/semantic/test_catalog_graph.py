@@ -86,13 +86,14 @@ def catalog_records():
 
 def test_graph_maps_canonical_entities_and_availability():
     from rdflib import Namespace
-    from rdflib.namespace import RDF
+    from rdflib.namespace import RDF, RDFS
 
     graph = build_catalog_graph(catalog_records())
     ih = Namespace(BASE_IRI)
 
     assert (ih["product/product-1"], RDF.type, ih.Product) in graph
     assert (ih["product/product-1"], ih.availabilityStatus, ih.in_stock) in graph
+    assert any(str(value) == "Burger" for value in graph.objects(ih["product/product-1"], RDFS.label))
     assert (ih["store/store-1"], ih.hasProduct, ih["product/product-1"]) in graph
     assert (ih["product/product-1"], ih.inCategory, ih["category/category-1"]) in graph
 
