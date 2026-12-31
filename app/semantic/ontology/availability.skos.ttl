@@ -1,0 +1,14 @@
+@prefix ih: <https://w3id.org/integrationhub/catalog#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ih:AvailabilityScheme a skos:ConceptScheme ;
+    skos:prefLabel "Catalog availability statuses"@en ;
+    rdfs:comment "Controlled availability states supported by the IntegrationHub canonical catalog model." .
+ih:available a skos:Concept ; skos:inScheme ih:AvailabilityScheme ; skos:prefLabel "Available"@en .
+ih:unavailable a skos:Concept ; skos:inScheme ih:AvailabilityScheme ; skos:prefLabel "Unavailable"@en .
+ih:in_stock a skos:Concept ; skos:inScheme ih:AvailabilityScheme ; skos:prefLabel "In stock"@en .
+ih:out_of_stock a skos:Concept ; skos:inScheme ih:AvailabilityScheme ; skos:prefLabel "Out of stock"@en .
+ih:preorder a skos:Concept ; skos:inScheme ih:AvailabilityScheme ; skos:prefLabel "Preorder"@en .
+ih:discontinued a skos:Concept ; skos:inScheme ih:AvailabilityScheme ; skos:prefLabel "Discontinued"@en .
+ih:unknown a skos:Concept ; skos:inScheme ih:AvailabilityScheme ; skos:prefLabel "Unknown"@en .
