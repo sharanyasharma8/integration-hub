@@ -33,6 +33,10 @@ ih:productName a owl:DatatypeProperty ; rdfs:domain ih:Product ; rdfs:range xsd:
 ih:priceAmount a owl:DatatypeProperty ; rdfs:domain ih:Product ; rdfs:range xsd:decimal .
 ih:currencyCode a owl:DatatypeProperty ; rdfs:range xsd:string .
 ih:sourceUpdatedAt a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+ih:productDescription a owl:DatatypeProperty ; rdfs:domain ih:Product ; rdfs:range xsd:string .
+ih:priceOverride a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:decimal .
+ih:isRequired a owl:DatatypeProperty ; rdfs:domain ih:ModifierGroup ; rdfs:range xsd:boolean .
+ih:isAvailable a owl:DatatypeProperty ; rdfs:range xsd:boolean .
 ih:variantId a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:string .
 ih:variantName a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:string .
 ih:sku a owl:DatatypeProperty ; rdfs:domain ih:ProductVariant ; rdfs:range xsd:string .
