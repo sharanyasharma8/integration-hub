@@ -193,7 +193,7 @@ def build_catalog_graph(records: dict[str, list[Any]]):
 
 
 def validate_catalog_graph(graph):
-    _, _, _, _, _, validate, *_ = _dependencies()
+    _, _, _, _, _, _, validate, *_ = _dependencies()
     ontology, _, shapes = load_assets()
     conforms, report_graph, report_text = validate(
         data_graph=graph,
