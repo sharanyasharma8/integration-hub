@@ -20,7 +20,7 @@ def _dependencies():
         from owlrl import DeductiveClosure, OWLRL_Semantics
     except ImportError as exc:
         raise RuntimeError("Install requirements-semantic.txt to use the catalog ontology.") from exc
-    return Graph, Literal, Namespace, RDF, XSD, validate, DeductiveClosure, OWLRL_Semantics
+    return Graph, Literal, Namespace, RDF, RDFS, XSD, validate, DeductiveClosure, OWLRL_Semantics
 
 
 def _get(record: Any, field: str, default: Any = None) -> Any:
@@ -43,7 +43,7 @@ def load_assets():
 
 def build_catalog_graph(records: dict[str, list[Any]]):
     """Build RDF from ORM objects or dictionaries; credentials and owner IDs are excluded."""
-    Graph, Literal, Namespace, RDF, XSD, *_ = _dependencies()
+    Graph, Literal, Namespace, RDF, RDFS, XSD, *_ = _dependencies()
     ontology, availability, _ = load_assets()
     graph = Graph()
     graph.bind("ih", Namespace(BASE_IRI))
