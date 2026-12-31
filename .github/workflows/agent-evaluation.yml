@@ -45,7 +45,7 @@ permissions:
   contents: read
 
 env:
-  AGENT_EVAL_API_KEY: \${{ secrets.AGENT_EVAL_API_KEY }}
+  AGENT_EVAL_API_KEY: ${{ secrets.AGENT_EVAL_API_KEY }}
 
 jobs:
   agent-evaluation:
@@ -69,12 +69,12 @@ jobs:
           python -m evals.runner
           --config evals/models.json
           --output-dir artifacts/agent-evaluations
-          --run-id "\${GITHUB_RUN_ID}-\${GITHUB_RUN_ATTEMPT}"
+          --run-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
       - name: Upload model- and version-specific evaluation results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: agent-evaluations-\${{ github.run_id }}-\${{ github.run_attempt }}
+          name: agent-evaluations-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/agent-evaluations/
           if-no-files-found: warn
           retention-days: 90
