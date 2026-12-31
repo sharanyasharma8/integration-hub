@@ -1,0 +1,22 @@
+{
+  "dataset": "evals/datasets/agent.jsonl",
+  "models": [],
+  "metric_directions": {
+    "answer_keyword_recall": "higher",
+    "answer_exact_match": "higher",
+    "retrieval_recall": "higher",
+    "citation_coverage": "higher",
+    "tool_call_recall": "higher",
+    "average_latency_ms": "lower",
+    "p95_latency_ms": "lower"
+  },
+  "metric_tolerances": {
+    "answer_keyword_recall": 0.02,
+    "answer_exact_match": 0.02,
+    "retrieval_recall": 0.02,
+    "citation_coverage": 0.02,
+    "tool_call_recall": 0.02,
+    "average_latency_ms": 100,
+    "p95_latency_ms": 100
+  }
+}
