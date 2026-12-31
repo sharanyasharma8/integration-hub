@@ -34,6 +34,14 @@ Webhook delivery is at least once, not exactly once. Receivers should deduplicat
 
 Alpha and Beta are deterministic local simulators. No live partner traffic or production deployment is claimed.
 
+### Agent and RAG evaluation
+- Path-triggered GitHub Actions workflow runs the full configured agent/RAG dataset after relevant code, prompt, dependency, or model registry changes.
+- Approved-baseline comparison with metric directions, tolerances, and regression failure reporting.
+- Per-model and per-version JSON results, including per-case evidence, latency, token usage, and adapter-supplied RAG metrics.
+- GitHub Actions retains versioned evaluation artifacts for 90 days.
+
+The evaluation runner and workflow are in place. No real agent or model is currently registered; add the project adapter, reviewed dataset, model entry, and approved baseline before claiming live model-quality evaluations.
+
 ## Architecture
 
 ```mermaid
@@ -185,6 +193,7 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 - Render deployment (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/render-deployment.md)
 - Partner adapters (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/partner-adapters.md)
 - Product documentation (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/product-management/README.md)
+- Agent and RAG evaluation (Link: https://github.com/sharanyasharma8/integration-hub/blob/main/docs/agent-evaluation.md)
 
 ## Deployment status
 
