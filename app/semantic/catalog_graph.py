@@ -15,7 +15,7 @@ BASE_IRI = "https://w3id.org/integrationhub/catalog#"
 def _dependencies():
     try:
         from rdflib import Graph, Literal, Namespace
-        from rdflib.namespace import RDF, XSD
+        from rdflib.namespace import RDF, RDFS, XSD
         from pyshacl import validate
         from owlrl import DeductiveClosure, OWLRL_Semantics
     except ImportError as exc:
@@ -49,6 +49,7 @@ def build_catalog_graph(records: dict[str, list[Any]]):
     graph.bind("ih", Namespace(BASE_IRI))
     graph.bind("rdf", RDF)
     graph.bind("xsd", XSD)
+    graph.bind("rdfs", RDFS)
     for source in (ontology, availability):
         for triple in source:
             graph.add(triple)
@@ -64,17 +65,20 @@ def build_catalog_graph(records: dict[str, list[Any]]):
         node = ih[f"integration/{_id(key)}"]
         graph.add((node, RDF.type, ih.Integration))
         graph.add((node, ih.integrationId, Literal(str(key), datatype=XSD.string)))
+        graph.add((node, RDFS.label, Literal(str(_get(item, "name", "")))))
         graph.add((node, ih.isEnabled, Literal(bool(_get(item, "is_enabled", True)), datatype=XSD.boolean)))
 
     for key in merchants:
         node = ih[f"merchant/{_id(key)}"]
         graph.add((node, RDF.type, ih.Merchant))
         graph.add((node, ih.merchantId, Literal(str(key), datatype=XSD.string)))
+        graph.add((node, RDFS.label, Literal(str(_get(merchants[key], "name", "")))))
 
     for key, item in stores.items():
         node = ih[f"store/{_id(key)}"]
         graph.add((node, RDF.type, ih.Store))
         graph.add((node, ih.storeId, Literal(str(key), datatype=XSD.string)))
+        graph.add((node, RDFS.label, Literal(str(_get(item, "name", "")))) )
         graph.add((node, ih.currencyCode, Literal(str(_get(item, "currency_code", "")).upper(), datatype=XSD.string)))
         merchant_id = _get(item, "merchant_id")
         if merchant_id in merchants:
@@ -103,6 +107,7 @@ def build_catalog_graph(records: dict[str, list[Any]]):
         graph.add((node, RDF.type, ih.CatalogCategory))
         graph.add((node, ih.externalCategoryId, Literal(str(_get(item, "external_category_id")), datatype=XSD.string)))
         graph.add((node, ih.categoryName, Literal(str(_get(item, "name")), datatype=XSD.string)))
+        graph.add((node, RDFS.label, Literal(str(_get(item, "name")))))
         graph.add((node, ih.isMapped, Literal(bool(_get(item, "is_mapped", False)), datatype=XSD.boolean)))
         canonical_key = _get(item, "canonical_category_key")
         if canonical_key:
@@ -113,6 +118,10 @@ def build_catalog_graph(records: dict[str, list[Any]]):
         graph.add((node, RDF.type, ih.Product))
         graph.add((node, ih.externalProductId, Literal(str(_get(item, "external_product_id")), datatype=XSD.string)))
         graph.add((node, ih.productName, Literal(str(_get(item, "name")), datatype=XSD.string)))
+        graph.add((node, RDFS.label, Literal(str(_get(item, "name")))))
+        description = _get(item, "description")
+        if description:
+            graph.add((node, ih.productDescription, Literal(str(description), datatype=XSD.string)))
         graph.add((node, ih.priceAmount, Literal(Decimal(str(_get(item, "price_amount"))), datatype=XSD.decimal)))
         graph.add((node, ih.currencyCode, Literal(str(_get(item, "currency_code", "")).upper(), datatype=XSD.string)))
         integration_id = _get(item, "integration_id")
@@ -126,6 +135,10 @@ def build_catalog_graph(records: dict[str, list[Any]]):
             graph.add((node, ih.inCategory, ih[f"category/{_id(category_id)}"]))
         status = str(_get(item, "availability_status", "unknown")).lower()
         graph.add((node, ih.availabilityStatus, ih[status]))
+        source_updated_at = _get(item, "source_updated_at")
+        if source_updated_at is not None:
+            timestamp = source_updated_at.isoformat() if isinstance(source_updated_at, datetime) else str(source_updated_at)
+            graph.add((node, ih.sourceUpdatedAt, Literal(timestamp, datatype=XSD.dateTime)))
 
     for item in records.get("variants", []):
         key = _get(item, "id")
@@ -134,8 +147,15 @@ def build_catalog_graph(records: dict[str, list[Any]]):
         graph.add((node, ih.variantId, Literal(str(_get(item, "external_variant_id")), datatype=XSD.string)))
         graph.add((node, ih.variantName, Literal(str(_get(item, "name")), datatype=XSD.string)))
         sku = _get(item, "sku")
+        graph.add((node, RDFS.label, Literal(str(_get(item, "name")))))
         if sku:
             graph.add((node, ih.sku, Literal(str(sku), datatype=XSD.string)))
+        price_override = _get(item, "price_override")
+        if price_override is not None:
+            graph.add((node, ih.priceOverride, Literal(Decimal(str(price_override)), datatype=XSD.decimal)))
+        available = _get(item, "is_available")
+        if available is not None:
+            graph.add((node, ih.isAvailable, Literal(bool(available), datatype=XSD.boolean)))
         product_id = _get(item, "product_id")
         if product_id in products:
             graph.add((ih[f"product/{_id(product_id)}"], ih.hasVariant, node))
@@ -146,6 +166,8 @@ def build_catalog_graph(records: dict[str, list[Any]]):
         graph.add((node, RDF.type, ih.ModifierGroup))
         graph.add((node, ih.modifierGroupId, Literal(str(_get(item, "external_group_id")), datatype=XSD.string)))
         graph.add((node, ih.modifierGroupName, Literal(str(_get(item, "name")), datatype=XSD.string)))
+        graph.add((node, RDFS.label, Literal(str(_get(item, "name")))))
+        graph.add((node, ih.isRequired, Literal(bool(_get(item, "is_required", False)), datatype=XSD.boolean)))
         graph.add((node, ih.minimumSelections, Literal(int(_get(item, "minimum_selections", 0)), datatype=XSD.integer)))
         graph.add((node, ih.maximumSelections, Literal(int(_get(item, "maximum_selections", 1)), datatype=XSD.integer)))
         product_id = _get(item, "product_id")
@@ -158,6 +180,10 @@ def build_catalog_graph(records: dict[str, list[Any]]):
         graph.add((node, RDF.type, ih.ModifierOption))
         graph.add((node, ih.modifierOptionId, Literal(str(_get(item, "external_option_id")), datatype=XSD.string)))
         graph.add((node, ih.modifierOptionName, Literal(str(_get(item, "name")), datatype=XSD.string)))
+        graph.add((node, RDFS.label, Literal(str(_get(item, "name")))))
+        available = _get(item, "is_available")
+        if available is not None:
+            graph.add((node, ih.isAvailable, Literal(bool(available), datatype=XSD.boolean)))
         graph.add((node, ih.priceAdjustment, Literal(Decimal(str(_get(item, "price_adjustment", 0))), datatype=XSD.decimal)))
         group_id = _get(item, "modifier_group_id")
         if group_id is not None:
