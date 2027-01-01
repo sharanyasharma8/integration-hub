@@ -33,6 +33,7 @@ def make_report(
         reliability={"crash_count": crashes, "app_hang_count": 0},
         power={"design_capacity_mwh": design, "full_charge_capacity_mwh": full},
         drivers=[{"name": "Example Driver", "provider": "Example", "version": driver_version}],
+        etw={"category_counts": {"driver": 2, "power": 1, "reliability": 3}},
     )
 
 
