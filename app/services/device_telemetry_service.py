@@ -158,6 +158,87 @@ def _build_findings(
                     )
                 )
 
+    # Compare a Windows build across OEMs and models to isolate build-specific signals.
+    build_groups: dict[str, set[str]] = defaultdict(set)
+    for device_id, device in device_rows.items():
+        build_groups[device["cohort_key"][2]].add(device_id)
+
+    for build, target_ids in build_groups.items():
+        comparison_ids = all_ids - target_ids
+        target_devices = [device_rows[item] for item in target_ids]
+        comparison_devices = [device_rows[item] for item in comparison_ids]
+        if len(target_devices) < 3 or len(comparison_devices) < 3:
+            continue
+        target_hours = sum(item["sample_hours"] for item in target_devices)
+        comparison_hours = sum(item["sample_hours"] for item in comparison_devices)
+        if target_hours < 7 * 24 or comparison_hours < 7 * 24:
+            continue
+        for metric in _METRICS:
+            target_events = sum(item["metrics"][metric] for item in target_devices)
+            comparison_events = sum(item["metrics"][metric] for item in comparison_devices)
+            target_rate = _rate(target_events, target_hours)
+            comparison_rate = _rate(comparison_events, comparison_hours)
+            if (
+                target_events >= 3
+                and target_rate is not None
+                and comparison_rate is not None
+                and target_rate >= max(comparison_rate * 2, comparison_rate + 0.02)
+            ):
+                findings.append(
+                    _finding(
+                        scope="os_build_cohort",
+                        metric=metric,
+                        target={"os_build": build},
+                        target_devices=len(target_devices),
+                        target_events=target_events,
+                        target_hours=target_hours,
+                        comparison_scope="other_windows_builds",
+                        comparison_devices=len(comparison_devices),
+                        comparison_events=comparison_events,
+                        comparison_hours=comparison_hours,
+                    )
+                )
+
+    # Identify a signal appearing across several distinct hardware/build cohorts.
+    # This is coverage within the uploaded sample, not a global incident declaration.
+    for metric in _METRICS:
+        affected_ids = {
+            device_id
+            for device_id, device in device_rows.items()
+            if device["metrics"][metric] > 0
+        }
+        affected_cohorts = {
+            device_rows[device_id]["cohort_key"] for device_id in affected_ids
+        }
+        if len(affected_ids) < 10 or len(affected_cohorts) < 3:
+            continue
+        affected_hours = sum(device_rows[item]["sample_hours"] for item in affected_ids)
+        if affected_hours < 14 * 24:
+            continue
+        event_count = sum(device_rows[item]["metrics"][metric] for item in affected_ids)
+        findings.append(
+            {
+                "scope": "multi_cohort_signal",
+                "metric": metric,
+                "target": {"cohorts": str(len(affected_cohorts))},
+                "target_devices": len(affected_ids),
+                "target_events": int(event_count),
+                "target_sample_device_days": round(affected_hours / 24, 2),
+                "target_rate_per_device_day": _rate(event_count, affected_hours),
+                "comparison_scope": "not_applicable_presence_across_cohorts",
+                "comparison_devices": 0,
+                "comparison_events": 0,
+                "comparison_sample_device_days": 0.0,
+                "comparison_rate_per_device_day": None,
+                "classification": "investigation_candidate",
+                "note": (
+                    "This metric appears across several hardware/build cohorts in the "
+                    "participating devices. It may represent unrelated failures; there is "
+                    "no external OEM or Microsoft population baseline in this dataset."
+                ),
+            }
+        )
+
     # Compare each hardware/build group with the remaining participating devices.
     for key, cohort in cohort_totals.items():
         cohort_ids = cohort["device_ids"]
