@@ -41,7 +41,9 @@ The service can emit three classes of signal:
 | Scope | Comparison | Minimum support |
 |---|---|---|
 | Single device | Against devices with the same OEM, model and Windows build | At least 4 peers, 7 peer device-days, and at least 24 hours for the target |
-| Hardware/build cohort | Against all other reporting cohorts | At least 3 target devices, 3 comparison devices and 7 device-days in each side |
+| Hardware/build cohort | Against other OEM/model/build cohorts | At least 3 target devices, 3 comparison devices and 7 device-days in each side |
+| Windows-build cohort | Same Windows build across OEMs/models, against other builds | At least 3 target devices, 3 comparison devices and 7 device-days in each side |
+| Multi-cohort signal | Presence of the same metric across several different hardware/build cohorts | At least 10 affected devices, 3 cohorts and 14 affected device-days |
 | Driver-version association | Devices with that driver version against devices without it | At least 3 devices in each side and 7 device-days in each side |
 
 A device signal requires at least two events and a rate at least three times the
@@ -59,8 +61,14 @@ mean that a cohort is healthy; it may mean insufficient observations.
   event timeline and local ETW stacks before broadening the issue.
 - Hardware/build candidate: compare affected and unaffected device models and
   Windows builds, then check whether the same change or driver is common.
-- Driver-version association: compare devices that have different versions of
-  the same driver family, not machines that simply lack that driver.
+- Windows-build candidate: compare the same OS build across OEMs and models
+  with other builds, reducing the chance that one OEM/model alone explains it.
+- Multi-cohort signal: identify a metric present across at least three hardware/
+  build groups and ten devices. This describes the uploaded fleet only, not a
+  Microsoft-wide incident or a shared root cause.
+- Driver-version association: compare different versions of the same driver
+  family within the same OEM/model/Windows-build cohort, not machines that
+  simply lack that driver.
 - The current Event Log counters are device-level and do not identify the
   responsible driver for each error. The version comparison is therefore only
   a screening association. A driver-specific conclusion needs event-to-device
