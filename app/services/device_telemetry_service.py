@@ -428,27 +428,20 @@ def aggregate_fleet_reports(
 
     rendered_drivers = []
     for (name, provider, version), device_ids in driver_devices.items():
-        sample_hours = sum(device_rows[device_id]["sample_hours"] for device_id in device_ids)
+        sample_hours = sum(
+            device_rows[device_id]["sample_hours"] for device_id in device_ids
+        )
         rendered_drivers.append(
             {
                 "name": name,
                 "provider": provider,
                 "version": version,
                 "devices": len(device_ids),
-                "driver_error_count": int(driver_errors[(name, provider, version)]),
                 "sample_device_days": round(sample_hours / 24, 2),
-                "driver_error_rate_per_device_day": _rate(
-                    driver_errors[(name, provider, version)], sample_hours
-                ),
             }
         )
     rendered_drivers.sort(
-        key=lambda item: (
-            -item["driver_error_count"],
-            -item["devices"],
-            item["name"],
-            item["version"],
-        )
+        key=lambda item: (-item["devices"], item["name"], item["version"])
     )
 
     return {
