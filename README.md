@@ -202,8 +202,16 @@ driver version.
 - Reports are idempotent by integration, device UUID and report UUID.
 - The API stores normalised metrics, not raw ETL trace payloads.
 - Device UUIDs are random local identifiers, not hardware serial numbers.
-- Results describe only devices that explicitly upload reports; there is no
-  Microsoft or OEM fleet dataset bundled with this project.
+- The fleet summary exposes a compatibility matrix and exposure-normalised reliability rates.
+- Sample-bounded findings compare a device with matching peers, a hardware/build cohort with the remaining reporting cohorts, and a driver version with devices not reporting that version.
+- Findings are investigation candidates, not causal diagnoses.
+- Results describe only devices that explicitly upload reports; there is no Microsoft or OEM fleet dataset bundled with this project.
 
 See the companion collector guide in the win-dev-doctor repository for local
-Windows collection and upload instructions.
+Windows collection, WPA-export analysis and controlled power sampling.
+
+Engineering notes:
+- [Cohort analysis](docs/device-telemetry-cohort-analysis.md)
+- [Architecture decisions](docs/device-telemetry-architecture-decisions.md)
+- [QA handoff](docs/device-telemetry-qa-handoff.md)
+- [Engineering review outline](docs/device-telemetry-engineering-review.md)
