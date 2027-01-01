@@ -212,7 +212,7 @@ def test_driver_version_comparison_only_compares_versions_of_same_driver() -> No
     assert len(findings) == 1
     assert findings[0]["target"]["driver_name"] == "Example Driver"
     assert findings[0]["target"]["driver_version"] == "1.0.0"
-    assert findings[0]["comparison_scope"] == "other_versions_of_same_driver_family"
+    assert findings[0]["comparison_scope"] == "other_versions_of_same_driver_in_same_hardware_build_cohort"
     assert "do not identify the responsible driver per event" in findings[0]["note"]
 
 
