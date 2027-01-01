@@ -216,3 +216,4 @@ Engineering notes:
 - [QA handoff](docs/device-telemetry-qa-handoff.md)
 - [Engineering review outline](docs/device-telemetry-engineering-review.md)
 - [Engineering collaboration scenario](docs/device-telemetry-engineering-collaboration-scenario.md)
+- [Illustrative performance/power case study](docs/illustrative-performance-power-case.md) (exercise values, not measured results)
