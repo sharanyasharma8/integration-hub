@@ -173,3 +173,44 @@ def test_cohort_findings_are_suppressed_without_minimum_support() -> None:
     ]
     summary = aggregate_fleet_reports(reports, window_days=30)
     assert summary["findings"] == []
+
+
+
+def test_driver_version_comparison_only_compares_versions_of_same_driver() -> None:
+    now = datetime.now(timezone.utc)
+    reports = [
+        make_report(
+            uuid.uuid4(),
+            model="Same Model",
+            build="26100",
+            crashes=0,
+            driver_errors=6,
+            driver_version="1.0.0",
+            collected_at=now,
+        )
+        for _ in range(3)
+    ]
+    reports.extend(
+        make_report(
+            uuid.uuid4(),
+            model="Same Model",
+            build="26100",
+            crashes=0,
+            driver_errors=0,
+            driver_version="2.0.0",
+            collected_at=now,
+        )
+        for _ in range(3)
+    )
+
+    summary = aggregate_fleet_reports(reports, window_days=30)
+    findings = [
+        item for item in summary["findings"]
+        if item["scope"] == "driver_version_association"
+    ]
+
+    assert len(findings) == 1
+    assert findings[0]["target"]["driver_name"] == "Example Driver"
+    assert findings[0]["target"]["driver_version"] == "1.0.0"
+    assert findings[0]["comparison_scope"] == "other_versions_of_same_driver_family"
+    assert "do not identify the responsible driver per event" in findings[0]["note"]
