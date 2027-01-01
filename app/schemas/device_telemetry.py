@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -102,7 +103,10 @@ class DeviceTelemetryIngestResponse(BaseModel):
 class FleetCohort(BaseModel):
     manufacturer: str
     model: str
+    os_name: str
+    os_version: str
     os_build: str
+    architecture: str
     devices: int
     reports: int
     crash_count: int
@@ -119,6 +123,39 @@ class FleetCohort(BaseModel):
     driver_error_rate_per_device_day: float | None = None
     average_battery_health_percent: float | None = None
     average_discharge_rate_mw: float | None = None
+    driver_version_count: int = 0
+
+
+class CompatibilityCell(BaseModel):
+    manufacturer: str
+    model: str
+    os_name: str
+    os_version: str
+    os_build: str
+    architecture: str
+    devices: int
+    driver_version_count: int
+    crash_rate_per_device_day: float | None = None
+    driver_error_rate_per_device_day: float | None = None
+    average_battery_health_percent: float | None = None
+    average_discharge_rate_mw: float | None = None
+
+
+class FleetFinding(BaseModel):
+    scope: str
+    metric: str
+    target: dict[str, str]
+    target_devices: int
+    target_events: int
+    target_sample_device_days: float
+    target_rate_per_device_day: float | None = None
+    comparison_scope: str
+    comparison_devices: int
+    comparison_events: int
+    comparison_sample_device_days: float
+    comparison_rate_per_device_day: float | None = None
+    classification: str
+    note: str
 
 
 class FleetDriverVersion(BaseModel):
@@ -126,6 +163,9 @@ class FleetDriverVersion(BaseModel):
     provider: str
     version: str
     devices: int
+    driver_error_count: int = 0
+    sample_device_days: float = 0
+    driver_error_rate_per_device_day: float | None = None
 
 
 class FleetSummaryResponse(BaseModel):
@@ -133,5 +173,7 @@ class FleetSummaryResponse(BaseModel):
     devices_reporting: int
     reports_received: int
     cohorts: list[FleetCohort]
+    compatibility_matrix: list[CompatibilityCell] = Field(default_factory=list)
     driver_versions: list[FleetDriverVersion]
+    findings: list[FleetFinding] = Field(default_factory=list)
     generated_at: datetime
