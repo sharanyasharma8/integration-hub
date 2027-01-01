@@ -59,8 +59,12 @@ mean that a cohort is healthy; it may mean insufficient observations.
   event timeline and local ETW stacks before broadening the issue.
 - Hardware/build candidate: compare affected and unaffected device models and
   Windows builds, then check whether the same change or driver is common.
-- Driver-version association: compare devices with and without the version,
-  but account for hardware model and build confounders before attributing cause.
+- Driver-version association: compare devices that have different versions of
+  the same driver family, not machines that simply lack that driver.
+- The current Event Log counters are device-level and do not identify the
+  responsible driver for each error. The version comparison is therefore only
+  a screening association. A driver-specific conclusion needs event-to-device
+  attribution, version history at the event time and WPA stack evidence.
 - Similar elevated signals across several cohorts can suggest a broader issue,
   but this service does not have an external population baseline and cannot
   declare a Microsoft-wide or OEM-wide incident.
