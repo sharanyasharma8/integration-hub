@@ -189,3 +189,21 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 ## Deployment status
 
 The repository contains the implementation and automated tests. It does not claim a production deployment, live partner connectivity, production merchant traffic, or a completed operational recovery drill.
+
+
+## Windows device reliability telemetry
+
+IntegrationHub can receive normalised reports from the companion Windows collector
+and compare participating devices by OEM, model, Windows build and installed
+driver version.
+
+- Upload: POST /api/v1/device-telemetry/reports using an Integration-scoped X-API-Key.
+- Fleet summary: GET /api/v1/integrations/{integration_id}/device-telemetry/fleet-summary.
+- Reports are idempotent by integration, device UUID and report UUID.
+- The API stores normalised metrics, not raw ETL trace payloads.
+- Device UUIDs are random local identifiers, not hardware serial numbers.
+- Results describe only devices that explicitly upload reports; there is no
+  Microsoft or OEM fleet dataset bundled with this project.
+
+See the companion collector guide in the win-dev-doctor repository for local
+Windows collection and upload instructions.
