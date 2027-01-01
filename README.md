@@ -189,3 +189,31 @@ The GitHub Actions workflow runs Python tests with PostgreSQL and Redis, checks 
 ## Deployment status
 
 The repository contains the implementation and automated tests. It does not claim a production deployment, live partner connectivity, production merchant traffic, or a completed operational recovery drill.
+
+
+## Windows device reliability telemetry
+
+IntegrationHub can receive normalised reports from the companion Windows collector
+and compare participating devices by OEM, model, Windows build and installed
+driver version.
+
+- Upload: POST /api/v1/device-telemetry/reports using an Integration-scoped X-API-Key.
+- Fleet summary: GET /api/v1/integrations/{integration_id}/device-telemetry/fleet-summary.
+- Reports are idempotent by integration, device UUID and report UUID.
+- The API stores normalised metrics, not raw ETL trace payloads.
+- Device UUIDs are random local identifiers, not hardware serial numbers.
+- The fleet summary exposes a compatibility matrix and exposure-normalised reliability rates.
+- Sample-bounded findings compare a device with matching peers, a hardware/build cohort with the remaining reporting cohorts, and a driver version with devices not reporting that version.
+- Findings are investigation candidates, not causal diagnoses.
+- Results describe only devices that explicitly upload reports; there is no Microsoft or OEM fleet dataset bundled with this project.
+
+See the companion collector guide in the win-dev-doctor repository for local
+Windows collection, WPA-export analysis and controlled power sampling.
+
+Engineering notes:
+- [Cohort analysis](docs/device-telemetry-cohort-analysis.md)
+- [Architecture decisions](docs/device-telemetry-architecture-decisions.md)
+- [QA handoff](docs/device-telemetry-qa-handoff.md)
+- [Engineering review outline](docs/device-telemetry-engineering-review.md)
+- [Engineering collaboration scenario](docs/device-telemetry-engineering-collaboration-scenario.md)
+- [Illustrative performance/power case study](docs/illustrative-performance-power-case.md) (exercise values, not measured results)

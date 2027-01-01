@@ -13,6 +13,7 @@ from app.models.catalog import (  # noqa: F401
 )
 from app.models.catalog_connection import CatalogConnection  # noqa: F401
 from app.models.catalog_ingestion import CatalogIngestionRecord, CatalogIngestionRun  # noqa: F401
+from app.models.device_telemetry import DeviceTelemetryReport  # noqa: F401
 from app.models.integration import Integration  # noqa: F401
 from app.models.merchant import Merchant  # noqa: F401
 from app.models.refresh_token import RefreshToken  # noqa: F401
