@@ -214,3 +214,67 @@ def test_driver_version_comparison_only_compares_versions_of_same_driver() -> No
     assert findings[0]["target"]["driver_version"] == "1.0.0"
     assert findings[0]["comparison_scope"] == "other_versions_of_same_driver_family"
     assert "do not identify the responsible driver per event" in findings[0]["note"]
+
+
+
+def test_identifies_windows_build_issue_across_different_models() -> None:
+    now = datetime.now(timezone.utc)
+    affected = [
+        make_report(
+            uuid.uuid4(),
+            model=f"Target Model {index}",
+            build="26100",
+            crashes=6,
+            collected_at=now,
+        )
+        for index in range(3)
+    ]
+    comparison = [
+        make_report(
+            uuid.uuid4(),
+            model=f"Control Model {index}",
+            build="26200",
+            crashes=0,
+            collected_at=now,
+        )
+        for index in range(3)
+    ]
+
+    summary = aggregate_fleet_reports(affected + comparison, window_days=30)
+    findings = [
+        item for item in summary["findings"]
+        if item["scope"] == "os_build_cohort" and item["metric"] == "crash_count"
+    ]
+
+    assert len(findings) == 1
+    assert findings[0]["target"] == {"os_build": "26100"}
+    assert findings[0]["target_devices"] == 3
+    assert findings[0]["comparison_devices"] == 3
+
+
+def test_surfaces_same_metric_across_multiple_hardware_cohorts() -> None:
+    now = datetime.now(timezone.utc)
+    reports = []
+    for model in ("Model A", "Model B", "Model C"):
+        reports.extend(
+            make_report(
+                uuid.uuid4(),
+                model=model,
+                build="26100",
+                crashes=1,
+                collected_at=now,
+            )
+            for _ in range(4)
+        )
+
+    summary = aggregate_fleet_reports(reports, window_days=30)
+    findings = [
+        item for item in summary["findings"]
+        if item["scope"] == "multi_cohort_signal" and item["metric"] == "crash_count"
+    ]
+
+    assert len(findings) == 1
+    assert findings[0]["target_devices"] == 12
+    assert findings[0]["target"]["cohorts"] == "3"
+    assert findings[0]["comparison_devices"] == 0
+    assert "no external OEM or Microsoft population baseline" in findings[0]["note"]
