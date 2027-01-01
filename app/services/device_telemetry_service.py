@@ -286,6 +286,7 @@ def _build_findings(
             family = (
                 str(driver.get("name") or "Unknown")[:200],
                 str(driver.get("provider") or "Unknown")[:160],
+                *device["cohort_key"],
             )
             version = str(driver.get("version") or "Unknown")[:80]
             driver_versions[family][version].add(device_id)
@@ -324,20 +325,24 @@ def _build_findings(
                         "driver_name": family[0],
                         "driver_provider": family[1],
                         "driver_version": version,
+                        "manufacturer": family[2],
+                        "model": family[3],
+                        "os_build": family[4],
                     },
                     target_devices=len(target_devices),
                     target_events=target_events,
                     target_hours=target_hours,
-                    comparison_scope="other_versions_of_same_driver_family",
+                    comparison_scope="other_versions_of_same_driver_in_same_hardware_build_cohort",
                     comparison_devices=len(comparison_devices),
                     comparison_events=comparison_events,
                     comparison_hours=comparison_hours,
                 )
                 finding["note"] = (
-                    "The signal compares device-level driver-error rates for machines "
-                    "with different versions of the same installed driver family. Current "
-                    "Event Log counters do not identify the responsible driver per event; "
-                    "use WPA stacks and driver-specific event attribution before assigning cause."
+                    "The signal compares device-level driver-error rates for different "
+                    "versions of the same driver family within one OEM/model/Windows-build "
+                    "cohort. Current Event Log counters do not identify the responsible "
+                    "driver per event; use WPA stacks and driver-specific event attribution "
+                    "before assigning cause."
                 )
                 findings.append(finding)
 
