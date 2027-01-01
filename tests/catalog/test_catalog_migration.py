@@ -25,7 +25,10 @@ def test_catalog_integrity_revision_follows_catalog_domain_revision():
     lease = revisions.get_revision("0008_catalog_ingest_lease")
     assert lease is not None
     assert lease.down_revision == "0007_catalog_integrity"
-    assert revisions.get_current_head() == "0008_catalog_ingest_lease"
+    telemetry = revisions.get_revision("0009_device_telemetry")
+    assert telemetry is not None
+    assert telemetry.down_revision == "0008_catalog_ingest_lease"
+    assert revisions.get_current_head() == "0009_device_telemetry"
 
 
 def test_lease_migration_backfills_existing_processing_runs_with_grace_lease():
@@ -38,8 +41,8 @@ def test_lease_migration_backfills_existing_processing_runs_with_grace_lease():
 
     try:
         with engine.connect() as connection:
-            # Seed only the 0007-era schema/version. Upgrade through Alembic so
-            # the actual 0008 UPDATE and constraints run against a live row.
+            # Seed only the 0007-era schema/version. Stop at 0008 so this test
+            # isolates the lease migration from later domain migrations.
             connection.exec_driver_sql(f'CREATE SCHEMA "{schema_name}"')
             connection.exec_driver_sql(f'SET search_path TO "{schema_name}"')
             connection.exec_driver_sql(
@@ -71,7 +74,7 @@ def test_lease_migration_backfills_existing_processing_runs_with_grace_lease():
             config = Config(str(repository_root / "alembic.ini"))
             config.set_main_option("script_location", str(repository_root / "alembic"))
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, "0008_catalog_ingest_lease")
 
             rows = connection.execute(
                 text(
