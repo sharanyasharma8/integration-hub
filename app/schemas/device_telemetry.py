@@ -162,9 +162,7 @@ class FleetDriverVersion(BaseModel):
     provider: str
     version: str
     devices: int
-    driver_error_count: int = 0
     sample_device_days: float = 0
-    driver_error_rate_per_device_day: float | None = None
 
 
 class FleetSummaryResponse(BaseModel):
