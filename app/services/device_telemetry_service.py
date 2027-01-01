@@ -195,56 +195,70 @@ def _build_findings(
                     )
                 )
 
-    # A driver association is emitted only when both driver and comparison groups
-    # have at least three devices and seven device-days of observation.
-    driver_groups: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    # Compare versions only within the same driver family. A machine-level
+    # driver-error count is not attributed to every installed driver.
+    driver_versions: dict[tuple[str, str], dict[str, set[str]]] = defaultdict(
+        lambda: defaultdict(set)
+    )
     for device_id, device in device_rows.items():
         for driver in device["drivers"]:
-            driver_key = (
+            family = (
                 str(driver.get("name") or "Unknown")[:200],
                 str(driver.get("provider") or "Unknown")[:160],
-                str(driver.get("version") or "Unknown")[:80],
             )
-            driver_groups[driver_key].add(device_id)
+            version = str(driver.get("version") or "Unknown")[:80]
+            driver_versions[family][version].add(device_id)
 
-    for driver_key, target_ids in driver_groups.items():
-        other_ids = all_ids - target_ids
-        target_devices = [device_rows[item] for item in target_ids]
-        other_devices = [device_rows[item] for item in other_ids]
-        if len(target_devices) < 3 or len(other_devices) < 3:
-            continue
-        target_hours = sum(item["sample_hours"] for item in target_devices)
-        other_hours = sum(item["sample_hours"] for item in other_devices)
-        if target_hours < 7 * 24 or other_hours < 7 * 24:
-            continue
-        target_events = sum(item["metrics"]["driver_error_count"] for item in target_devices)
-        other_events = sum(item["metrics"]["driver_error_count"] for item in other_devices)
-        target_rate = _rate(target_events, target_hours)
-        other_rate = _rate(other_events, other_hours)
-        if (
-            target_events >= 3
-            and target_rate is not None
-            and other_rate is not None
-            and target_rate >= max(other_rate * 2, other_rate + 0.02)
-        ):
-            findings.append(
-                _finding(
+    for family, versions in driver_versions.items():
+        for version, target_ids in versions.items():
+            comparison_ids = set().union(
+                *(ids for other_version, ids in versions.items() if other_version != version)
+            ) if len(versions) > 1 else set()
+            target_devices = [device_rows[item] for item in target_ids]
+            comparison_devices = [device_rows[item] for item in comparison_ids]
+            if len(target_devices) < 3 or len(comparison_devices) < 3:
+                continue
+            target_hours = sum(item["sample_hours"] for item in target_devices)
+            comparison_hours = sum(item["sample_hours"] for item in comparison_devices)
+            if target_hours < 7 * 24 or comparison_hours < 7 * 24:
+                continue
+            target_events = sum(
+                item["metrics"]["driver_error_count"] for item in target_devices
+            )
+            comparison_events = sum(
+                item["metrics"]["driver_error_count"] for item in comparison_devices
+            )
+            target_rate = _rate(target_events, target_hours)
+            comparison_rate = _rate(comparison_events, comparison_hours)
+            if (
+                target_events >= 3
+                and target_rate is not None
+                and comparison_rate is not None
+                and target_rate >= max(comparison_rate * 2, comparison_rate + 0.02)
+            ):
+                finding = _finding(
                     scope="driver_version_association",
                     metric="driver_error_count",
                     target={
-                        "driver_name": driver_key[0],
-                        "driver_provider": driver_key[1],
-                        "driver_version": driver_key[2],
+                        "driver_name": family[0],
+                        "driver_provider": family[1],
+                        "driver_version": version,
                     },
                     target_devices=len(target_devices),
                     target_events=target_events,
                     target_hours=target_hours,
-                    comparison_scope="devices_without_this_driver_version",
-                    comparison_devices=len(other_devices),
-                    comparison_events=other_events,
-                    comparison_hours=other_hours,
+                    comparison_scope="other_versions_of_same_driver_family",
+                    comparison_devices=len(comparison_devices),
+                    comparison_events=comparison_events,
+                    comparison_hours=comparison_hours,
                 )
-            )
+                finding["note"] = (
+                    "The signal compares device-level driver-error rates for machines "
+                    "with different versions of the same installed driver family. Current "
+                    "Event Log counters do not identify the responsible driver per event; "
+                    "use WPA stacks and driver-specific event attribution before assigning cause."
+                )
+                findings.append(finding)
 
     findings.sort(
         key=lambda item: (
@@ -270,8 +284,6 @@ def aggregate_fleet_reports(
 
     cohorts: dict[tuple[str, str, str], dict[str, Any]] = {}
     driver_devices: dict[tuple[str, str, str], set[str]] = defaultdict(set)
-    driver_errors: dict[tuple[str, str, str], float] = defaultdict(float)
-    cohort_driver_versions: dict[tuple[str, str, str], set[tuple[str, str, str]]] = defaultdict(set)
     device_rows: dict[str, dict[str, Any]] = {}
 
     for device_id, report in latest_by_device.items():
@@ -337,9 +349,7 @@ def aggregate_fleet_reports(
             )
             driver_keys.add(driver_key)
             driver_devices[driver_key].add(device_id)
-            driver_errors[driver_key] += metrics["driver_error_count"]
             cohort["driver_versions"].add(driver_key)
-            cohort_driver_versions[key].add(driver_key)
 
         device_rows[device_id] = {
             "cohort_key": key,
