@@ -278,7 +278,7 @@ def _build_findings(
 
     # Compare versions only within the same driver family. A machine-level
     # driver-error count is not attributed to every installed driver.
-    driver_versions: dict[tuple[str, str], dict[str, set[str]]] = defaultdict(
+    driver_versions: dict[tuple[str, str, str, str, str], dict[str, set[str]]] = defaultdict(
         lambda: defaultdict(set)
     )
     for device_id, device in device_rows.items():
