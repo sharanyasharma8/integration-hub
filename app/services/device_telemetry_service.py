@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -56,6 +56,7 @@ def aggregate_fleet_reports(
 ) -> dict[str, Any]:
     """Aggregate recent snapshots, using only the latest report per device."""
     latest_by_device: dict[str, Any] = {}
+    reports_by_device = Counter(str(report.device_id) for report in reports)
     for report in sorted(reports, key=lambda item: item.collected_at, reverse=True):
         latest_by_device.setdefault(str(report.device_id), report)
 
@@ -84,9 +85,7 @@ def aggregate_fleet_reports(
             },
         )
         cohort["devices"] += 1
-        cohort["reports"] += sum(
-            1 for item in reports if str(item.device_id) == device_id
-        )
+        cohort["reports"] += reports_by_device[device_id]
         reliability = report.reliability or {}
         for field in (
             "crash_count",
