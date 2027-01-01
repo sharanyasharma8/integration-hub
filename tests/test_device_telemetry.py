@@ -30,8 +30,12 @@ def make_report(
         manufacturer="Example OEM",
         model=model,
         os_build=build,
-        reliability={"crash_count": crashes, "app_hang_count": 0},
-        power={"design_capacity_mwh": design, "full_charge_capacity_mwh": full},
+        reliability={"sample_window_hours": 168, "crash_count": crashes, "app_hang_count": 0},
+        power={
+            "design_capacity_mwh": design,
+            "full_charge_capacity_mwh": full,
+            "discharge_rate_mw": 1200,
+        },
         drivers=[{"name": "Example Driver", "provider": "Example", "version": driver_version}],
         etw={"category_counts": {"driver": 2, "power": 1, "reliability": 3}},
     )
@@ -52,7 +56,11 @@ def test_fleet_summary_uses_latest_report_per_device() -> None:
     assert summary["devices_reporting"] == 2
     by_model = {item["model"]: item for item in summary["cohorts"]}
     assert by_model["Model A"]["crash_count"] == 2
+    assert by_model["Model A"]["reports"] == 2
+    assert by_model["Model A"]["sample_device_days"] == 7.0
+    assert by_model["Model A"]["crash_rate_per_device_day"] == 0.2857
     assert by_model["Model A"]["average_battery_health_percent"] == 90.0
+    assert by_model["Model A"]["average_discharge_rate_mw"] == 1200.0
     assert by_model["Model B"]["crash_count"] == 3
     versions = {item["version"]: item["devices"] for item in summary["driver_versions"]}
     assert versions == {"2.0.0": 1, "1.2.3": 1}

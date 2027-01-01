@@ -81,12 +81,15 @@ def aggregate_fleet_reports(
                 "driver_etw_event_count": 0,
                 "power_etw_event_count": 0,
                 "reliability_etw_event_count": 0,
+                "sample_hours_total": 0,
                 "battery_health_values": [],
+                "discharge_rate_values": [],
             },
         )
         cohort["devices"] += 1
         cohort["reports"] += reports_by_device[device_id]
         reliability = report.reliability or {}
+        cohort["sample_hours_total"] += int(reliability.get("sample_window_hours") or 0)
         for field in (
             "crash_count",
             "app_hang_count",
@@ -104,8 +107,11 @@ def aggregate_fleet_reports(
         power = report.power or {}
         design = power.get("design_capacity_mwh")
         full = power.get("full_charge_capacity_mwh")
+        discharge_rate = power.get("discharge_rate_mw")
         if isinstance(design, (int, float)) and design > 0 and isinstance(full, (int, float)):
             cohort["battery_health_values"].append(round(max(0.0, min(100.0, full / design * 100)), 2))
+        if isinstance(discharge_rate, (int, float)) and discharge_rate >= 0:
+            cohort["discharge_rate_values"].append(float(discharge_rate))
 
         for driver in report.drivers or []:
             name = str(driver.get("name") or "Unknown")[:200]
@@ -116,8 +122,23 @@ def aggregate_fleet_reports(
     rendered_cohorts = []
     for cohort in cohorts.values():
         health = cohort.pop("battery_health_values")
+        discharge_rates = cohort.pop("discharge_rate_values")
+        sample_days = cohort.pop("sample_hours_total") / 24
+        cohort["sample_device_days"] = round(sample_days, 2)
+        cohort["crash_rate_per_device_day"] = (
+            round(cohort["crash_count"] / sample_days, 4) if sample_days else None
+        )
+        cohort["app_hang_rate_per_device_day"] = (
+            round(cohort["app_hang_count"] / sample_days, 4) if sample_days else None
+        )
+        cohort["driver_error_rate_per_device_day"] = (
+            round(cohort["driver_error_count"] / sample_days, 4) if sample_days else None
+        )
         cohort["average_battery_health_percent"] = (
             round(sum(health) / len(health), 2) if health else None
+        )
+        cohort["average_discharge_rate_mw"] = (
+            round(sum(discharge_rates) / len(discharge_rates), 2) if discharge_rates else None
         )
         rendered_cohorts.append(cohort)
     rendered_cohorts.sort(key=lambda item: (-item["devices"], item["manufacturer"], item["model"]))

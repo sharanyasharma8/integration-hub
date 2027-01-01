@@ -114,7 +114,12 @@ class FleetCohort(BaseModel):
     driver_etw_event_count: int
     power_etw_event_count: int
     reliability_etw_event_count: int
+    sample_device_days: float
+    crash_rate_per_device_day: float | None = None
+    app_hang_rate_per_device_day: float | None = None
+    driver_error_rate_per_device_day: float | None = None
     average_battery_health_percent: float | None = None
+    average_discharge_rate_mw: float | None = None
 
 
 class FleetDriverVersion(BaseModel):
