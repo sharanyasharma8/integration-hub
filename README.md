@@ -215,3 +215,4 @@ Engineering notes:
 - [Architecture decisions](docs/device-telemetry-architecture-decisions.md)
 - [QA handoff](docs/device-telemetry-qa-handoff.md)
 - [Engineering review outline](docs/device-telemetry-engineering-review.md)
+- [Engineering collaboration scenario](docs/device-telemetry-engineering-collaboration-scenario.md)
