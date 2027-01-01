@@ -38,6 +38,8 @@ class ReliabilityMetrics(StrictModel):
     driver_error_count: int = Field(default=0, ge=0, le=1_000_000)
     whea_error_count: int = Field(default=0, ge=0, le=1_000_000)
     events_scanned: int = Field(default=0, ge=0, le=1_000_000)
+    logs_read: list[str] = Field(default_factory=list, max_length=5)
+    logs_unavailable: list[str] = Field(default_factory=list, max_length=5)
 
 
 class PowerMetrics(StrictModel):
@@ -109,6 +111,9 @@ class FleetCohort(BaseModel):
     unexpected_shutdown_count: int
     driver_error_count: int
     whea_error_count: int
+    driver_etw_event_count: int
+    power_etw_event_count: int
+    reliability_etw_event_count: int
     average_battery_health_percent: float | None = None
 
 

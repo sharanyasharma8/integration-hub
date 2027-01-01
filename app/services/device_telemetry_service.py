@@ -77,11 +77,16 @@ def aggregate_fleet_reports(
                 "unexpected_shutdown_count": 0,
                 "driver_error_count": 0,
                 "whea_error_count": 0,
+                "driver_etw_event_count": 0,
+                "power_etw_event_count": 0,
+                "reliability_etw_event_count": 0,
                 "battery_health_values": [],
             },
         )
         cohort["devices"] += 1
-        cohort["reports"] += 1
+        cohort["reports"] += sum(
+            1 for item in reports if str(item.device_id) == device_id
+        )
         reliability = report.reliability or {}
         for field in (
             "crash_count",
@@ -91,6 +96,11 @@ def aggregate_fleet_reports(
             "whea_error_count",
         ):
             cohort[field] += int(reliability.get(field) or 0)
+
+        etw_categories = (report.etw or {}).get("category_counts") or {}
+        cohort["driver_etw_event_count"] += int(etw_categories.get("driver") or 0)
+        cohort["power_etw_event_count"] += int(etw_categories.get("power") or 0)
+        cohort["reliability_etw_event_count"] += int(etw_categories.get("reliability") or 0)
 
         power = report.power or {}
         design = power.get("design_capacity_mwh")
